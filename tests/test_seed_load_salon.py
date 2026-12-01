@@ -9,6 +9,7 @@ from pathlib import Path
 from sqlalchemy import func
 
 from app.api.core.clock import utcnow
+from app.api.core.permissions import get_business_client_ids
 
 from app.db.models.business import Business
 from app.db.models.client import Client
@@ -32,10 +33,11 @@ def _run(*extra, password="Load!Owner-2026x"):
 def _counts(db, business_id):
     db.expire_all()
     return {
-        "masters": db.query(func.count(Employee.id)).filter(Employee.business_id == business_id).scalar(),
+        "masters": db.query(func.count(Employee.id)).join(User, Employee.business_owner_id == User.id)
+        .filter(User.business_id == business_id).scalar(),
         "services": db.query(func.count(Service.id)).join(User, Service.specialist_id == User.id)
         .filter(User.business_id == business_id).scalar(),
-        "clients": db.query(func.count(Client.id)).filter(Client.business_id == business_id).scalar(),
+        "clients": len(get_business_client_ids(db, business_id) or ()),
         "visits": db.query(func.count(Visit.id)).filter(Visit.business_id == business_id).scalar(),
     }
 
@@ -53,7 +55,7 @@ def test_load_salon_has_the_asked_size_and_a_rerun_adds_nothing(client, db):
     assert _counts(db, business_id) == counts
 
     # the owner logs in with the given password; nobody else is flagged as a demo
-    login = client.post("/auth/login", data={"username": first["owner_email"], "password": "Load!Owner-2026x"})
+    login = client.post("/users/login", json={"email": first["owner_email"], "password": "Load!Owner-2026x"})
     assert login.status_code == 200, login.text
     assert db.query(Business).filter(Business.is_demo.is_(True)).count() == 1
 
@@ -61,10 +63,11 @@ def test_load_salon_has_the_asked_size_and_a_rerun_adds_nothing(client, db):
 def test_load_salon_uses_fake_contacts_only_and_past_visits_are_done(db):
     business_id = _run()["business_id"]
     db.expire_all()
-    emails = [e for (e,) in db.query(Client.contact_email).filter(Client.business_id == business_id)]
+    client_ids = get_business_client_ids(db, business_id)
+    emails = [e for (e,) in db.query(Client.contact_email).filter(Client.id.in_(client_ids))]
     emails += [e for (e,) in db.query(User.email).filter(User.business_id == business_id)]
     assert emails and all(e.endswith("@example.com") for e in emails)
-    assert db.query(Client).filter(Client.business_id == business_id, Client.contact_phone.isnot(None)).count() == 0
+    assert db.query(Client).filter(Client.id.in_(client_ids), Client.contact_phone.isnot(None)).count() == 0
     visits = db.query(Visit).filter(Visit.business_id == business_id).all()
     today = utcnow().date()
     assert {v.status for v in visits if v.date_start.date() < today} == {"completed"}
