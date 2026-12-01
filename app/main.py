@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -13,10 +13,11 @@ from app.api.v1.endpoints import (
     analytics, audit, archiving, specialist_profiles, client_relations, employees, businesses, products, expenses, loyalty, user_preferences,
     assistant, assistant_conversations, offers, onboarding, public_booking, questionnaires,
     questionnaire_answers, questionnaire_attachments, public_booking_manage, service_payments,
-    notification_settings, notification_deliveries, password_reset, client_portal, waitlist, gifts,
+    notification_settings, notification_deliveries, business_features, password_reset, client_portal, waitlist, gifts,
     campaigns, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push,
 )
 from app.api.core import error_handlers
+from app.api.core.features import require_feature
 from app.api.middleware.rate_limit import DefaultRateLimitMiddleware, limiter, rate_limit_exceeded_handler
 from app.api.middleware.trailing_slash import TrailingSlashMiddleware
 app = FastAPI(
@@ -200,10 +201,11 @@ app.include_router(employees.router, prefix="/employees", tags=["employees"])
 app.include_router(businesses.router, prefix="/businesses", tags=["businesses"])
 app.include_router(products.router, prefix="/products", tags=["products"])
 app.include_router(expenses.router, prefix="/expenses", tags=["expenses"])
-app.include_router(loyalty.router, prefix="/loyalty", tags=["loyalty"])
+app.include_router(loyalty.router, prefix="/loyalty", tags=["loyalty"], dependencies=[Depends(require_feature("loyalty"))])
 app.include_router(user_preferences.router, prefix="/user-preferences", tags=["user-preferences"])
-app.include_router(assistant.router, prefix="/assistant", tags=["assistant"])
-app.include_router(assistant_conversations.router, prefix="/assistant", tags=["assistant"])
+app.include_router(assistant.router, prefix="/assistant", tags=["assistant"], dependencies=[Depends(require_feature("assistant"))])
+app.include_router(assistant_conversations.router, prefix="/assistant", tags=["assistant"],
+                   dependencies=[Depends(require_feature("assistant"))])
 app.include_router(offers.router, prefix="/offers", tags=["offers"])
 app.include_router(onboarding.router, prefix="/onboarding", tags=["onboarding"])
 app.include_router(public_booking.router, prefix="/public/booking", tags=["public-booking"])
@@ -226,6 +228,7 @@ app.include_router(
     tags=["businesses"],
 )
 app.include_router(public_booking.settings_router, prefix="/businesses/me/public-booking", tags=["businesses"])
+app.include_router(business_features.router, prefix="/businesses/me/features", tags=["businesses"])
 app.include_router(
     notification_settings.router,
     prefix="/businesses/me/notification-settings",
@@ -236,20 +239,26 @@ app.include_router(
     prefix="/businesses/me/notification-deliveries",
     tags=["businesses"],
 )
-app.include_router(questionnaires.router, prefix="/businesses/me/questionnaires", tags=["questionnaires"])
-app.include_router(questionnaires.visit_router, prefix="/visits", tags=["questionnaires"])
+# the guest side of questionnaires keeps working for links already sent; only staff screens are switched
+questionnaires_on = [Depends(require_feature("questionnaires"))]
+app.include_router(questionnaires.router, prefix="/businesses/me/questionnaires", tags=["questionnaires"],
+                   dependencies=questionnaires_on)
+app.include_router(questionnaires.visit_router, prefix="/visits", tags=["questionnaires"], dependencies=questionnaires_on)
 app.include_router(questionnaire_answers.router, prefix="/public/questionnaires", tags=["public-questionnaires"])
-app.include_router(questionnaire_answers.staff_router, prefix="/visits", tags=["questionnaires"])
+app.include_router(questionnaire_answers.staff_router, prefix="/visits", tags=["questionnaires"], dependencies=questionnaires_on)
 app.include_router(questionnaire_attachments.router, prefix="/public/questionnaires", tags=["public-questionnaires"])
-app.include_router(questionnaire_attachments.staff_router, prefix="/visits", tags=["questionnaires"])
+app.include_router(questionnaire_attachments.staff_router, prefix="/visits", tags=["questionnaires"],
+                   dependencies=questionnaires_on)
 app.include_router(client_portal.router, prefix="/public/client-portal", tags=["client-portal"])
 app.include_router(waitlist.router, prefix="/public/waitlist", tags=["waitlist"])
-app.include_router(waitlist.staff_router, prefix="/waitlist", tags=["waitlist"])
+app.include_router(waitlist.staff_router, prefix="/waitlist", tags=["waitlist"], dependencies=[Depends(require_feature("waitlist"))])
 app.include_router(campaigns.router, prefix="/public/campaigns", tags=["campaigns"])
+# unsubscribe links and the client consent switches stay available whatever the salon chose
 app.include_router(
     campaigns.staff_router,
     prefix="/businesses/me/campaigns",
     tags=["campaigns"],
+    dependencies=[Depends(require_feature("campaigns"))],
 )
 app.include_router(
     campaigns.consent_router,

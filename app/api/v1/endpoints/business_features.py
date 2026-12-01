@@ -1,0 +1,51 @@
+"""The salon's feature switches (registry: app/api/core/features.py).
+
+Everyone in the salon can read them - the screens hide what is off. Only the owner flips them.
+"""
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from app.api import deps
+from app.api.core import features
+from app.api.core.i18n import _
+from app.api.core.notification_access import notification_business_id
+from app.api.core.permissions import get_user_business_id
+from app.db.models.user import User
+from app.schemas.business_feature import FeatureStateOut, FeatureSwitchIn
+
+router = APIRouter()
+
+
+def _list(db: Session, business_id: int) -> list[FeatureStateOut]:
+    current = features.states(db, business_id)
+    return [
+        FeatureStateOut(key=key, enabled=current[key], default=f.default, requires=list(f.requires), paid=f.paid)
+        for key, f in features.REGISTRY.items()
+    ]
+
+
+@router.get("", response_model=list[FeatureStateOut], summary="The salon's feature switches")
+def list_features(
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    business_id = get_user_business_id(current_user, db)
+    if not business_id:
+        raise HTTPException(status_code=404, detail=_("business_not_found", locale))
+    return _list(db, business_id)
+
+
+@router.put("/{key}", response_model=FeatureStateOut, summary="Switch one feature on or off for the salon")
+def switch_feature(
+    key: str,
+    payload: FeatureSwitchIn,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    # same rule as notification settings: the salon owner (or an admin), never staff
+    business_id = notification_business_id(db, current_user, locale)
+    features.set_enabled(db, business_id, key, payload.enabled, locale)
+    db.commit()
+    return next(item for item in _list(db, business_id) if item.key == key)

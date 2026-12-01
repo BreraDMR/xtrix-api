@@ -19,6 +19,7 @@ from app.api.core.booking_slug import normalize_slug
 from app.api.core.clock import utcnow
 from app.api.core.i18n import _
 from app.api.core.pagination import MAX_PAGE, PaginatedResponse
+from app.api.core import features
 from app.api.core.permissions import get_user_business_id
 from app.api.crud import crud_public_booking
 from app.api.middleware.rate_limit import (
@@ -99,6 +100,8 @@ def join_waitlist(
     locale: str = Depends(deps.get_locale),
 ):
     business = _published(db, slug, locale)
+    # leaving and the manage link keep working, a salon that switched the waitlist off just takes no new guests
+    features.ensure_enabled(db, business.id, "waitlist", locale)
     try:
         _entry, token, created = waitlist_service.join_waitlist(db, business, payload, locale)
     except waitlist_service.ServiceUnavailable:
