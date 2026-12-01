@@ -35,6 +35,8 @@ services:
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET:-change-me-minimum-32-characters-long}
       ENVIRONMENT: ${ENVIRONMENT:-development}
+      # questionnaire files; in production the same named volume goes into the backup
+      FILES_DIR: /data/files
     depends_on:
       db:
         condition: service_healthy
@@ -44,6 +46,7 @@ services:
       - "8000:8000"
     volumes:
       - ./logs:/app/logs
+      - files:/data/files
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/metrics/health/live"]
       interval: 30s
@@ -73,5 +76,6 @@ services:
 
 volumes:
   db_data:
+  files:
 
 
