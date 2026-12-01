@@ -167,6 +167,7 @@ class Settings(BaseSettings):
         description="Path to errors log file",
     )
     trust_proxy: bool = Field(False, description="Behind our own proxy (Render etc.): take the client IP from the last X-Forwarded-For hop")
+    trusted_proxy_hops: int = Field(1, ge=1, le=5, description="How many proxies of ours append to X-Forwarded-For; the client is that many hops from the right")
     docs_username: str = Field("", description="HTTP Basic login for /docs in production (empty = docs off)")
     docs_password: str = Field("", description="HTTP Basic password for /docs in production")
     csp_policy: str = Field(
