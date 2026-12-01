@@ -168,6 +168,9 @@ def render_campaign(db: Session, row: NotificationOutbox) -> OutboundMessage:
 def render_outbox_notification(db: Session, row: NotificationOutbox) -> OutboundMessage:
     if row.channel == notification_push.CHANNEL:
         return notification_push.render(row)
+    if row.channel == "telegram":
+        # service bot messages are written in the reader's language when queued
+        return OutboundMessage(channel="telegram", recipient=row.recipient, text=str((row.payload or {}).get("text") or ""))
     if row.kind == PASSWORD_RESET_KIND:
         return render_password_reset(db, row)
     if row.kind == CLIENT_PORTAL_KIND:

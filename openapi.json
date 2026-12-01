@@ -19080,6 +19080,72 @@
         "title": "SubscriptionReactivateRequest",
         "type": "object"
       },
+      "TelegramLinkOut": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expires_at"
+        ],
+        "title": "TelegramLinkOut",
+        "type": "object"
+      },
+      "TelegramStatusOut": {
+        "properties": {
+          "bot_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bot Username"
+          },
+          "linked": {
+            "title": "Linked",
+            "type": "boolean"
+          },
+          "linked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked At"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          }
+        },
+        "required": [
+          "linked"
+        ],
+        "title": "TelegramStatusOut",
+        "type": "object"
+      },
       "TokenRefresh": {
         "properties": {
           "refresh_token": {
@@ -42614,6 +42680,104 @@
         "summary": "Get Subscription Transactions",
         "tags": [
           "subscriptions"
+        ]
+      }
+    },
+    "/telegram/link": {
+      "post": {
+        "description": "A one-time link for the bot, good for 15 minutes; opening it in Telegram links that chat.",
+        "operationId": "telegram_link_telegram_link_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramLinkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Telegram Link",
+        "tags": [
+          "telegram"
+        ]
+      }
+    },
+    "/telegram/me": {
+      "delete": {
+        "operationId": "telegram_unlink_telegram_me_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Telegram Unlink",
+        "tags": [
+          "telegram"
+        ]
+      },
+      "get": {
+        "operationId": "telegram_status_telegram_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Telegram Status",
+        "tags": [
+          "telegram"
         ]
       }
     },
