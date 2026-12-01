@@ -2,8 +2,12 @@ name: CI
 
 # Damir 13.11.2026: checks run locally (scripts/check.sh on a clean export) before every push,
 # so GitHub doesn't run the suite on its own. Start it by hand when you want it.
+# The one exception is a PR into main: protected main only accepts a "check"
+# that ran for the PR itself, a manual run on the same commit doesn't count.
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
 
 jobs:
   check:
