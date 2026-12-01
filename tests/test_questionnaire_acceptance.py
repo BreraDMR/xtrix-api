@@ -4,14 +4,12 @@ test_questionnaires.py already covers the happy path, expiry, tenant-swapped tok
 most of the upload flow. This file adds the "done" lines it doesn't touch, so a failure
 points at the FORM card it breaks. Synthetic salons, example.com contacts, nothing sent.
 """
-import base64
-import json
 import logging
 from concurrent.futures import ThreadPoolExecutor
 
-import boto3
-
-from app.api.core import s3 as s3_core
+from app.api.core import questionnaire_attachments as attachment_core
+from app.api.core.config import settings
+from app.db.models.questionnaire_attachment import QuestionnaireAttachment
 from app.db.models.employee import Employee
 from app.db.models.questionnaire import QuestionnaireVersion
 from app.db.models.questionnaire_access import QuestionnaireAccessToken
@@ -316,14 +314,10 @@ def test_server_validates_every_field_type(client, db, make_user, headers_for):
     assert stored.answers == good  # false is a real answer to a required yes/no question
 
 
-# FORM-07: the upload policy is private, typed and size-bounded; no client storage key
+# FORM-07: the upload is private, typed and size-bounded; no client storage key
 
-def test_presigned_upload_policy_is_private_and_bounded(client, make_user, headers_for, monkeypatch):
-    monkeypatch.setattr(s3_core.settings, "aws_bucket", "xtrix-acceptance-test")
-    monkeypatch.setattr(s3_core, "s3", boto3.client(
-        "s3", region_name="eu-central-1", aws_access_key_id="AKIAEXAMPLEEXAMPLE",
-        aws_secret_access_key="example-secret-not-real",
-    ))
+def test_upload_is_private_and_bounded(client, db, make_user, headers_for, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "files_dir", str(tmp_path))
     salon = _salon(client, make_user, headers_for, "Policy")
     guest = _guest(_published_token(client, salon)["token"])
 
@@ -336,18 +330,18 @@ def test_presigned_upload_policy_is_private_and_bounded(client, make_user, heade
     created = _ok(client.post("/public/questionnaires/attachments", json={
         "filename": "../../etc/scan.pdf", "content_type": "application/pdf", "size_bytes": 100,
     }, headers=guest), "reserve")
-    fields = created["upload_fields"]
-    key = fields["key"]
+    # the upload goes to the API, not to a storage provider, and carries no storage fields
+    assert created["upload_url"].startswith("/public/questionnaires/attachments/")
+    assert created["upload_fields"] == {}
+    uploaded = client.post(created["upload_url"], files={"file": ("../../etc/x.pdf", b"%PDF-1.4 body", "application/pdf")},
+                           headers=guest)
+    assert uploaded.status_code == 200, uploaded.text
+    key = db.get(QuestionnaireAttachment, created["attachment_id"]).storage_key
     assert key.startswith(f"questionnaires/{salon['business']['id']}/{salon['visit']['id']}/")
-    assert key.endswith(".pdf") and "scan" not in key and ".." not in key
-    assert "acl" not in {name.lower() for name in fields}
-    policy = json.loads(base64.b64decode(fields["policy"]))
-    conditions = policy["conditions"]
-    assert {"bucket": "xtrix-acceptance-test"} in conditions
-    assert {"key": key} in conditions
-    assert {"Content-Type": "application/pdf"} in conditions
-    assert ["content-length-range", 1, 10 * 1024 * 1024] in conditions
-    assert not any(isinstance(item, dict) and "acl" in item for item in conditions)
+    assert key.endswith(".pdf") and "scan" not in key and "x.pdf" not in key and ".." not in key
+    # the folder holds exactly the reserved key, nothing named by the guest
+    assert [p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*") if p.is_file()] == [key]
+    assert attachment_core.MAX_ATTACHMENT_BYTES == 10 * 1024 * 1024
 
 
 # FORM-12: a questionnaire on the service never blocks a public booking

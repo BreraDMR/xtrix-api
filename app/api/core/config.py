@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 PLACEHOLDER_JWT_SECRETS = {
     "change-me-minimum-32-characters-long",
@@ -54,11 +54,8 @@ class Settings(BaseSettings):
         default="50/hour",
         description="Failed logins per account from all IPs; past it only IPs with no failures may try",
     )
-    # the env names differ from the field names here; the old env="..." kwarg was silently ignored
-    aws_access_key: str = Field("", validation_alias=AliasChoices("AWS_ACCESS_KEY_ID", "AWS_ACCESS_KEY"))
-    aws_secret_key: str = Field("", validation_alias=AliasChoices("AWS_SECRET_ACCESS_KEY", "AWS_SECRET_KEY"))
-    aws_region: str = Field("us-east-1")
-    aws_bucket: str = Field("")
+    # questionnaire files; a Docker volume in production, part of the backup. Empty = uploads off
+    files_dir: str = Field("")
     stripe_api_key: str = Field("")
     stripe_webhook_secret: str = Field("")
     # service deposits use their own provider namespace; empty means deposits stay off.

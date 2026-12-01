@@ -803,6 +803,20 @@
         "title": "Body_transcribe_assistant_transcribe_post",
         "type": "object"
       },
+      "Body_upload_attachment_public_questionnaires_attachments__attachment_id__file_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_attachment_public_questionnaires_attachments__attachment_id__file_post",
+        "type": "object"
+      },
       "Body_upload_import_businesses_me_imports_post": {
         "properties": {
           "file": {
@@ -14768,6 +14782,7 @@
                 "type": "null"
               }
             ],
+            "description": "API path to download the file with the staff token",
             "title": "Url"
           }
         },
@@ -14790,18 +14805,19 @@
             "additionalProperties": {
               "type": "string"
             },
+            "description": "Always empty, kept for older clients",
             "title": "Upload Fields",
             "type": "object"
           },
           "upload_url": {
+            "description": "API path: POST the file there as multipart `file` with the same X-Questionnaire-Token",
             "title": "Upload Url",
             "type": "string"
           }
         },
         "required": [
           "attachment_id",
-          "upload_url",
-          "upload_fields"
+          "upload_url"
         ],
         "title": "QuestionnaireAttachmentUploadOut",
         "type": "object"
@@ -39069,7 +39085,91 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Confirm that a reserved upload reached private storage",
+        "summary": "Confirm that a reserved attachment has its file",
+        "tags": [
+          "public-questionnaires"
+        ]
+      }
+    },
+    "/public/questionnaires/attachments/{attachment_id}/file": {
+      "post": {
+        "operationId": "upload_attachment_public_questionnaires_attachments__attachment_id__file_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "attachment_id",
+            "required": true,
+            "schema": {
+              "title": "Attachment Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Questionnaire-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Questionnaire-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_attachment_public_questionnaires_attachments__attachment_id__file_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAttachmentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload the file of a reserved questionnaire attachment",
         "tags": [
           "public-questionnaires"
         ]
@@ -47031,6 +47131,71 @@
           }
         ],
         "summary": "List a visit's questionnaire files with permission-checked links",
+        "tags": [
+          "questionnaires"
+        ]
+      }
+    },
+    "/visits/{visit_id}/questionnaire/attachments/{attachment_id}/file": {
+      "get": {
+        "operationId": "download_visit_attachment_visits__visit_id__questionnaire_attachments__attachment_id__file_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "visit_id",
+            "required": true,
+            "schema": {
+              "title": "Visit Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attachment_id",
+            "required": true,
+            "schema": {
+              "title": "Attachment Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Download one questionnaire file of a visit",
         "tags": [
           "questionnaires"
         ]
