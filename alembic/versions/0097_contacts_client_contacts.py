@@ -75,7 +75,13 @@ def upgrade():
 
 
 def downgrade():
-    # the extra numbers are lost; the primary ones are still on clients
+    # primary values are still on clients; extra contacts, labels and opt-outs have no older home -
+    # refuse rather than lose them
+    op.execute('''DO $$ BEGIN
+        IF EXISTS (SELECT 1 FROM client_contacts WHERE NOT is_primary OR label IS NOT NULL OR NOT notify) THEN
+            RAISE EXCEPTION 'Extra client contacts exist; export them and plan the rollback before removing this schema';
+        END IF;
+    END $$''')
     op.execute('DROP TRIGGER IF EXISTS client_contacts_limit ON client_contacts')
     op.execute('DROP FUNCTION IF EXISTS client_contacts_limit()')
     op.drop_index('uq_client_contacts_primary', table_name='client_contacts')
