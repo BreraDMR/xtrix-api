@@ -3,6 +3,7 @@ from typing import Optional
 from app.schemas.limits import ClientLanguage
 from pydantic import ConfigDict, BaseModel, Field, EmailStr, field_validator
 from app.schemas.datetimes import UtcDatetime
+from app.schemas.loyalty import CashbackBalanceOut
 from app.schemas.errors import invalid, invalid_choice
 from app.schemas.base import InputModel
 class ClientBase(BaseModel):
@@ -96,6 +97,18 @@ class ClientOut(ClientBase):
     owner_id: Optional[int] = None  
     created_at: UtcDatetime
     model_config = ConfigDict(from_attributes=True)
+class ClientListLoyalty(BaseModel):
+    """What the clients list shows per row; cashback stays per currency, never summed."""
+    points: float = 0
+    level_name: Optional[str] = None
+    cashback_balances: list[CashbackBalanceOut] = Field(default_factory=list)
+
+
+class ClientListItemOut(ClientOut):
+    # None when the user works outside a business (platform admin)
+    loyalty: Optional[ClientListLoyalty] = None
+
+
 class BasicMedicalInfo(BaseModel):
     allergies: Optional[str] = None
     chronic_diseases: Optional[str] = None
