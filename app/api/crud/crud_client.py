@@ -232,7 +232,8 @@ def get_client(db: Session, client_id: int, include_deleted: bool = False) -> Op
     cached = get_cached_client(client_id)
     if cached and not include_deleted:
         return ClientOut(**cached)  # type: ignore
-    query = db.query(Client).options(joinedload(Client.owner))
+    # one card: its contacts come with the same query instead of a second select
+    query = db.query(Client).options(joinedload(Client.owner), joinedload(Client.contacts))
     if not include_deleted:
         query = filter_active(query)
     return query.filter(Client.id == client_id).first()
