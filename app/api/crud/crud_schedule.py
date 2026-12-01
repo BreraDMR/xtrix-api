@@ -1,4 +1,4 @@
-from datetime import date, time
+from datetime import date, datetime, time, timedelta
 from typing import Optional, List
 
 from fastapi import HTTPException
@@ -179,3 +179,27 @@ def get_block_slot(db: Session, bs_id: int) -> Optional[BlockSlot]:
 def delete_block_slot(db: Session, obj: BlockSlot) -> None:
     db.delete(obj)
     db.commit()
+
+
+def calendar_schedules(db: Session, specialist_ids: list[int], date_from: date, date_to: date) -> dict:
+    """Work hours, blocks and day-offs of many masters in three queries, whatever their number.
+
+    Blocks are cut to the asked days with a day of margin on each side: they are stored in UTC and
+    the salon's day can start up to 14 hours away from it; the calendar trims them to its own grid.
+    """
+    rows = {sid: {"specialist_id": sid, "work": [], "blocks": [], "exceptions": []} for sid in specialist_ids}
+    for ws in (db.query(WorkSchedule).filter(WorkSchedule.specialist_id.in_(specialist_ids))
+               .order_by(WorkSchedule.weekday, WorkSchedule.start_time)):
+        rows[ws.specialist_id]["work"].append(ws)
+    after = datetime.combine(date_from, time.min) - timedelta(days=1)
+    before = datetime.combine(date_to, time.min) + timedelta(days=2)
+    for blk in (db.query(BlockSlot)
+                .filter(BlockSlot.specialist_id.in_(specialist_ids), BlockSlot.end > after, BlockSlot.start < before)
+                .order_by(BlockSlot.start)):
+        rows[blk.specialist_id]["blocks"].append(blk)
+    for exc in (db.query(ScheduleException)
+                .filter(ScheduleException.specialist_id.in_(specialist_ids),
+                        ScheduleException.exception_date >= date_from, ScheduleException.exception_date <= date_to)
+                .order_by(ScheduleException.exception_date)):
+        rows[exc.specialist_id]["exceptions"].append(exc)
+    return rows
