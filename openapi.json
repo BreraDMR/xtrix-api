@@ -13613,9 +13613,17 @@
             "title": "Service Ids"
           },
           "staff_id": {
-            "exclusiveMinimum": 0.0,
-            "title": "Staff Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The chosen master. Leave it out with service_id to take any free master; chains need one",
+            "title": "Staff Id"
           },
           "start": {
             "format": "date-time",
@@ -13624,7 +13632,6 @@
           }
         },
         "required": [
-          "staff_id",
           "start",
           "full_name",
           "processing_consent",
@@ -14330,6 +14337,18 @@
       },
       "PublicServiceOut": {
         "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Free-text group the salon put the service in; null when none",
+            "title": "Category"
+          },
           "description": {
             "anyOf": [
               {
