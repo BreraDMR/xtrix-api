@@ -37,3 +37,20 @@ def test_monthly_archive_is_safe_to_repeat_on_an_empty_first_day(db, monkeypatch
     assert finance_tasks.run_monthly_finance_archive() == 0
     assert db.query(FinancialArchive).count() == 0
     assert db.query(FinancialArchiveJob).count() == 0
+
+
+def test_compose_worker_names_its_jobs():
+    # the image runs Python 3.11, where a bare `--loop` dies in argparse ("invalid choice: []")
+    # because `jobs` is nargs="*" with choices - so the worker has to name at least one job.
+    import shlex
+    import yaml
+
+    jobs = _load()
+    compose = yaml.safe_load((Path(__file__).resolve().parents[1] / "docker-compose.yml").read_text())
+    command = compose["services"]["worker"]["command"]
+    args = shlex.split(command) if isinstance(command, str) else list(command)
+    assert args[:2] == ["python", "scripts/run_jobs.py"]
+    assert "--loop" in args
+    names = [arg for arg in args[2:] if not arg.startswith("-")]
+    assert names, "the worker command must name its jobs, e.g. `--loop all`"
+    assert set(names) <= {*jobs.JOBS, "all"}
