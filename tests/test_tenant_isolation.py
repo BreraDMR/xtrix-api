@@ -10,8 +10,9 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
+from app.api.core.config import settings
 from app.main import app
-from tests.tenant_world import MARKER, build_tenant
+from tests.tenant_world import MARKER, add_questionnaire_file, build_tenant
 
 SPEC = app.openapi()
 
@@ -42,6 +43,7 @@ def _ids(a):
         "salary_id": a["salary"]["id"], "adjustment_id": a["adjustment"]["id"], "payment_id": a["payment"]["id"],
         "specialist_id": a["owner"].id, "owner_id": a["owner"].id, "business_owner_id": a["owner"].id,
         "user_id": a["owner"].id, "employee_user_id": a["employee_user_id"], "used_by_id": a["owner"].id,
+        "attachment_id": a["attachment"]["id"],
         "entity_id": a["client"]["id"], "subscription_id": 1, "plan_id": 1, "session_id": "cs_test",
     }
 
@@ -146,9 +148,11 @@ OPERATIONS = sorted(
 
 
 @pytest.fixture
-def world(client, make_user, headers_for):
+def world(client, make_user, headers_for, tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "files_dir", str(tmp_path))
     a = build_tenant(client, make_user, headers_for, "Alpha", "+42070011")
     b = build_tenant(client, make_user, headers_for, "Bravo", "+42070022")
+    add_questionnaire_file(client, a, "Alpha")
     return a, b
 
 

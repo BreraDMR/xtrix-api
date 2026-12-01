@@ -98,3 +98,17 @@ def configure_owner_schedule(db, tenant):
     db.add_all([WorkSchedule(specialist_id=tenant['owner'].id, weekday=day,
                             start_time=time(9), end_time=time(18)) for day in range(7)])
     db.commit()
+
+
+def add_questionnaire_file(client, tenant, name):
+    """A questionnaire file uploaded by the tenant's guest; its bytes carry the MARKER of tenant A."""
+    from tests.test_questionnaires import _published_token
+
+    guest = {"X-Questionnaire-Token": _published_token(client, tenant, name=f"{name} Intake")["token"]}
+    reserved = _ok(client.post("/public/questionnaires/attachments", json={
+        "filename": f"{name}.pdf", "content_type": "application/pdf", "size_bytes": 64,
+    }, headers=guest), "attachment")
+    _ok(client.post(reserved["upload_url"], files={
+        "file": (f"{name}.pdf", f"%PDF-1.4 {name} questionnaire file".encode(), "application/pdf"),
+    }, headers=guest), "attachment upload")
+    tenant["attachment"] = {"id": reserved["attachment_id"]}
