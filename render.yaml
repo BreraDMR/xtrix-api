@@ -12,7 +12,9 @@ services:
       - key: ENVIRONMENT
         value: production
       - key: TRUST_PROXY
-        value: "true"  # client IP for rate limiting = last X-Forwarded-For hop, added by Render's proxy
+        value: "true"  # client IP for rate limiting comes from X-Forwarded-For, see TRUSTED_PROXY_HOPS
+      - key: TRUSTED_PROXY_HOPS
+        value: "3"  # Render adds two hops after the client (an internal 10.x balancer and its edge); checked 01.12.2026
       - key: DATABASE_URL
         sync: false  # Neon connection string, with ?sslmode=require
       - key: JWT_SECRET
