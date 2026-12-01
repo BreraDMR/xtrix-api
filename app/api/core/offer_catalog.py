@@ -16,10 +16,10 @@ CATALOG_VERSION = "2026-10-pilot-v2"
 OFFER_PLAN_CODES: Dict[str, str] = {}
 OFFERS_DATA: List[Dict] = []
 for level, name, visits, price, daily in [
-    ("starter", "Старт", 100, "200", 20),
-    ("standard", "Стандарт", 300, "400", 50),
-    ("business", "Бизнес", 700, "700", 100),
-    ("large_business", "Большой бизнес", 2000, "1200", 200),
+    ("starter", "Starter", 100, "200", 20),
+    ("standard", "Standard", 300, "400", 50),
+    ("business", "Business", 700, "700", 100),
+    ("large_business", "Large business", 2000, "1200", 200),
 ]:
     for product in ("crm", "ai"):
         code_level = "pro" if product == "ai" and level == "standard" else level
