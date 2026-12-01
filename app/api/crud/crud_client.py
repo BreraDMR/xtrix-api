@@ -203,7 +203,8 @@ def update_client(
     for field, old in zip(('contact_phone', 'contact_email'), columns_before):
         if getattr(client, field) != old and field not in changed:
             changed.append(field)
-    if client_contacts.snapshot(client) != before:
+    # syncing the list from a changed column is already logged as that column
+    if update.contacts is not None and client_contacts.snapshot(client) != before:
         changed.append('contacts')
     if changed:
         audit_service.record_event(
