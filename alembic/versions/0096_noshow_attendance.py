@@ -48,6 +48,16 @@ def upgrade():
 
 
 def downgrade():
+    # no-shows, late cancels, blocks and a salon's own rule have no older home - refuse rather than lose them
+    op.execute('''DO $$ BEGIN
+        IF EXISTS (SELECT 1 FROM visits WHERE status = 'no_show' OR late_cancel)
+           OR EXISTS (SELECT 1 FROM client_business_relations WHERE online_booking_blocked_at IS NOT NULL)
+           OR EXISTS (SELECT 1 FROM businesses WHERE noshow_rule_enabled OR noshow_rule_block_online
+                      OR late_cancel_window_hours <> 24 OR noshow_rule_threshold <> 3
+                      OR noshow_rule_period_months <> 6 OR noshow_rule_tag <> 'no-show') THEN
+            RAISE EXCEPTION 'No-show data or salon rules exist; export them and plan the rollback before removing this schema';
+        END IF;
+    END $$''')
     op.drop_constraint('uq_products_business_barcode', 'products', type_='unique')
     op.drop_index('ix_products_barcode', table_name='products')
     # going back to one global barcode list fails loudly if two salons now share a code;
@@ -62,6 +72,4 @@ def downgrade():
                    'noshow_rule_threshold', 'noshow_rule_enabled', 'late_cancel_window_hours'):
         op.drop_column('businesses', column)
 
-    # a no-show has no older equivalent; the visit simply took its slot, like a planned one
-    op.execute("UPDATE visits SET status = 'planned' WHERE status = 'no_show'")
     op.drop_column('visits', 'late_cancel')
