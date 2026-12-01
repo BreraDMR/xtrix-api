@@ -23,6 +23,13 @@ def upgrade():
 
 
 def downgrade():
+    # a salon's own choice would be lost silently - refuse, like the other money/consent rollbacks
+    op.execute('''DO $$ BEGIN
+        IF EXISTS (SELECT 1 FROM notification_settings
+                   WHERE birthday_greetings_enabled OR visit_followups_enabled OR NOT crm_visit_messages_enabled) THEN
+            RAISE EXCEPTION 'Salons changed message switches; export them and plan the rollback before removing these columns';
+        END IF;
+    END $$''')
     op.drop_column('notification_settings', 'crm_visit_messages_enabled')
     op.drop_column('notification_settings', 'visit_followups_enabled')
     op.drop_column('notification_settings', 'birthday_greetings_enabled')
