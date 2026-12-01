@@ -85,17 +85,28 @@ def known_balance(db: Session, client_id: int, business_id: int, currency: str) 
 
 def balances(db: Session, client_id: int, business_id: int) -> tuple[CashbackBalance, ...]:
     """Display each known wallet and the exact stored legacy value, without adding them."""
+    return balances_for_clients(db, [client_id], business_id).get(client_id, ())
+
+
+def balances_for_clients(db: Session, client_ids, business_id: int) -> dict[int, tuple[CashbackBalance, ...]]:
+    """The same wallets for a whole page of clients in two queries, so a list never asks per row."""
+    client_ids = list(client_ids)
+    if not client_ids:
+        return {}
     with db.no_autoflush:
-        rows = db.execute(select(ClientCashbackBalance.currency, ClientCashbackBalance.balance).where(
-            ClientCashbackBalance.client_id == client_id, ClientCashbackBalance.business_id == business_id
-        ).order_by(ClientCashbackBalance.currency)).all()
-        legacy = db.execute(select(ClientBusinessRelation.loyalty_cashback).where(
-            ClientBusinessRelation.client_id == client_id, ClientBusinessRelation.business_id == business_id)).scalar_one_or_none()
-    result = [CashbackBalance(row.currency, row.balance) for row in rows]
-    if legacy is not None and legacy != 0:
-        amount = Decimal(str(legacy))
-        result.append(CashbackBalance(None, amount if amount.is_finite() else None, True))
-    return tuple(result)
+        rows = db.execute(select(ClientCashbackBalance.client_id, ClientCashbackBalance.currency, ClientCashbackBalance.balance).where(
+            ClientCashbackBalance.client_id.in_(client_ids), ClientCashbackBalance.business_id == business_id
+        ).order_by(ClientCashbackBalance.client_id, ClientCashbackBalance.currency)).all()
+        legacy = db.execute(select(ClientBusinessRelation.client_id, ClientBusinessRelation.loyalty_cashback).where(
+            ClientBusinessRelation.client_id.in_(client_ids), ClientBusinessRelation.business_id == business_id)).all()
+    result: dict[int, list[CashbackBalance]] = {}
+    for row in rows:
+        result.setdefault(row.client_id, []).append(CashbackBalance(row.currency, row.balance))
+    for row in legacy:
+        if row.loyalty_cashback is not None and row.loyalty_cashback != 0:
+            amount = Decimal(str(row.loyalty_cashback))
+            result.setdefault(row.client_id, []).append(CashbackBalance(None, amount if amount.is_finite() else None, True))
+    return {client_id: tuple(wallets) for client_id, wallets in result.items()}
 
 
 def lock_money_references(db: Session, client_id: int, business_id: int) -> None:

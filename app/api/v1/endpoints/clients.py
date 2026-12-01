@@ -10,7 +10,7 @@ from app.api.core.pagination import MAX_PAGE, PaginationParams, PaginatedRespons
 from app.api.core.qr_code import generate_qr_code_base64, parse_qr_code_data, verify_qr_code_hash
 from app.api.crud import crud_client, crud_visit
 from app.db.models.user import User
-from app.schemas.client import ClientCreate, ClientOut, ClientUpdate, ClientSearchOut, BasicMedicalInfo
+from app.schemas.client import ClientCreate, ClientListItemOut, ClientOut, ClientUpdate, ClientSearchOut, BasicMedicalInfo
 from app.schemas.qr_code import QRCodeGenerateResponse, QRCodeAccessRequest, ClientHistoryResponse
 from app.api.middleware.rate_limit import limiter, EXPORT_LIMIT, SENSITIVE_LIMIT
 from app.schemas.datetimes import utc_iso
@@ -140,7 +140,7 @@ def _client_list_scope(db: Session, current_user: User) -> dict:
     }
 
 
-@router.get("/", response_model=PaginatedResponse[ClientOut])
+@router.get("/", response_model=PaginatedResponse[ClientListItemOut])
 def list_clients(
     owner_id: Optional[int] = None,
     phone: Optional[str] = None,
@@ -174,11 +174,17 @@ def list_clients(
         include_deleted=include_deleted,
         include_archived=include_archived,
     )
-    localized_items = [
-        c.model_dump() if hasattr(c, 'model_dump') else c for c in clients
-    ]
+    items = [ClientOut.model_validate(c).model_dump() for c in clients]
+    from app.api.core.loyalty_balance_view import list_summaries
+    from app.api.core.permissions import get_user_business_id
+    business_id = get_user_business_id(current_user, db)
+    if business_id:
+        # one read for the whole page - the list used to ask /loyalty/balance per row
+        summaries = list_summaries(db, [item["id"] for item in items], business_id)
+        for item in items:
+            item["loyalty"] = summaries[item["id"]]
     return PaginatedResponse.create(
-        items=localized_items,
+        items=items,
         total=total,
         page=page,
         per_page=per_page,
