@@ -2546,6 +2546,16 @@
       },
       "ClientListItemOut": {
         "properties": {
+          "attendance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClientAttendanceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "birth_date": {
             "anyOf": [
               {
