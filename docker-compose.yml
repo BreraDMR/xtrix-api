@@ -55,7 +55,7 @@ services:
     # scheduled jobs (reminders, greetings, subscriptions, low stock) - see scripts/run_jobs.py
     build: .
     entrypoint: []
-    command: python scripts/run_jobs.py --loop
+    command: python scripts/run_jobs.py --loop all
     environment:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/medic
       REDIS_URL: redis://redis:6379/0
