@@ -183,6 +183,11 @@ messages: Dict[str, Dict[str, str]] = {
         "ru": "Визит недоступен.",
         "cz": "Návštěva není dostupná.",
     },
+    "server_busy": {
+        "en": "The server is busy right now. Try again in a few seconds.",
+        "ru": "Сервер сейчас занят. Повторите через несколько секунд.",
+        "cz": "Server je teď přetížen. Zkuste to za pár sekund znovu.",
+    },
     "concurrent_update": {
         "en": "The record changed. Refresh the page and try again.",
         "ru": "Запись изменилась. Обновите страницу и повторите попытку.",
