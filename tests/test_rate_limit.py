@@ -109,3 +109,23 @@ def test_browser_on_another_origin_can_read_retry_after(client):
     r = client.get("/", headers={"Origin": "http://localhost:5173"})
     exposed = [h.strip().lower() for h in r.headers.get("access-control-expose-headers", "").split(",")]
     assert "retry-after" in exposed
+
+
+def test_client_ip_skips_every_trusted_proxy_hop(monkeypatch):
+    # Render's edge appends its own address after the client's, and it changes from request to
+    # request - with one hop counted the limit key wandered and 22 of 30 logins got through
+    from starlette.requests import Request
+
+    from app.api.middleware.rate_limit import client_ip
+
+    def req(xff):
+        return Request({"type": "http", "headers": [(b"x-forwarded-for", xff.encode())], "client": ("10.0.0.5", 1234)})
+
+    monkeypatch.setattr(config.settings, "trust_proxy", True)
+    monkeypatch.setattr(config.settings, "trusted_proxy_hops", 2)
+    assert client_ip(req("203.0.113.7, 172.64.0.1")) == "203.0.113.7"
+    assert client_ip(req("203.0.113.7, 172.64.0.9")) == "203.0.113.7"
+    # whatever the client typed in front stays ignored
+    assert client_ip(req("6.6.6.6, 203.0.113.7, 172.64.0.1")) == "203.0.113.7"
+    # fewer hops than configured: the left-most is the best we have
+    assert client_ip(req("203.0.113.7")) == "203.0.113.7"
