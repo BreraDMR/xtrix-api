@@ -12407,6 +12407,206 @@
         "title": "PlanRequest",
         "type": "object"
       },
+      "PlatformSalonStats": {
+        "description": "One salon's load over the asked period. Counts only - never client data.",
+        "properties": {
+          "ai_failed": {
+            "title": "Ai Failed",
+            "type": "integer"
+          },
+          "ai_requests": {
+            "title": "Ai Requests",
+            "type": "integer"
+          },
+          "business_id": {
+            "title": "Business Id",
+            "type": "integer"
+          },
+          "clients": {
+            "title": "Clients",
+            "type": "integer"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "errors": {
+            "title": "Errors",
+            "type": "integer"
+          },
+          "file_bytes": {
+            "title": "File Bytes",
+            "type": "integer"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "is_demo": {
+            "title": "Is Demo",
+            "type": "boolean"
+          },
+          "messages_failed": {
+            "title": "Messages Failed",
+            "type": "integer"
+          },
+          "messages_sent": {
+            "title": "Messages Sent",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Email"
+          },
+          "staff": {
+            "title": "Staff",
+            "type": "integer"
+          },
+          "visits_period": {
+            "title": "Visits Period",
+            "type": "integer"
+          },
+          "visits_total": {
+            "title": "Visits Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "business_id",
+          "name",
+          "is_demo",
+          "staff",
+          "clients",
+          "visits_period",
+          "visits_total",
+          "messages_sent",
+          "messages_failed",
+          "ai_requests",
+          "ai_failed",
+          "files",
+          "file_bytes",
+          "errors"
+        ],
+        "title": "PlatformSalonStats",
+        "type": "object"
+      },
+      "PlatformStatsOut": {
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlatformSalonStats"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "pages": {
+            "title": "Pages",
+            "type": "integer"
+          },
+          "per_page": {
+            "title": "Per Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PlatformTotals"
+          }
+        },
+        "required": [
+          "days",
+          "totals",
+          "items",
+          "total",
+          "page",
+          "per_page",
+          "pages"
+        ],
+        "title": "PlatformStatsOut",
+        "type": "object"
+      },
+      "PlatformTotals": {
+        "properties": {
+          "ai_failed": {
+            "title": "Ai Failed",
+            "type": "integer"
+          },
+          "ai_requests": {
+            "title": "Ai Requests",
+            "type": "integer"
+          },
+          "businesses": {
+            "title": "Businesses",
+            "type": "integer"
+          },
+          "errors": {
+            "title": "Errors",
+            "type": "integer"
+          },
+          "file_bytes": {
+            "title": "File Bytes",
+            "type": "integer"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "messages_failed": {
+            "title": "Messages Failed",
+            "type": "integer"
+          },
+          "messages_sent": {
+            "title": "Messages Sent",
+            "type": "integer"
+          },
+          "visits_period": {
+            "title": "Visits Period",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "businesses",
+          "visits_period",
+          "messages_sent",
+          "messages_failed",
+          "ai_requests",
+          "ai_failed",
+          "files",
+          "file_bytes",
+          "errors"
+        ],
+        "title": "PlatformTotals",
+        "type": "object"
+      },
       "PointsUsageTrendItem": {
         "properties": {
           "cashback_by_currency": {
@@ -36231,6 +36431,120 @@
         "summary": "Save my first-run choices",
         "tags": [
           "onboarding"
+        ]
+      }
+    },
+    "/platform/stats": {
+      "get": {
+        "operationId": "platform_stats_platform_stats_get",
+        "parameters": [
+          {
+            "description": "Period: visits booked, messages and AI requests made in the last N days",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "description": "Period: visits booked, messages and AI requests made in the last N days",
+              "maximum": 366,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "visits_period",
+              "enum": [
+                "visits_period",
+                "messages_sent",
+                "messages_failed",
+                "ai_requests",
+                "errors",
+                "file_bytes",
+                "clients",
+                "staff",
+                "created_at",
+                "name"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "per_page",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Per Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformStatsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Platform Stats",
+        "tags": [
+          "platform"
         ]
       }
     },
