@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 PLACEHOLDER_JWT_SECRETS = {
     "change-me-minimum-32-characters-long",
@@ -54,13 +54,15 @@ class Settings(BaseSettings):
         default="50/hour",
         description="Failed logins per account from all IPs; past it only IPs with no failures may try",
     )
-    # the env names differ from the field names here; the old env="..." kwarg was silently ignored
-    aws_access_key: str = Field("", validation_alias=AliasChoices("AWS_ACCESS_KEY_ID", "AWS_ACCESS_KEY"))
-    aws_secret_key: str = Field("", validation_alias=AliasChoices("AWS_SECRET_ACCESS_KEY", "AWS_SECRET_KEY"))
-    aws_region: str = Field("us-east-1")
-    aws_bucket: str = Field("")
+    # questionnaire files; a Docker volume in production, part of the backup. Empty = uploads off
+    files_dir: str = Field("")
     stripe_api_key: str = Field("")
     stripe_webhook_secret: str = Field("")
+    # Environments that share one Stripe account tell their objects apart by metadata.env.
+    # Empty: the frontend host (xtrix.cz, xtrix-crm.vercel.app), which already differs per environment.
+    stripe_env: str = Field("")
+    # Objects made before the tag existed belong to nobody unless this is on
+    stripe_accept_untagged: bool = Field(False)
     # service deposits use their own provider namespace; empty means deposits stay off.
     # only the sandbox adapter ships in this release - live merchant onboarding is D04.
     service_payment_provider: str = Field("")
@@ -112,6 +114,10 @@ class Settings(BaseSettings):
         "",
         description="Notification transport: empty/live uses configured providers, capture stores messages in memory without sending",
     )
+    notification_immediate_delivery: bool = Field(
+        True,
+        description="Try password resets and booking confirmations right after the request instead of waiting for the worker",
+    )
     capture_mail_file: str = Field(
         "",
         description="Optional JSONL file for messages caught by the capture transport; local checks only",
@@ -126,6 +132,9 @@ class Settings(BaseSettings):
     sendpulse_from_email: str = Field("", description="SendPulse sender email address")
     sendpulse_from_name: str = Field("", description="SendPulse sender name")
     sendpulse_sms_sender: str = Field("", description="SendPulse SMS sender name")
+    # one SendPulse address book would hold the clients of every salon together, so the
+    # contact sync stays off until there is a per-salon setup and a decision to use it
+    sendpulse_contact_sync_enabled: bool = Field(False, description="Allow syncing clients and users to SendPulse")
     cors_origins: str = Field(
         default="",
         description="Allowed CORS origins (comma-separated)",
@@ -167,6 +176,7 @@ class Settings(BaseSettings):
         description="Path to errors log file",
     )
     trust_proxy: bool = Field(False, description="Behind our own proxy (Render etc.): take the client IP from the last X-Forwarded-For hop")
+    trusted_proxy_hops: int = Field(1, ge=1, le=5, description="How many proxies of ours append to X-Forwarded-For; the client is that many hops from the right")
     docs_username: str = Field("", description="HTTP Basic login for /docs in production (empty = docs off)")
     docs_password: str = Field("", description="HTTP Basic password for /docs in production")
     csp_policy: str = Field(

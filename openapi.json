@@ -402,6 +402,97 @@
         "title": "AssistantStatusOut",
         "type": "object"
       },
+      "AttendanceSpecialistStats": {
+        "properties": {
+          "due_visits": {
+            "title": "Due Visits",
+            "type": "integer"
+          },
+          "late_cancel": {
+            "title": "Late Cancel",
+            "type": "integer"
+          },
+          "no_show": {
+            "title": "No Show",
+            "type": "integer"
+          },
+          "no_show_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Show Rate"
+          },
+          "specialist_id": {
+            "title": "Specialist Id",
+            "type": "integer"
+          },
+          "specialist_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specialist Name"
+          }
+        },
+        "required": [
+          "specialist_id",
+          "no_show",
+          "late_cancel",
+          "due_visits"
+        ],
+        "title": "AttendanceSpecialistStats",
+        "type": "object"
+      },
+      "AttendanceStats": {
+        "description": "No-shows against visits that were due to happen (completed + no-show).",
+        "properties": {
+          "by_specialist": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceSpecialistStats"
+            },
+            "title": "By Specialist",
+            "type": "array"
+          },
+          "due_visits": {
+            "default": 0,
+            "title": "Due Visits",
+            "type": "integer"
+          },
+          "late_cancel": {
+            "default": 0,
+            "title": "Late Cancel",
+            "type": "integer"
+          },
+          "no_show": {
+            "default": 0,
+            "title": "No Show",
+            "type": "integer"
+          },
+          "no_show_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "0..1, null when nothing was due",
+            "title": "No Show Rate"
+          }
+        },
+        "title": "AttendanceStats",
+        "type": "object"
+      },
       "AuditLogOut": {
         "properties": {
           "action": {
@@ -712,6 +803,20 @@
         "title": "Body_transcribe_assistant_transcribe_post",
         "type": "object"
       },
+      "Body_upload_attachment_public_questionnaires_attachments__attachment_id__file_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_attachment_public_questionnaires_attachments__attachment_id__file_post",
+        "type": "object"
+      },
       "Body_upload_import_businesses_me_imports_post": {
         "properties": {
           "file": {
@@ -889,11 +994,55 @@
             ],
             "title": "Email"
           },
+          "late_cancel_window_hours": {
+            "default": 24,
+            "description": "A cancel closer than this to the start is a late cancel; 0 = don't track",
+            "maximum": 336.0,
+            "minimum": 0.0,
+            "title": "Late Cancel Window Hours",
+            "type": "integer"
+          },
           "name": {
             "maxLength": 255,
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "noshow_rule_block_online": {
+            "default": false,
+            "description": "Also stop the client's online booking",
+            "title": "Noshow Rule Block Online",
+            "type": "boolean"
+          },
+          "noshow_rule_enabled": {
+            "default": false,
+            "description": "Apply the 'N no-shows within M months' rule",
+            "title": "Noshow Rule Enabled",
+            "type": "boolean"
+          },
+          "noshow_rule_period_months": {
+            "default": 6,
+            "description": "M: months to look back",
+            "maximum": 36.0,
+            "minimum": 1.0,
+            "title": "Noshow Rule Period Months",
+            "type": "integer"
+          },
+          "noshow_rule_tag": {
+            "default": "no-show",
+            "description": "Tag added to the client",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Noshow Rule Tag",
+            "type": "string"
+          },
+          "noshow_rule_threshold": {
+            "default": 3,
+            "description": "N: no-shows that trigger the rule",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Noshow Rule Threshold",
+            "type": "integer"
           },
           "phone": {
             "anyOf": [
@@ -1028,11 +1177,55 @@
             "title": "Id",
             "type": "integer"
           },
+          "late_cancel_window_hours": {
+            "default": 24,
+            "description": "A cancel closer than this to the start is a late cancel; 0 = don't track",
+            "maximum": 336.0,
+            "minimum": 0.0,
+            "title": "Late Cancel Window Hours",
+            "type": "integer"
+          },
           "name": {
             "maxLength": 255,
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "noshow_rule_block_online": {
+            "default": false,
+            "description": "Also stop the client's online booking",
+            "title": "Noshow Rule Block Online",
+            "type": "boolean"
+          },
+          "noshow_rule_enabled": {
+            "default": false,
+            "description": "Apply the 'N no-shows within M months' rule",
+            "title": "Noshow Rule Enabled",
+            "type": "boolean"
+          },
+          "noshow_rule_period_months": {
+            "default": 6,
+            "description": "M: months to look back",
+            "maximum": 36.0,
+            "minimum": 1.0,
+            "title": "Noshow Rule Period Months",
+            "type": "integer"
+          },
+          "noshow_rule_tag": {
+            "default": "no-show",
+            "description": "Tag added to the client",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Noshow Rule Tag",
+            "type": "string"
+          },
+          "noshow_rule_threshold": {
+            "default": 3,
+            "description": "N: no-shows that trigger the rule",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Noshow Rule Threshold",
+            "type": "integer"
           },
           "phone": {
             "anyOf": [
@@ -1214,6 +1407,19 @@
             ],
             "title": "Email"
           },
+          "late_cancel_window_hours": {
+            "anyOf": [
+              {
+                "maximum": 336.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Late Cancel Window Hours"
+          },
           "name": {
             "anyOf": [
               {
@@ -1226,6 +1432,67 @@
               }
             ],
             "title": "Name"
+          },
+          "noshow_rule_block_online": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Noshow Rule Block Online"
+          },
+          "noshow_rule_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Noshow Rule Enabled"
+          },
+          "noshow_rule_period_months": {
+            "anyOf": [
+              {
+                "maximum": 36.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Noshow Rule Period Months"
+          },
+          "noshow_rule_tag": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Noshow Rule Tag"
+          },
+          "noshow_rule_threshold": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Noshow Rule Threshold"
           },
           "phone": {
             "anyOf": [
@@ -2032,8 +2299,157 @@
         "title": "CashbackCurrencyTrend",
         "type": "object"
       },
+      "ClientAttendanceOut": {
+        "description": "No-show counters and what they mean for booking this client.",
+        "properties": {
+          "late_cancel_count": {
+            "default": 0,
+            "title": "Late Cancel Count",
+            "type": "integer"
+          },
+          "no_show_count": {
+            "default": 0,
+            "title": "No Show Count",
+            "type": "integer"
+          },
+          "online_booking_blocked": {
+            "default": false,
+            "description": "The client can't book online in this salon",
+            "title": "Online Booking Blocked",
+            "type": "boolean"
+          },
+          "rule_reached": {
+            "default": false,
+            "description": "The salon's no-show rule is reached right now",
+            "title": "Rule Reached",
+            "type": "boolean"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Localized note for staff about to book this client",
+            "title": "Warning"
+          }
+        },
+        "title": "ClientAttendanceOut",
+        "type": "object"
+      },
+      "ClientContactIn": {
+        "properties": {
+          "is_primary": {
+            "default": false,
+            "title": "Is Primary",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "phone",
+              "email"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Free text like 'work' or 'mum'",
+            "title": "Label"
+          },
+          "notify": {
+            "default": true,
+            "description": "Reminders and other messages may go to this contact",
+            "title": "Notify",
+            "type": "boolean"
+          },
+          "value": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "value"
+        ],
+        "title": "ClientContactIn",
+        "type": "object"
+      },
+      "ClientContactOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_primary": {
+            "title": "Is Primary",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "phone",
+              "email"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "notify": {
+            "title": "Notify",
+            "type": "boolean"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "value",
+          "is_primary",
+          "notify",
+          "created_at"
+        ],
+        "title": "ClientContactOut",
+        "type": "object"
+      },
       "ClientCreate": {
         "properties": {
+          "allow_shared_contact": {
+            "default": false,
+            "description": "Create the card even though another client already has one of these phones or emails (a family sharing a number). Name + birth date duplicates are still refused",
+            "title": "Allow Shared Contact",
+            "type": "boolean"
+          },
           "birth_date": {
             "anyOf": [
               {
@@ -2069,6 +2485,22 @@
             ],
             "title": "Contact Phone"
           },
+          "contacts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ClientContactIn"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every phone (up to 5) and email (up to 3). When sent, it is the whole list and contact_phone / contact_email follow its primary entries",
+            "title": "Contacts"
+          },
           "full_name": {
             "maxLength": 255,
             "minLength": 1,
@@ -2088,15 +2520,21 @@
             "title": "Gender"
           },
           "language": {
-            "default": "ru",
-            "description": "Language of messages sent to the client: en, ru, cz",
-            "enum": [
-              "en",
-              "ru",
-              "cz"
+            "anyOf": [
+              {
+                "enum": [
+                  "en",
+                  "ru",
+                  "cz"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Language",
-            "type": "string"
+            "description": "Language of messages sent to the client: en, ru, cz; empty = the salon's language",
+            "title": "Language"
           },
           "location_lat": {
             "anyOf": [
@@ -2242,6 +2680,185 @@
           "expires_at"
         ],
         "title": "ClientInviteIssueOut",
+        "type": "object"
+      },
+      "ClientListItemOut": {
+        "properties": {
+          "attendance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClientAttendanceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "birth_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Date"
+          },
+          "contact_email": {
+            "anyOf": [
+              {
+                "format": "email",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Email"
+          },
+          "contact_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Phone"
+          },
+          "contacts": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ClientContactOut"
+            },
+            "title": "Contacts",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "full_name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Full Name",
+            "type": "string"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "male|female|other",
+            "title": "Gender"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "language": {
+            "default": "ru",
+            "description": "Language of messages sent to the client: en, ru, cz",
+            "enum": [
+              "en",
+              "ru",
+              "cz"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "location_lat": {
+            "anyOf": [
+              {
+                "maximum": 90.0,
+                "minimum": -90.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Lat"
+          },
+          "location_lon": {
+            "anyOf": [
+              {
+                "maximum": 180.0,
+                "minimum": -180.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Lon"
+          },
+          "loyalty": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClientListLoyalty"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          }
+        },
+        "required": [
+          "full_name",
+          "id",
+          "created_at"
+        ],
+        "title": "ClientListItemOut",
+        "type": "object"
+      },
+      "ClientListLoyalty": {
+        "description": "What the clients list shows per row; cashback stays per currency, never summed.",
+        "properties": {
+          "cashback_balances": {
+            "items": {
+              "$ref": "#/components/schemas/CashbackBalanceOut"
+            },
+            "title": "Cashback Balances",
+            "type": "array"
+          },
+          "level_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level Name"
+          },
+          "points": {
+            "default": 0,
+            "title": "Points",
+            "type": "number"
+          }
+        },
+        "title": "ClientListLoyalty",
         "type": "object"
       },
       "ClientLoyaltyBalance": {
@@ -2416,6 +3033,16 @@
       },
       "ClientOut": {
         "properties": {
+          "attendance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClientAttendanceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "birth_date": {
             "anyOf": [
               {
@@ -2450,6 +3077,14 @@
               }
             ],
             "title": "Contact Phone"
+          },
+          "contacts": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ClientContactOut"
+            },
+            "title": "Contacts",
+            "type": "array"
           },
           "created_at": {
             "format": "date-time",
@@ -2537,6 +3172,9 @@
       },
       "ClientOverviewOut": {
         "properties": {
+          "attendance": {
+            "$ref": "#/components/schemas/ClientAttendanceOut"
+          },
           "client_id": {
             "title": "Client Id",
             "type": "integer"
@@ -2633,6 +3271,12 @@
             ],
             "title": "Last Visit At"
           },
+          "late_cancel_visits": {
+            "default": 0,
+            "description": "Cancelled visits cancelled inside the salon's window",
+            "title": "Late Cancel Visits",
+            "type": "integer"
+          },
           "next_visit_at": {
             "anyOf": [
               {
@@ -2644,6 +3288,11 @@
               }
             ],
             "title": "Next Visit At"
+          },
+          "no_show_visits": {
+            "default": 0,
+            "title": "No Show Visits",
+            "type": "integer"
           },
           "total_visits": {
             "title": "Total Visits",
@@ -2680,6 +3329,11 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "late_cancel": {
+            "default": false,
+            "title": "Late Cancel",
+            "type": "boolean"
           },
           "payment_method": {
             "anyOf": [
@@ -3166,6 +3820,23 @@
             "title": "Client Id",
             "type": "integer"
           },
+          "online_booking_blocked": {
+            "default": false,
+            "title": "Online Booking Blocked",
+            "type": "boolean"
+          },
+          "online_booking_blocked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Online Booking Blocked At"
+          },
           "preferences": {
             "anyOf": [
               {
@@ -3194,6 +3865,18 @@
       "ClientProfileUpdate": {
         "additionalProperties": false,
         "properties": {
+          "online_booking_blocked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stop (true) or allow again (false) this client's online booking here",
+            "title": "Online Booking Blocked"
+          },
           "preferences": {
             "anyOf": [
               {
@@ -3272,6 +3955,14 @@
               }
             ],
             "title": "Contact Phone"
+          },
+          "contacts": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ClientContactOut"
+            },
+            "title": "Contacts",
+            "type": "array"
           },
           "created_at": {
             "format": "date-time",
@@ -3523,6 +4214,22 @@
               }
             ],
             "title": "Contact Phone"
+          },
+          "contacts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ClientContactIn"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replaces every phone and email of the card. Leave it out to keep them",
+            "title": "Contacts"
           },
           "full_name": {
             "anyOf": [
@@ -5650,6 +6357,57 @@
         "title": "ExpenseUpdate",
         "type": "object"
       },
+      "FeatureStateOut": {
+        "properties": {
+          "default": {
+            "description": "What a salon gets before the owner touches the switch",
+            "title": "Default",
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "On for this salon right now, including everything it requires",
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "paid": {
+            "default": false,
+            "title": "Paid",
+            "type": "boolean"
+          },
+          "requires": {
+            "description": "Features that must be on for this one to work",
+            "items": {
+              "type": "string"
+            },
+            "title": "Requires",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "enabled",
+          "default"
+        ],
+        "title": "FeatureStateOut",
+        "type": "object"
+      },
+      "FeatureSwitchIn": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "FeatureSwitchIn",
+        "type": "object"
+      },
       "FinancialClientQuote": {
         "properties": {
           "amount": {
@@ -7667,7 +8425,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "maxProperties": 12,
+            "maxProperties": 16,
             "title": "Mapping",
             "type": "object"
           }
@@ -7718,6 +8476,14 @@
               }
             ],
             "title": "Email"
+          },
+          "extra_phones": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Extra Phones",
+            "type": "array"
           },
           "full_name": {
             "title": "Full Name",
@@ -10126,9 +10892,19 @@
             "title": "Available Channels",
             "type": "array"
           },
+          "birthday_greetings_enabled": {
+            "default": false,
+            "title": "Birthday Greetings Enabled",
+            "type": "boolean"
+          },
           "channel": {
             "title": "Channel",
             "type": "string"
+          },
+          "crm_visit_messages_enabled": {
+            "default": true,
+            "title": "Crm Visit Messages Enabled",
+            "type": "boolean"
           },
           "is_enabled": {
             "title": "Is Enabled",
@@ -10141,6 +10917,11 @@
           "reminder_time": {
             "title": "Reminder Time",
             "type": "string"
+          },
+          "visit_followups_enabled": {
+            "default": false,
+            "title": "Visit Followups Enabled",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10155,6 +10936,17 @@
       },
       "NotificationSettingsUpdate": {
         "properties": {
+          "birthday_greetings_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birthday Greetings Enabled"
+          },
           "channel": {
             "anyOf": [
               {
@@ -10166,6 +10958,17 @@
               }
             ],
             "title": "Channel"
+          },
+          "crm_visit_messages_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crm Visit Messages Enabled"
           },
           "is_enabled": {
             "anyOf": [
@@ -10188,6 +10991,17 @@
               }
             ],
             "title": "Reminder Time"
+          },
+          "visit_followups_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visit Followups Enabled"
           }
         },
         "title": "NotificationSettingsUpdate",
@@ -10735,11 +11549,11 @@
         "title": "PaginatedResponse[CampaignOut]",
         "type": "object"
       },
-      "PaginatedResponse_ClientOut_": {
+      "PaginatedResponse_ClientListItemOut_": {
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/ClientOut"
+              "$ref": "#/components/schemas/ClientListItemOut"
             },
             "title": "Items",
             "type": "array"
@@ -10768,7 +11582,7 @@
           "per_page",
           "pages"
         ],
-        "title": "PaginatedResponse[ClientOut]",
+        "title": "PaginatedResponse[ClientListItemOut]",
         "type": "object"
       },
       "PaginatedResponse_ExpenseOut_": {
@@ -11167,6 +11981,28 @@
         "title": "PaginatedResponse[WaitlistEntryOut]",
         "type": "object"
       },
+      "PasswordChange": {
+        "properties": {
+          "current_password": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Current Password",
+            "type": "string"
+          },
+          "new_password": {
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "New Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "PasswordChange",
+        "type": "object"
+      },
       "PasswordResetConfirm": {
         "properties": {
           "new_password": {
@@ -11227,6 +12063,19 @@
           "message"
         ],
         "title": "PasswordResetRequestOut",
+        "type": "object"
+      },
+      "PasswordSetupOut": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "PasswordSetupOut",
         "type": "object"
       },
       "PaymentCurrencyValue": {
@@ -12829,9 +13678,17 @@
             "title": "Service Ids"
           },
           "staff_id": {
-            "exclusiveMinimum": 0.0,
-            "title": "Staff Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The chosen master. Leave it out with service_id to take any free master; chains need one",
+            "title": "Staff Id"
           },
           "start": {
             "format": "date-time",
@@ -12840,7 +13697,6 @@
           }
         },
         "required": [
-          "staff_id",
           "start",
           "full_name",
           "processing_consent",
@@ -13546,6 +14402,18 @@
       },
       "PublicServiceOut": {
         "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Free-text group the salon put the service in; null when none",
+            "title": "Category"
+          },
           "description": {
             "anyOf": [
               {
@@ -13914,6 +14782,7 @@
                 "type": "null"
               }
             ],
+            "description": "API path to download the file with the staff token",
             "title": "Url"
           }
         },
@@ -13936,18 +14805,19 @@
             "additionalProperties": {
               "type": "string"
             },
+            "description": "Always empty, kept for older clients",
             "title": "Upload Fields",
             "type": "object"
           },
           "upload_url": {
+            "description": "API path: POST the file there as multipart `file` with the same X-Questionnaire-Token",
             "title": "Upload Url",
             "type": "string"
           }
         },
         "required": [
           "attachment_id",
-          "upload_url",
-          "upload_fields"
+          "upload_url"
         ],
         "title": "QuestionnaireAttachmentUploadOut",
         "type": "object"
@@ -17512,6 +18382,44 @@
         "title": "SpecialistProfileUpdate",
         "type": "object"
       },
+      "SpecialistScheduleOut": {
+        "description": "Everything the calendar needs to draw one master's days.",
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/BlockSlotOut"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "exceptions": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleExceptionOut"
+            },
+            "title": "Exceptions",
+            "type": "array"
+          },
+          "specialist_id": {
+            "title": "Specialist Id",
+            "type": "integer"
+          },
+          "work": {
+            "items": {
+              "$ref": "#/components/schemas/WorkScheduleOut"
+            },
+            "title": "Work",
+            "type": "array"
+          }
+        },
+        "required": [
+          "specialist_id",
+          "work",
+          "blocks",
+          "exceptions"
+        ],
+        "title": "SpecialistScheduleOut",
+        "type": "object"
+      },
       "SpecialistType": {
         "enum": [
           "massage",
@@ -19000,6 +19908,165 @@
         "title": "UserLogin",
         "type": "object"
       },
+      "UserMeOut": {
+        "properties": {
+          "business_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Business the user works in: their own, or the employer's for staff",
+            "title": "Business Id"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "format": "email",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "employer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "User id of the owner who employs this user; null for owners and solo specialists",
+            "title": "Employer Id"
+          },
+          "full_name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Full Name",
+            "type": "string"
+          },
+          "has_password": {
+            "default": false,
+            "description": "False for accounts made through Google that never set a password",
+            "title": "Has Password",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_2fa_enabled": {
+            "default": false,
+            "title": "Is 2Fa Enabled",
+            "type": "boolean"
+          },
+          "moderated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moderated At"
+          },
+          "moderated_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moderated By Id"
+          },
+          "moderation_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moderation Notes"
+          },
+          "moderation_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "pending",
+            "description": "Moderation status: pending, approved, rejected",
+            "title": "Moderation Status"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "role": {
+            "description": "admin|business_owner|specialist|employee|client",
+            "title": "Role",
+            "type": "string"
+          },
+          "specialist_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "beauty|wellness|healthcare, from specialist_type; null when unknown",
+            "readOnly": true,
+            "title": "Specialist Category"
+          },
+          "specialist_type": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Type of specialist (only for role='specialist')",
+            "title": "Specialist Type"
+          }
+        },
+        "required": [
+          "full_name",
+          "role",
+          "id",
+          "specialist_category"
+        ],
+        "title": "UserMeOut",
+        "type": "object"
+      },
       "UserOut": {
         "properties": {
           "business_id": {
@@ -19622,7 +20689,7 @@
               }
             ],
             "default": "planned",
-            "description": "planned|completed|cancelled|in_progress",
+            "description": "planned|completed|cancelled|in_progress|no_show",
             "title": "Status"
           },
           "used_products": {
@@ -19922,6 +20989,12 @@
             "title": "Items",
             "type": "array"
           },
+          "late_cancel": {
+            "default": false,
+            "description": "Cancelled inside the salon's cancellation window",
+            "title": "Late Cancel",
+            "type": "boolean"
+          },
           "loyalty_warning": {
             "anyOf": [
               {
@@ -20020,7 +21093,7 @@
               }
             ],
             "default": "planned",
-            "description": "planned|completed|cancelled|in_progress",
+            "description": "planned|completed|cancelled|in_progress|no_show",
             "title": "Status"
           },
           "used_products": {
@@ -20759,6 +21832,9 @@
       },
       "VisitStatisticsResponse": {
         "properties": {
+          "attendance": {
+            "$ref": "#/components/schemas/AttendanceStats"
+          },
           "average_duration_minutes": {
             "anyOf": [
               {
@@ -20838,6 +21914,18 @@
               }
             ],
             "title": "Items"
+          },
+          "late_cancel": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for cancelled visits; left out = decided by the salon's cancellation window when the visit gets cancelled",
+            "title": "Late Cancel"
           },
           "note": {
             "anyOf": [
@@ -20920,6 +22008,7 @@
                 "type": "null"
               }
             ],
+            "description": "planned|completed|cancelled|in_progress|no_show; no_show only once the visit has started",
             "title": "Status"
           }
         },
@@ -26168,6 +27257,137 @@
         ]
       }
     },
+    "/businesses/me/features": {
+      "get": {
+        "operationId": "list_features_businesses_me_features_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FeatureStateOut"
+                  },
+                  "title": "Response List Features Businesses Me Features Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The salon's feature switches",
+        "tags": [
+          "businesses"
+        ]
+      }
+    },
+    "/businesses/me/features/{key}": {
+      "put": {
+        "operationId": "switch_feature_businesses_me_features__key__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeatureSwitchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Switch one feature on or off for the salon",
+        "tags": [
+          "businesses"
+        ]
+      }
+    },
     "/businesses/me/gift-certificates": {
       "get": {
         "operationId": "list_gift_certificates_businesses_me_gift_certificates_get",
@@ -28964,6 +30184,29 @@
             }
           },
           {
+            "description": "Only clients with a no-show, a late cancel or a blocked online booking",
+            "in": "query",
+            "name": "attendance",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "no_show",
+                    "late_cancel",
+                    "online_booking_blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only clients with a no-show, a late cancel or a blocked online booking",
+              "title": "Attendance"
+            }
+          },
+          {
             "in": "query",
             "name": "sort_by",
             "required": false,
@@ -29066,7 +30309,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PaginatedResponse_ClientOut_"
+                  "$ref": "#/components/schemas/PaginatedResponse_ClientListItemOut_"
                 }
               }
             },
@@ -33030,87 +34273,6 @@
         "summary": "Update Expense",
         "tags": [
           "expenses"
-        ]
-      }
-    },
-    "/files/presign": {
-      "get": {
-        "operationId": "presign_upload_files_presign_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "filename",
-            "required": true,
-            "schema": {
-              "title": "Filename",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prefix",
-            "required": false,
-            "schema": {
-              "default": "uploads",
-              "title": "Prefix",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "method",
-            "required": false,
-            "schema": {
-              "default": "put_object",
-              "title": "Method",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "Accept-Language",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Accept-Language"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Presign Upload",
-        "tags": [
-          "files"
         ]
       }
     },
@@ -37961,7 +39123,91 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Confirm that a reserved upload reached private storage",
+        "summary": "Confirm that a reserved attachment has its file",
+        "tags": [
+          "public-questionnaires"
+        ]
+      }
+    },
+    "/public/questionnaires/attachments/{attachment_id}/file": {
+      "post": {
+        "operationId": "upload_attachment_public_questionnaires_attachments__attachment_id__file_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "attachment_id",
+            "required": true,
+            "schema": {
+              "title": "Attachment Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Questionnaire-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Questionnaire-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_attachment_public_questionnaires_attachments__attachment_id__file_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAttachmentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload the file of a reserved questionnaire attachment",
         "tags": [
           "public-questionnaires"
         ]
@@ -38553,6 +39799,99 @@
           }
         ],
         "summary": "Update Block",
+        "tags": [
+          "schedules"
+        ]
+      }
+    },
+    "/schedules/calendar": {
+      "get": {
+        "description": "Work hours, blocks and day-offs of several masters for the calendar, in one call.\n\nThe same masters as in /work, /blocks and /exceptions are visible; one that isn't refuses the\nwhole call. Blocks and day-offs come only for the asked days (blocks with a day of margin).",
+        "operationId": "calendar_schedules_schedules_calendar_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "specialist_id",
+            "required": true,
+            "schema": {
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "title": "Specialist Id",
+              "type": "array"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SpecialistScheduleOut"
+                  },
+                  "title": "Response Calendar Schedules Schedules Calendar Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Calendar Schedules",
         "tags": [
           "schedules"
         ]
@@ -42068,7 +43407,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserOut"
+                  "$ref": "#/components/schemas/UserMeOut"
                 }
               }
             },
@@ -42091,6 +43430,124 @@
           }
         ],
         "summary": "Get Current User Info",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/users/me/password": {
+      "post": {
+        "operationId": "change_password_users_me_password_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Change Password",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/users/me/password/setup": {
+      "post": {
+        "operationId": "request_password_setup_users_me_password_setup_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordSetupOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Request Password Setup",
         "tags": [
           "users"
         ]
@@ -44181,7 +45638,8 @@
                     "planned",
                     "completed",
                     "cancelled",
-                    "in_progress"
+                    "in_progress",
+                    "no_show"
                   ],
                   "type": "string"
                 },
@@ -44494,7 +45952,8 @@
                     "planned",
                     "completed",
                     "cancelled",
-                    "in_progress"
+                    "in_progress",
+                    "no_show"
                   ],
                   "type": "string"
                 },
@@ -44683,7 +46142,8 @@
                     "planned",
                     "completed",
                     "cancelled",
-                    "in_progress"
+                    "in_progress",
+                    "no_show"
                   ],
                   "type": "string"
                 },
@@ -45802,6 +47262,71 @@
           }
         ],
         "summary": "List a visit's questionnaire files with permission-checked links",
+        "tags": [
+          "questionnaires"
+        ]
+      }
+    },
+    "/visits/{visit_id}/questionnaire/attachments/{attachment_id}/file": {
+      "get": {
+        "operationId": "download_visit_attachment_visits__visit_id__questionnaire_attachments__attachment_id__file_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "visit_id",
+            "required": true,
+            "schema": {
+              "title": "Visit Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attachment_id",
+            "required": true,
+            "schema": {
+              "title": "Attachment Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Download one questionnaire file of a visit",
         "tags": [
           "questionnaires"
         ]

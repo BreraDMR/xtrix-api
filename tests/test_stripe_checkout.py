@@ -7,7 +7,7 @@ from threading import Event
 import pytest
 import stripe
 
-from app.api.core import stripe_checkout
+from app.api.core import stripe_billing, stripe_checkout
 from app.api.core.clock import utcnow
 from app.api.core.config import settings
 from app.api.crud import crud_subscription
@@ -241,7 +241,7 @@ def test_customer_with_same_email_but_another_owner_is_never_reused(checkout):
 def test_existing_customer_binding_is_recovered_by_metadata_after_email_change(checkout):
     checkout["remote"]["customers"]["cus_legacy"] = {
         "id": "cus_legacy", "email": "old-address@example.test",
-        "metadata": {"user_id": str(checkout["user"].id)}}
+        "metadata": {"user_id": str(checkout["user"].id), "env": stripe_billing.env_tag()}}
     assert checkout["post"]().status_code == 200
     assert checkout["remote"]["customer_creates"] == 0
     assert checkout["remote"]["sessions"]["cs_1"]["customer"] == "cus_legacy"
@@ -264,7 +264,8 @@ def test_customer_ownership_lookup_checks_all_pages(checkout, monkeypatch):
         calls.append(params)
         if not params.get("starting_after"):
             return sdk({"data": [{"id": "cus_other", "metadata": {"user_id": "999"}}], "has_more": True})
-        return sdk({"data": [{"id": "cus_legacy", "metadata": {"user_id": str(checkout["user"].id)}}]})
+        return sdk({"data": [{"id": "cus_legacy", "metadata": {
+            "user_id": str(checkout["user"].id), "env": stripe_billing.env_tag()}}]})
 
     monkeypatch.setattr(stripe.Customer, "list", pages)
     assert checkout["post"]().status_code == 200

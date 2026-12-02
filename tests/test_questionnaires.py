@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 
 from app.api.core import questionnaire_attachments as attachment_core
 from app.api.core.clock import utcnow
+from app.api.core.config import settings
 from app.db.models.business_audit_event import BusinessAuditEvent
 from app.db.models.questionnaire_access import QuestionnaireAccessToken
 from app.db.models.questionnaire_attachment import QuestionnaireAttachment
@@ -277,7 +278,7 @@ def test_foreign_tenant_cannot_read_or_issue_questionnaires(
 
 
 def test_attachment_validation_and_storage_availability(
-    client, make_user, headers_for, monkeypatch, db
+    client, make_user, headers_for, monkeypatch, db, tmp_path
 ):
     salon = _salon(client, make_user, headers_for, "Upload")
     issued = _published_token(client, salon)
@@ -301,22 +302,15 @@ def test_attachment_validation_and_storage_availability(
     )
     assert too_big.status_code == 422, too_big.text
 
-    monkeypatch.setattr(attachment_core.s3.settings, "aws_bucket", "")
-    no_bucket = client.post(
+    monkeypatch.setattr(settings, "files_dir", "")
+    no_folder = client.post(
         "/public/questionnaires/attachments",
         json={"filename": "scan.pdf", "content_type": "application/pdf", "size_bytes": 100},
         headers=guest,
     )
-    assert no_bucket.status_code == 503, no_bucket.text
+    assert no_folder.status_code == 503, no_folder.text
 
-    monkeypatch.setattr(
-        attachment_core,
-        "presign_upload",
-        lambda key, content_type: {
-            "url": "https://storage.example.test/upload",
-            "fields": {"key": key, "Content-Type": content_type},
-        },
-    )
+    monkeypatch.setattr(settings, "files_dir", str(tmp_path))
     created = client.post(
         "/public/questionnaires/attachments",
         json={"filename": "../../private/scan.pdf", "content_type": "application/pdf", "size_bytes": 100},
@@ -324,21 +318,13 @@ def test_attachment_validation_and_storage_availability(
     )
     assert created.status_code == 200, created.text
     attachment_id = created.json()["attachment_id"]
-    assert created.json()["upload_url"] == "https://storage.example.test/upload"
+    assert created.json()["upload_url"] == f"/public/questionnaires/attachments/{attachment_id}/file"
     row = db.get(QuestionnaireAttachment, attachment_id)
     assert row.original_filename == "scan.pdf"
     assert row.business_id == salon["business"]["id"]
     assert row.visit_id == salon["visit"]["id"]
 
-    complete = client.post(
-        f"/public/questionnaires/attachments/{attachment_id}/complete", headers=guest
-    )
-    assert complete.status_code == 503, complete.text
-
-    def missing(_key):
-        raise attachment_core.AttachmentMissing
-
-    monkeypatch.setattr(attachment_core, "head_uploaded", missing)
+    # nothing was uploaded yet
     assert (
         client.post(
             f"/public/questionnaires/attachments/{attachment_id}/complete", headers=guest
@@ -348,21 +334,14 @@ def test_attachment_validation_and_storage_availability(
 
 
 def test_attachments_complete_list_limit_and_tenancy(
-    client, make_user, headers_for, monkeypatch
+    client, make_user, headers_for, monkeypatch, tmp_path
 ):
+    monkeypatch.setattr(settings, "files_dir", str(tmp_path))
     salon = _salon(client, make_user, headers_for, "Files")
     issued = _published_token(client, salon)
     guest = _guest(issued["token"])
     visit_id = salon["visit"]["id"]
 
-    monkeypatch.setattr(
-        attachment_core,
-        "presign_upload",
-        lambda key, content_type: {
-            "url": "https://storage.example.test/upload",
-            "fields": {"key": key, "Content-Type": content_type},
-        },
-    )
     attachment_ids = []
     for index in range(attachment_core.MAX_ATTACHMENTS_PER_VISIT):
         created = client.post(
@@ -384,37 +363,28 @@ def test_attachments_complete_list_limit_and_tenancy(
     )
     assert over_limit.status_code == 409, over_limit.text
 
-    calls = {"count": 0}
+    def upload(attachment_id, body):
+        return client.post(
+            f"/public/questionnaires/attachments/{attachment_id}/file",
+            files={"file": ("scan.pdf", body, "application/pdf")},
+            headers=guest,
+        )
 
-    def head(_key):
-        calls["count"] += 1
-        return "application/pdf", 1234
-
-    monkeypatch.setattr(attachment_core, "head_uploaded", head)
-    first = client.post(
-        f"/public/questionnaires/attachments/{attachment_ids[0]}/complete", headers=guest
-    )
+    pdf = b"%PDF-1.4\n" + b"0" * 1225
+    first = upload(attachment_ids[0], pdf)
     assert first.status_code == 200, first.text
     assert first.json()["uploaded_at"] is not None
-    assert first.json()["size_bytes"] == 1234
+    assert first.json()["size_bytes"] == len(pdf)
     repeated = client.post(
         f"/public/questionnaires/attachments/{attachment_ids[0]}/complete", headers=guest
     )
     assert repeated.status_code == 200
-    assert calls["count"] == 1
+    assert repeated.json()["uploaded_at"] == first.json()["uploaded_at"]
 
-    monkeypatch.setattr(attachment_core, "head_uploaded", lambda _key: ("image/png", 1234))
-    assert (
-        client.post(
-            f"/public/questionnaires/attachments/{attachment_ids[1]}/complete", headers=guest
-        ).status_code
-        == 422
-    )
+    # a PNG is not the PDF that was reserved
+    assert upload(attachment_ids[1], b"\x89PNG\r\n\x1a\n" + b"0" * 100).status_code == 422
 
-    def missing(_key):
-        raise attachment_core.AttachmentMissing
-
-    monkeypatch.setattr(attachment_core, "head_uploaded", missing)
+    # reserved but never uploaded
     assert (
         client.post(
             f"/public/questionnaires/attachments/{attachment_ids[2]}/complete", headers=guest
@@ -422,22 +392,11 @@ def test_attachments_complete_list_limit_and_tenancy(
         == 409
     )
 
-    monkeypatch.setattr(
-        attachment_core, "presign_download", lambda key: f"https://download.example.test/{key}"
-    )
     listed = client.get(f"/visits/{visit_id}/questionnaire/attachments", headers=salon["headers"])
     assert listed.status_code == 200, listed.text
     assert len(listed.json()) == 1
     assert listed.json()[0]["filename"] == "scan-0.pdf"
-    assert listed.json()[0]["url"].startswith("https://download.example.test/questionnaires/")
-
-    def unavailable(_key):
-        raise attachment_core.UploadsUnavailable
-
-    monkeypatch.setattr(attachment_core, "presign_download", unavailable)
-    listed = client.get(f"/visits/{visit_id}/questionnaire/attachments", headers=salon["headers"])
-    assert listed.status_code == 200
-    assert listed.json()[0]["url"] is None
+    assert listed.json()[0]["url"] == f"/visits/{visit_id}/questionnaire/attachments/{attachment_ids[0]}/file"
 
     other = _salon(client, make_user, headers_for, "FilesOther")
     assert (
@@ -462,22 +421,22 @@ def _reserve(client, guest, name="scan.pdf"):
     )
 
 
-def _fake_presign(monkeypatch, before=None):
-    def presign(key, content_type):
+def _fake_storage(monkeypatch, before=None):
+    # the storage check sits between counting and inserting - the window a race would use
+    def ensure_storage():
         if before:
             before()
-        return {"url": "https://storage.example.test/upload", "fields": {"key": key, "Content-Type": content_type}}
 
-    monkeypatch.setattr(attachment_core, "presign_upload", presign)
+    monkeypatch.setattr(attachment_core, "ensure_storage", ensure_storage)
 
 
 def test_abandoned_upload_reservations_free_their_slots(client, db, make_user, headers_for, monkeypatch):
     salon = _salon(client, make_user, headers_for, "Abandoned")
     guest = _guest(_published_token(client, salon)["token"])
-    _fake_presign(monkeypatch)
+    _fake_storage(monkeypatch)
     for index in range(attachment_core.MAX_ATTACHMENTS_PER_VISIT):
         assert _reserve(client, guest, f"scan-{index}.pdf").status_code == 200
-    # the guest closed the tab; every presigned POST has long expired
+    # the guest closed the tab and never uploaded
     stale = utcnow() - timedelta(seconds=attachment_core.UPLOAD_URL_TTL * 2)
     db.query(QuestionnaireAttachment).update({QuestionnaireAttachment.created_at: stale})
     db.commit()
@@ -489,7 +448,7 @@ def test_abandoned_upload_reservations_free_their_slots(client, db, make_user, h
 def test_parallel_reservations_cannot_pass_the_limit(client, db, make_user, headers_for, monkeypatch):
     salon = _salon(client, make_user, headers_for, "Racing")
     guest = _guest(_published_token(client, salon)["token"])
-    _fake_presign(monkeypatch)
+    _fake_storage(monkeypatch)
     for index in range(attachment_core.MAX_ATTACHMENTS_PER_VISIT - 1):
         assert _reserve(client, guest, f"scan-{index}.pdf").status_code == 200
 
@@ -502,7 +461,7 @@ def test_parallel_reservations_cannot_pass_the_limit(client, db, make_user, head
         except threading.BrokenBarrierError:
             pass
 
-    _fake_presign(monkeypatch, before=hold)
+    _fake_storage(monkeypatch, before=hold)
     with ThreadPoolExecutor(max_workers=2) as pool:
         codes = sorted(pool.map(lambda name: _reserve(client, guest, name).status_code, ("a.pdf", "b.pdf")))
     assert codes == [200, 409], codes

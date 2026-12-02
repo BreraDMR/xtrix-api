@@ -10,7 +10,7 @@ from app.api.core.pagination import MAX_PAGE, PaginationParams, PaginatedRespons
 from app.api.core.qr_code import generate_qr_code_base64, parse_qr_code_data, verify_qr_code_hash
 from app.api.crud import crud_client, crud_visit
 from app.db.models.user import User
-from app.schemas.client import ClientCreate, ClientOut, ClientUpdate, ClientSearchOut, BasicMedicalInfo
+from app.schemas.client import ClientCreate, ClientListItemOut, ClientOut, ClientUpdate, ClientSearchOut, BasicMedicalInfo, ClientContactOut
 from app.schemas.qr_code import QRCodeGenerateResponse, QRCodeAccessRequest, ClientHistoryResponse
 from app.api.middleware.rate_limit import limiter, EXPORT_LIMIT, SENSITIVE_LIMIT
 from app.schemas.datetimes import utc_iso
@@ -69,14 +69,27 @@ def create_client(
     from app.api.core.permissions import get_accessible_client_ids
     # same phone/email among the caller's own clients means it's the same person - say so instead of
     # quietly handing back the old card. Other businesses' clients are never matched (or exposed).
+    within_ids = get_accessible_client_ids(db, current_user) or set()
+    # a family sharing one number is fine once the staff said so; the same name + birthday never is
+    shared_ok = client.allow_shared_contact
     duplicate = crud_client.find_duplicate_client(
         db,
-        contact_phone=client.contact_phone,
-        contact_email=client.contact_email,
+        contact_phone=None if shared_ok else client.contact_phone,
+        contact_email=None if shared_ok else client.contact_email,
         full_name=client.full_name,
         birth_date=client.birth_date,
-        within_ids=get_accessible_client_ids(db, current_user) or set(),
+        within_ids=within_ids,
     )
+    for extra in [] if shared_ok else client.contacts or []:
+        if duplicate:
+            break
+        # every number on the new card counts, not just the primary one
+        duplicate = crud_client.find_duplicate_client(
+            db,
+            contact_phone=extra.value if extra.kind == "phone" else None,
+            contact_email=extra.value if extra.kind == "email" else None,
+            within_ids=within_ids,
+        )
     if duplicate:
         existing, matched_by = duplicate
         raise HTTPException(status_code=409, detail={
@@ -85,6 +98,10 @@ def create_client(
             "existing_client_id": existing.id,
             "matched_by": matched_by,
         })
+    if client.language is None:
+        from app.api.core.client_language import default_client_language
+        client = client.model_copy(update={
+            "language": default_client_language(db, business_id, current_user, locale)})
     result = crud_client.create_client_for(
         db=db,
         client_in=client,
@@ -124,6 +141,20 @@ def create_client(
     logger.info(f"Client created: id={result.id}")
     return result.model_dump() if hasattr(result, 'model_dump') else result
 ClientSortField = Literal["id", "full_name", "contact_phone", "contact_email", "gender", "birth_date", "created_at"]
+ClientAttendanceFilter = Literal["no_show", "late_cancel", "online_booking_blocked"]
+
+
+def _with_attendance(db: Session, current_user: User, clients) -> list[ClientOut]:
+    # counters for the whole page in two queries, so staff see the no-show history up front
+    from app.api.core import attendance as attendance_core
+    from app.schemas.client_overview import ClientAttendanceOut
+    business_id = getattr(current_user, "business_id", None)
+    rows = [ClientOut.model_validate(client) for client in clients]
+    flags = attendance_core.client_attendance(
+        db, [row.id for row in rows], business_id=business_id,
+        specialist_id=None if business_id else current_user.id)
+    return [row.model_copy(update={"attendance": ClientAttendanceOut(**vars(flags[row.id]))})
+            if row.id in flags else row for row in rows]
 
 
 def _client_list_scope(db: Session, current_user: User) -> dict:
@@ -140,13 +171,15 @@ def _client_list_scope(db: Session, current_user: User) -> dict:
     }
 
 
-@router.get("/", response_model=PaginatedResponse[ClientOut])
+@router.get("/", response_model=PaginatedResponse[ClientListItemOut])
 def list_clients(
     owner_id: Optional[int] = None,
     phone: Optional[str] = None,
     name: Optional[str] = None,
     q: Optional[str] = Query(None, max_length=200),
     gender: Optional[Literal["male", "female", "other"]] = None,
+    attendance: Optional[ClientAttendanceFilter] = Query(
+        None, description="Only clients with a no-show, a late cancel or a blocked online booking"),
     sort_by: ClientSortField = "id",
     sort_order: Literal["asc", "desc"] = "asc",
     page: int = Query(1, ge=1, le=MAX_PAGE),
@@ -168,17 +201,24 @@ def list_clients(
         name=name,
         search=q,
         gender=gender,
+        attendance=attendance,
         sort_by=sort_by,
         sort_order=sort_order,
         pagination=pagination,
         include_deleted=include_deleted,
         include_archived=include_archived,
     )
-    localized_items = [
-        c.model_dump() if hasattr(c, 'model_dump') else c for c in clients
-    ]
+    items = [row.model_dump() for row in _with_attendance(db, current_user, clients)]
+    from app.api.core.loyalty_balance_view import list_summaries
+    from app.api.core.permissions import get_user_business_id
+    business_id = get_user_business_id(current_user, db)
+    if business_id:
+        # one read for the whole page - the list used to ask /loyalty/balance per row
+        summaries = list_summaries(db, [item["id"] for item in items], business_id)
+        for item in items:
+            item["loyalty"] = summaries[item["id"]]
     return PaginatedResponse.create(
-        items=localized_items,
+        items=items,
         total=total,
         page=page,
         per_page=per_page,
@@ -296,6 +336,7 @@ def search_client_global(
         gender=client.gender,
         contact_phone=client.contact_phone,
         contact_email=client.contact_email,
+        contacts=[ClientContactOut.model_validate(c) for c in client.contacts],
         basic_medical_info=basic_medical_info if is_healthcare else None,
         is_linked_to_my_business=is_linked,
         created_at=client.created_at,
@@ -317,7 +358,7 @@ def get_client(
     from app.api.core.permissions import check_client_access
     if not check_client_access(db, current_user, client_id):
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
-    return client.model_dump() if hasattr(client, 'model_dump') else client
+    return _with_attendance(db, current_user, [client])[0]
 @router.put("/{client_id}", response_model=ClientOut)
 def update_client(
     client_id: int,

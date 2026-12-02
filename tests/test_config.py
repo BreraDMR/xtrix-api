@@ -16,11 +16,9 @@ def test_production_refuses_placeholder_jwt_secret(monkeypatch):
     assert config.Settings().environment == "production"
 
 
-def test_aws_keys_come_from_the_standard_env_names(monkeypatch):
-    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIA_TEST")
-    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "secret_test")
-    s = config.Settings(_env_file=None)
-    assert (s.aws_access_key, s.aws_secret_key) == ("AKIA_TEST", "secret_test")
+def test_files_folder_comes_from_files_dir(monkeypatch):
+    monkeypatch.setenv("FILES_DIR", "/data/files")
+    assert config.Settings(_env_file=None).files_dir == "/data/files"
 
 
 def test_generated_passwords_always_pass_our_own_rules():

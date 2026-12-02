@@ -1,6 +1,6 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core.i18n import _
@@ -13,20 +13,55 @@ from app.schemas.schedule_exception import (
     ScheduleExceptionUpdate,
 )
 from app.schemas.block_slot import BlockSlotCreate, BlockSlotOut, BlockSlotUpdate
+from app.schemas.schedule_calendar import SpecialistScheduleOut
 router = APIRouter()
 
 def _can_manage_schedule(db: Session, user: User, specialist_id: int) -> bool:
-    if user.role == "admin" or user.id == specialist_id:
+    return _can_manage_schedules(db, user, {specialist_id})
+
+def _can_manage_schedules(db: Session, user: User, specialist_ids: set[int]) -> bool:
+    """Admin: anyone; a master: themselves; an owner: also their active employees. One query for any number."""
+    if user.role == "admin":
+        return True
+    others = specialist_ids - {user.id}
+    if not others:
         return True
     if user.role != "business_owner":
         return False
     from app.db.models.employee import Employee
-    return db.query(Employee).join(User, Employee.employee_user_id == User.id).filter(
+    allowed = {row[0] for row in db.query(Employee.employee_user_id).join(User, Employee.employee_user_id == User.id).filter(
         Employee.business_owner_id == user.id,
-        Employee.employee_user_id == specialist_id,
+        Employee.employee_user_id.in_(others),
         Employee.is_active.is_(True),
         User.deleted_at.is_(None),
-    ).first() is not None
+    )}
+    return others <= allowed
+
+MAX_CALENDAR_SPECIALISTS = 100
+MAX_CALENDAR_DAYS = 31
+
+@router.get("/calendar", response_model=list[SpecialistScheduleOut])
+def calendar_schedules(
+    date_from: date,
+    date_to: date,
+    specialist_id: list[int] = Query(..., min_length=1, max_length=MAX_CALENDAR_SPECIALISTS),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist")),
+):
+    """Work hours, blocks and day-offs of several masters for the calendar, in one call.
+
+    The same masters as in /work, /blocks and /exceptions are visible; one that isn't refuses the
+    whole call. Blocks and day-offs come only for the asked days (blocks with a day of margin).
+    """
+    if date_to < date_from:
+        raise HTTPException(status_code=422, detail="date_to cannot be earlier than date_from")
+    if (date_to - date_from).days >= MAX_CALENDAR_DAYS:
+        raise HTTPException(status_code=422, detail=f"At most {MAX_CALENDAR_DAYS} days at once")
+    ids = list(dict.fromkeys(specialist_id))
+    if not _can_manage_schedules(db, current_user, set(ids)):
+        raise HTTPException(status_code=403, detail=_("not_allowed"))
+    rows = crud_schedule.calendar_schedules(db, ids, date_from, date_to)
+    return [rows[sid] for sid in ids]
 
 @router.post("/work", response_model=WorkScheduleOut)
 def create_work_schedule(

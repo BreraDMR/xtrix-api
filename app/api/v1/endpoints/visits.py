@@ -10,7 +10,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Path
 from sqlalchemy.orm import Session
 from app.api import deps
-from app.api.core import audit_service
+from app.api.core import attendance, audit_service, client_contacts
 from app.schemas.datetimes import UtcDatetime
 from app.api.core.i18n import _
 from app.api.core.logger import get_logger
@@ -144,6 +144,7 @@ def create_visit(
             business_id=business_id,
             actor=current_user,
             request_id=audit_service.request_id_for(request),
+            notify_client=True,
         )
     except ChainError as exc:
         _chain_error(exc, locale)
@@ -165,7 +166,7 @@ def create_visit(
                 logger.error(f"Failed to auto-usage product {used_product.product_id} for visit {result.id}: {e}")
     return _visit_response(result, can_view_financials(current_user, db))
 VisitSortField = Literal["id", "date_start", "service_name", "client_name", "status", "price"]
-VisitStatusFilter = Literal["planned", "completed", "cancelled", "in_progress"]
+VisitStatusFilter = Literal["planned", "completed", "cancelled", "in_progress", "no_show"]
 
 
 def _visit_list_scope(db, current_user, specialist_id, client_id, date_from, date_to, locale):
@@ -305,13 +306,26 @@ def send_reminders(
     current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
     locale: str = Depends(deps.get_locale),
 ):
+    from app.api.core import notification_preferences
     due = _due_visits(db, current_user)
+    if channel != "log":
+        # same gate as the outbox: SMS/WhatsApp are off here, email needs a provider
+        if channel not in notification_preferences.SUPPORTED_CHANNELS:
+            raise HTTPException(status_code=409, detail=_("notification_channel_unavailable", locale))
+        if not notification_preferences.channel_ready(channel):
+            raise HTTPException(status_code=409, detail=_("notification_provider_not_ready", locale))
+        # and each salon's own switch - an admin call must not mail clients of a salon that said no
+        allowed = {}
+        for business_id in {v.business_id for v in due}:
+            allowed[business_id] = notification_preferences.enabled_channel(db, business_id) == channel if business_id else False
+        due = [v for v in due if allowed.get(v.business_id)]
     client_ids = {v.client_id for v in due}
     contacts = {}
     if client_ids:
         clients = db.query(Client).filter(Client.id.in_(client_ids)).all()
         contacts = {
-            c.id: {"email": c.contact_email, "phone": c.contact_phone, "language": c.language, "name": c.full_name}
+            c.id: {"email": client_contacts.notify_email(c), "phone": client_contacts.notify_phone(c),
+                   "language": c.language, "name": c.full_name}
             for c in clients
         }
     sent = send_notifications(due, channel=channel, contacts=contacts)
@@ -421,6 +435,15 @@ def update_visit(
         if not service or not check_service_access(db, current_user, service):
             raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     _check_item_access(db, current_user, payload.items, visit.specialist_id, locale)
+    touches_attendance = payload.late_cancel is not None or (
+        payload.status is not None and payload.status != visit.status
+        and "no_show" in (payload.status, visit.status))
+    if touches_attendance:
+        # marking or undoing a no-show / late cancel counts against the client, so it needs
+        # the same right as booking visits
+        from app.api.core.permissions import can_create_visits
+        if not can_create_visits(current_user, db):
+            raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     old_status = visit.status
     old_start = visit.date_start
     old_service_id = visit.service_id
@@ -433,6 +456,7 @@ def update_visit(
             payload,
             actor=current_user,
             request_id=audit_service.request_id_for(request),
+            notify_client=True,
         )
     except visit_settlement_guard.VisitPriceChangeBlocked as exc:
         raise HTTPException(status_code=409, detail={"code": exc.reason, "message": _(exc.reason, locale)}) from None
@@ -442,6 +466,8 @@ def update_visit(
         raise HTTPException(status_code=404, detail=_("visit_not_found", locale)) from None
     except crud_visit.CompletedVisitPaymentRequired:
         raise HTTPException(status_code=400, detail=_("payment_method_required_for_completed_visits", locale)) from None
+    except attendance.AttendanceError as exc:
+        raise HTTPException(status_code=422, detail={"code": exc.code, "message": _(exc.code, locale)}) from None
     except ChainError as exc:
         _chain_error(exc, locale)
     old_status, old_start, old_service_id, old_specialist_id, old_business_id = getattr(

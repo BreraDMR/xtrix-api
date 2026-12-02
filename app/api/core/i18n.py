@@ -183,6 +183,11 @@ messages: Dict[str, Dict[str, str]] = {
         "ru": "Визит недоступен.",
         "cz": "Návštěva není dostupná.",
     },
+    "server_busy": {
+        "en": "The server is busy right now. Try again in a few seconds.",
+        "ru": "Сервер сейчас занят. Повторите через несколько секунд.",
+        "cz": "Server je teď přetížen. Zkuste to za pár sekund znovu.",
+    },
     "concurrent_update": {
         "en": "The record changed. Refresh the page and try again.",
         "ru": "Запись изменилась. Обновите страницу и повторите попытку.",
@@ -406,6 +411,11 @@ messages: Dict[str, Dict[str, str]] = {
         "en": "The file was not uploaded",
         "ru": "Файл не был загружен",
         "cz": "Soubor nebyl nahrán",
+    },
+    "questionnaire_attachment_uploaded": {
+        "en": "This file is already uploaded",
+        "ru": "Этот файл уже загружен",
+        "cz": "Tento soubor je už nahraný",
     },
     "questionnaire_attachment_invalid": {
         "en": "The uploaded file does not match the declared type or size",
@@ -646,6 +656,31 @@ messages: Dict[str, Dict[str, str]] = {
         "en": "Password changed. Sign in with your new password",
         "ru": "Пароль изменён. Войдите с новым паролем",
         "cz": "Heslo bylo změněno. Přihlaste se novým heslem",
+    },
+    "password_setup_sent": {
+        "en": "We sent a link to set your password to your email",
+        "ru": "Мы отправили на вашу почту ссылку для установки пароля",
+        "cz": "Na váš e-mail jsme poslali odkaz pro nastavení hesla",
+    },
+    "password_already_set": {
+        "en": "This account already has a password. Change it instead",
+        "ru": "У аккаунта уже есть пароль. Его можно сменить",
+        "cz": "Tento účet už má heslo. Můžete ho změnit",
+    },
+    "password_not_set": {
+        "en": "This account has no password yet. Set one through the email link first",
+        "ru": "У аккаунта ещё нет пароля. Сначала установите его по ссылке из письма",
+        "cz": "Tento účet zatím nemá heslo. Nejdřív ho nastavte přes odkaz v e-mailu",
+    },
+    "password_email_missing": {
+        "en": "Add an email to your account to set a password",
+        "ru": "Чтобы установить пароль, добавьте email в аккаунт",
+        "cz": "Pro nastavení hesla přidejte k účtu e-mail",
+    },
+    "current_password_invalid": {
+        "en": "The current password is wrong",
+        "ru": "Текущий пароль указан неверно",
+        "cz": "Současné heslo není správné",
     },
     "public_service_unavailable": {
         "en": "This service is not available for online booking",
@@ -1006,6 +1041,26 @@ messages: Dict[str, Dict[str, str]] = {
         "en": "Not enough permissions",
         "ru": "Недостаточно прав",
         "cz": "Nedostatečná oprávnění",
+    },
+    "feature_disabled": {
+        "en": "This feature is switched off for the salon. The owner can turn it on in Settings → Features",
+        "ru": "Эта функция у салона выключена. Владелец может включить её в «Настройки → Функции»",
+        "cz": "Tato funkce je v salonu vypnutá. Majitel ji může zapnout v Nastavení → Funkce",
+    },
+    "feature_unknown": {
+        "en": "There is no such feature",
+        "ru": "Такой функции нет",
+        "cz": "Taková funkce neexistuje",
+    },
+    "feature_requires": {
+        "en": "Turn on first: {features}",
+        "ru": "Сначала включите: {features}",
+        "cz": "Nejdřív zapněte: {features}",
+    },
+    "feature_required_by": {
+        "en": "Turn off first, they need it: {features}",
+        "ru": "Сначала выключите — им она нужна: {features}",
+        "cz": "Nejdřív vypněte, potřebují ji: {features}",
     },
     "invalid_time_range": {
         "en": "Enter valid working hours and breaks, with the end after the start.",
@@ -1476,6 +1531,36 @@ messages: Dict[str, Dict[str, str]] = {
         "en": "The file, mapping or duplicate policy changed; build a new preview",
         "ru": "Файл, сопоставление или политика дублей изменились; постройте новый предпросмотр",
         "cz": "Soubor, mapování nebo pravidlo duplicit se změnily; vytvořte nový náhled",
+    },
+    "visit_no_show_not_started": {
+        "en": "A visit can be marked as a no-show only once its start time has passed",
+        "ru": "Неявку можно отметить только после времени начала визита",
+        "cz": "Nedostavení lze označit až po čase začátku návštěvy",
+    },
+    "visit_no_show_status": {
+        "en": "Only a planned or ongoing visit can be marked as a no-show",
+        "ru": "Неявку можно отметить только у запланированного или идущего визита",
+        "cz": "Nedostavení lze označit jen u plánované nebo probíhající návštěvy",
+    },
+    "visit_late_cancel_not_cancelled": {
+        "en": "Only a cancelled visit can be a late cancellation",
+        "ru": "Поздней отменой может быть только отменённый визит",
+        "cz": "Pozdním zrušením může být jen zrušená návštěva",
+    },
+    "public_booking_client_blocked": {
+        "en": "We can't take this booking online. Please contact the salon directly and they will book you in.",
+        "ru": "Эту запись нельзя оформить онлайн. Пожалуйста, свяжитесь с салоном напрямую — вас запишут.",
+        "cz": "Tuto rezervaci nelze vytvořit online. Kontaktujte prosím salon přímo, rádi vás objednají.",
+    },
+    "client_no_show_warning": {
+        "en": "This client has missed visits without notice. Check the client card before booking.",
+        "ru": "Этот клиент пропускал визиты без предупреждения. Проверьте карточку клиента перед записью.",
+        "cz": "Tento klient nepřišel na návštěvy bez omluvy. Před objednáním zkontrolujte kartu klienta.",
+    },
+    "product_barcode_taken": {
+        "en": "Another product in your salon already has this barcode",
+        "ru": "Этот штрихкод уже есть у другого товара в вашем салоне",
+        "cz": "Tento čárový kód už má jiný produkt ve vašem salonu",
     },
     "import_in_progress": {
         "en": "This import is already running",

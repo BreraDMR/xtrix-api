@@ -21,7 +21,7 @@ def billing(client, db, make_user, headers_for, monkeypatch):
     plan = crud_subscription.get_plan_by_code(db, "admin_up_to_3_employees")
     end = int((utcnow() + timedelta(days=30)).replace(tzinfo=timezone.utc).timestamp())
     remote = {"id": "sub_test", "status": "active", "cancel_at_period_end": False,
-              "metadata": {"user_id": str(owner.id), "plan_id": str(plan.id)},
+              "metadata": {"user_id": str(owner.id), "plan_id": str(plan.id), "env": stripe_billing.env_tag()},
               "items": {"data": [{"current_period_end": end}]}}
     monkeypatch.setattr(settings, "stripe_api_key", "sk_test_mock")
     monkeypatch.setattr(settings, "stripe_webhook_secret", "whsec_mock")
@@ -85,7 +85,8 @@ def test_checkout_copies_metadata_to_subscription_and_keeps_exact_cents(client, 
     plan.price = 19.99
     db.commit()
     monkeypatch.setattr(stripe.Customer, "list", lambda **_: stripe.StripeObject.construct_from(
-        {"data": [{"id": "cus_test", "metadata": {"user_id": str(billing["owner"].id)}}]}, "sk_test_mock"))
+        {"data": [{"id": "cus_test", "metadata": {"user_id": str(billing["owner"].id), "env": stripe_billing.env_tag()}}]},
+        "sk_test_mock"))
     captured = {}
 
     def create(**kwargs):
@@ -96,7 +97,7 @@ def test_checkout_copies_metadata_to_subscription_and_keeps_exact_cents(client, 
     r = client.post(f"/subscriptions/checkout/create-session?plan_id={plan.id}", headers=billing["headers"])
     assert r.status_code == 200, r.text
     assert captured["metadata"] == captured["subscription_data"]["metadata"]
-    assert {k: captured["metadata"][k] for k in ("user_id", "plan_id")} == billing["remote"]["metadata"]
+    assert {k: captured["metadata"][k] for k in ("user_id", "plan_id", "env")} == billing["remote"]["metadata"]
     assert captured["line_items"][0]["price_data"]["unit_amount"] == 1999
 
 

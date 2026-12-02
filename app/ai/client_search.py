@@ -16,7 +16,6 @@ import unicodedata
 from functools import lru_cache
 from typing import Iterable, Optional
 
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.core.permissions import get_accessible_client_ids
@@ -76,6 +75,7 @@ def _stems(word: str) -> frozenset:
     return frozenset(out)
 
 
+@lru_cache(maxsize=65536)
 def _cyrillic(word: str) -> bool:
     return any("\u0400" <= ch <= "\u04ff" for ch in word)
 
@@ -97,6 +97,7 @@ def _one_edit(a: str, b: str) -> bool:
     return short[i:] == long_[i + 1:]
 
 
+@lru_cache(maxsize=65536)
 def word_match(q: str, n: str, *, typos: bool = False) -> int:
     """How well a folded query word fits a folded name word: EXACT, STEM, PREFIX, TYPO or 0.
     TYPO only when asked for - that's for the model context, never for resolving a client."""
@@ -113,6 +114,7 @@ def word_match(q: str, n: str, *, typos: bool = False) -> int:
 _SOUNDS_LATIN = (("ck", "k"), ("ph", "f"), ("th", "t"), ("w", "v"), ("q", "k"), ("x", "ks"))
 
 
+@lru_cache(maxsize=16384)
 def _sounds(word: str) -> str:
     """A rough sound skeleton, for an English name typed in Cyrillic: "Джон Смит" - "John Smith",
     "Кларк" - "Clark". Only ever compared across alphabets."""
@@ -127,6 +129,7 @@ def _sounds(word: str) -> str:
     return re.sub(r"(.)\1+", r"\1", word)
 
 
+@lru_cache(maxsize=16384)
 def _english(word: str) -> str:
     if _cyrillic(word):
         return word.translate(_LATIN_EN)
@@ -236,12 +239,18 @@ def own_clients(db: Session, user, *, phone: Optional[str] = None, email: Option
     ids = get_accessible_client_ids(db, user) or set()
     if not ids:
         return []
+    if phone or email:
+        # any of the card's numbers or emails; a shared family number can give several cards,
+        # best match first (see client_contacts.find_clients)
+        from app.api.core import client_contacts
+        q = db.query(Client).filter(Client.id.in_(ids), Client.deleted_at.is_(None), Client.archived_at.is_(None))
+        found = client_contacts.find_clients(db, q, phone=phone) if phone else None
+        if email:
+            by_email = client_contacts.find_clients(db, q, email=email)
+            found = by_email if found is None else [c for c in found if c.id in {e.id for e in by_email}]
+        return [(c.id, c.full_name or "") for c in found]
     q = db.query(Client.id, Client.full_name).filter(Client.id.in_(ids), Client.deleted_at.is_(None),
                                                      Client.archived_at.is_(None))
-    if phone:
-        q = q.filter(Client.contact_phone == phone)
-    if email:
-        q = q.filter(func.lower(Client.contact_email) == email.lower())
     return [(cid, name or "") for cid, name in q.order_by(Client.id).all()]
 
 

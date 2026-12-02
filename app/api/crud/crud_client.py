@@ -1,7 +1,7 @@
 from typing import Set, Optional, Tuple
 from datetime import date, timedelta
 from sqlalchemy.orm import Session
-from app.api.core import audit_service
+from app.api.core import audit_service, client_contacts
 from app.api.core.clock import utcnow
 from sqlalchemy import func, and_
 from app.api.core.redis_client import (
@@ -33,14 +33,13 @@ def find_duplicate_client(
         if not within_ids:
             return None
         query = query.filter(Client.id.in_(within_ids))
-    if contact_phone:
-        phone_cleaned = contact_phone.strip()
-        client = query.filter(Client.contact_phone == phone_cleaned).first()
+    # any of the card's numbers or emails counts, not just the primary one
+    if contact_phone and contact_phone.strip():
+        client = client_contacts.find_client(db, query, phone=contact_phone)
         if client:
             return client, "contact_phone"
-    if contact_email:
-        email_cleaned = contact_email.strip().lower()
-        client = query.filter(func.lower(Client.contact_email) == email_cleaned).first()
+    if contact_email and contact_email.strip():
+        client = client_contacts.find_client(db, query, email=contact_email)
         if client:
             return client, "contact_email"
     if full_name and birth_date:
@@ -115,13 +114,19 @@ def create_client_for(
     specialist_id: Optional[int] = None,
 ) -> Client:
     client_data = client_in.model_dump()
-    client_data.pop('owner_id', None)  
+    client_data.pop('owner_id', None)
+    client_data.pop('contacts', None)
+    client_data.pop('allow_shared_contact', None)
+    if client_data.get('language') is None:
+        # the endpoint normally fills this in; the column default is the last resort
+        client_data.pop('language', None)
     client = Client(**client_data)
     if specialist_id and not business_id:
         # solo specialist: no business to hang relations on, so ownership is the only link
         client.owner_id = specialist_id
     db.add(client)
     db.flush()  
+    client_contacts.apply_payload(db, client, client_in.contacts)
     if specialist_id:
         try:
             validate_healthcare_required_fields(db, client.id, specialist_id)
@@ -149,10 +154,16 @@ def create_client_for(
     return client
 def create_client(db: Session, client_in: ClientCreate, specialist_id: Optional[int] = None) -> Client:
     client_data = client_in.model_dump()
-    client_data.pop('owner_id', None)  
+    client_data.pop('owner_id', None)
+    client_data.pop('contacts', None)
+    client_data.pop('allow_shared_contact', None)
+    if client_data.get('language') is None:
+        # the endpoint normally fills this in; the column default is the last resort
+        client_data.pop('language', None)
     client = Client(**client_data)
     db.add(client)
     db.flush()  
+    client_contacts.apply_payload(db, client, client_in.contacts)
     if specialist_id:
         try:
             validate_healthcare_required_fields(db, client.id, specialist_id)
@@ -178,9 +189,23 @@ def update_client(
     request_id: Optional[str] = None,
 ) -> Client:
     data = update.model_dump(exclude_unset=True)
+    data.pop('contacts', None)
+    before = client_contacts.snapshot(client)
+    columns_before = (client.contact_phone, client.contact_email)
     changed = [field for field, value in data.items() if getattr(client, field) != value]
     for field, value in data.items():
         setattr(client, field, value)
+    if update.contacts is not None:
+        client_contacts.apply_payload(db, client, update.contacts)
+    elif 'contact_phone' in data or 'contact_email' in data:
+        client_contacts.sync_from_columns(db, client)
+    # a new contacts list can move the primary, and with it the mirrored columns
+    for field, old in zip(('contact_phone', 'contact_email'), columns_before):
+        if getattr(client, field) != old and field not in changed:
+            changed.append(field)
+    # syncing the list from a changed column is already logged as that column
+    if update.contacts is not None and client_contacts.snapshot(client) != before:
+        changed.append('contacts')
     if changed:
         audit_service.record_event(
             db,
@@ -207,7 +232,8 @@ def get_client(db: Session, client_id: int, include_deleted: bool = False) -> Op
     cached = get_cached_client(client_id)
     if cached and not include_deleted:
         return ClientOut(**cached)  # type: ignore
-    query = db.query(Client).options(joinedload(Client.owner))
+    # one card: its contacts come with the same query instead of a second select
+    query = db.query(Client).options(joinedload(Client.owner), joinedload(Client.contacts))
     if not include_deleted:
         query = filter_active(query)
     return query.filter(Client.id == client_id).first()
@@ -225,6 +251,7 @@ def list_clients(
     gender: Optional[str] = None,
     sort_by: str = "id",
     sort_order: str = "asc",
+    attendance: Optional[str] = None,
 ) -> Tuple[list[Client], int]:
     cache_filters = {
         'owner_id': owner_id,
@@ -311,7 +338,8 @@ def list_clients(
         else:
             q = q.filter(Client.owner_id == owner_id)
     if phone:
-        q = q.filter(Client.contact_phone == phone)
+        q = q.filter(client_contacts.contact_filter(phone=phone)) if any(ch.isdigit() for ch in phone) \
+            else q.filter(Client.contact_phone == phone)
     if name:
         q = q.filter(Client.full_name.ilike(f"%{name}%"))
     if search:
@@ -319,9 +347,12 @@ def list_clients(
         pattern = f"%{escaped}%"
         q = q.filter(or_(Client.full_name.ilike(pattern, escape="\\"),
                          Client.contact_phone.ilike(pattern, escape="\\"),
-                         Client.contact_email.ilike(pattern, escape="\\")))
+                         Client.contact_email.ilike(pattern, escape="\\"),
+                         client_contacts.search_filter(pattern)))
     if gender:
         q = q.filter(Client.gender == gender)
+    if attendance:
+        q = q.filter(Client.id.in_(_attendance_client_ids(attendance, business_id, owner_id)))
     if accessible_client_ids is not None:
         if len(accessible_client_ids) == 0:
             return [], 0
@@ -345,6 +376,29 @@ def list_clients(
         except Exception:
             pass  
     return items, total
+def _attendance_client_ids(kind: str, business_id: Optional[int], owner_id: Optional[int]):
+    """Clients with a no-show / late cancel / online block in the caller's scope."""
+    from sqlalchemy import select
+    from app.db.models.client_business_relation import ClientBusinessRelation
+    from app.db.models.visit import Visit
+
+    if kind == "online_booking_blocked":
+        return select(ClientBusinessRelation.client_id).where(
+            ClientBusinessRelation.business_id == business_id,
+            ClientBusinessRelation.online_booking_blocked_at.isnot(None),
+        )
+    query = select(Visit.client_id).where(Visit.deleted_at.is_(None))
+    if kind == "no_show":
+        query = query.where(Visit.status == "no_show")
+    else:
+        query = query.where(Visit.status == "cancelled", Visit.late_cancel.is_(True))
+    if business_id:
+        query = query.where(Visit.business_id == business_id)
+    elif owner_id:
+        query = query.where(Visit.specialist_id == owner_id)
+    return query
+
+
 def get_client_by_qr_code(db: Session, qr_code: str) -> Optional[Client]:
     return db.query(Client).filter(Client.qr_code == qr_code).first()
 def generate_client_qr_code(db: Session, client_id: int) -> tuple[str, str]:

@@ -153,7 +153,7 @@ def test_services_list_only_active_timed_services_with_public_fields(client, mak
 
     services = _ok(client.get(f"/public/booking/{salon['slug']}/services"), "services")
     assert [s["id"] for s in services] == [salon["service"]["id"]]
-    assert set(services[0]) == {"id", "name", "description", "duration_minutes", "price"}
+    assert set(services[0]) == {"id", "name", "category", "description", "duration_minutes", "price"}
     assert services[0]["duration_minutes"] == 60 and services[0]["price"] == 450
     # a neighbour's service id is simply not there under this slug
     assert client.get(f"/public/booking/{salon['slug']}/staff", params={"service_id": other["service"]["id"]}).status_code == 404
@@ -219,7 +219,7 @@ def test_contact_name_and_consent_are_validated(client, make_user, headers_for):
     salon = _salon(client, make_user, headers_for, "Valid")
     start, _day = _local_utc()
     cases = {
-        "both contacts": _body(salon, start, "both-contacts", phone="+420777123456"),
+        # a phone together with an email is fine now - see test_public_booking_contacts.py
         "no contact": {k: v for k, v in _body(salon, start, "no-contact-1").items() if k != "email"},
         "blank name": _body(salon, start, "blank-name-1", full_name="   "),
         "name with newline": _body(salon, start, "newline-name", full_name="Ann\nBcc: x"),

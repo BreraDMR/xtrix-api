@@ -3,7 +3,7 @@ from typing import Dict, Any, Optional
 from fastapi import Request, status
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError, TimeoutError as PoolTimeoutError
 from app.api.core.config import settings
 from app.api.core.logger import logger
 SECRET_HEADERS = {"authorization", "cookie", "x-apple-token", "x-google-token", "x-erl-token", "stripe-signature"}
@@ -137,6 +137,14 @@ async def database_exception_handler(
     request: Request,
     exc: SQLAlchemyError,
 ) -> JSONResponse:
+    if isinstance(exc, PoolTimeoutError):
+        # every connection stayed busy for the whole pool_timeout - a load spike, not a bug in
+        # this request, so say so and let the client come back instead of showing a crash
+        from app.api.core.i18n import _, normalize_locale
+        locale = normalize_locale(request.headers.get("accept-language"))
+        logger.warning(f"Database pool exhausted: {request.method} {request.url.path}")
+        return create_error_response(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, message=_("server_busy", locale),
+                                     error_type="HTTPException", request=request, headers={"Retry-After": "5"})
     if getattr(getattr(exc, "orig", None), "pgcode", None) in {"40P01", "40001"}:
         from app.api.core.i18n import _, normalize_locale
         locale = normalize_locale(request.headers.get("accept-language"))

@@ -14,17 +14,19 @@ from app.api.core.logger import logger
 def client_ip(request: Request) -> str:
     """Who the request is from, for rate limiting.
 
-    Behind a proxy we own (TRUST_PROXY=true, e.g. Render) the real client is the last address in
-    X-Forwarded-For - the proxy appends it; everything left of it the client could have typed itself.
+    Behind proxies we own (TRUST_PROXY=true, e.g. Render) the real client is TRUSTED_PROXY_HOPS addresses
+    from the right of X-Forwarded-For - each proxy appends one; anything further left the client could have typed.
     Otherwise it's the socket peer, and X-Forwarded-For is ignored so it can't be spoofed.
     """
     if settings.trust_proxy:
         # a proxy may add its own header line instead of appending to the client's one (ngrok does),
         # so glue all lines together before taking the last hop
         forwarded = ",".join(request.headers.getlist("x-forwarded-for"))
-        last = forwarded.split(",")[-1].strip()
-        if last:
-            return last
+        hops = [hop.strip() for hop in forwarded.split(",") if hop.strip()]
+        if hops:
+            # each proxy of ours appends one address; the one before them is the client
+            # (Render's edge adds a second, changing one - TRUSTED_PROXY_HOPS=2 there)
+            return hops[max(len(hops) - settings.trusted_proxy_hops, 0)]
     return request.client.host if request.client else "unknown"
 
 
