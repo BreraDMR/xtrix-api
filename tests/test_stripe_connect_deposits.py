@@ -90,6 +90,8 @@ def test_the_deposit_goes_through_checkout_to_the_salons_account(client, db, con
     assert "application_fee_amount" not in kwargs["payment_intent_data"]
     assert kwargs["metadata"]["public_ref"] == attempt.public_ref
     assert kwargs["success_url"].startswith("http://localhost:3170/payment/return")
+    # the Stripe page closes with the 30-minute slot hold, not after Stripe's default 24 hours
+    assert 29 * 60 <= kwargs["expires_at"] - int(time.time()) <= 31 * 60
 
 
 def test_a_signed_paid_event_confirms_the_visit_once(client, db, connect_salon):
