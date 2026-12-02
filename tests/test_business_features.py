@@ -164,11 +164,13 @@ def test_downgrade_refuses_while_a_salon_switched_something(db, client, ab):
     a, _ = ab
     assert _switch(client, a["headers"], "loyalty", False).status_code == 200
     config = Config("alembic.ini")
+    # the test's own session still reads users; rolling back past 0100 drops a foreign key to users
+    db.rollback()
     try:
         with pytest.raises(DBAPIError):
             command.downgrade(config, "0097_contacts_client_contacts")
         with db.get_bind().connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0099_business_is_demo"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0100_telegram_links"
     finally:
         db.rollback()
         command.upgrade(config, "head")

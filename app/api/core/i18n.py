@@ -1327,6 +1327,11 @@ messages: Dict[str, Dict[str, str]] = {
         "ru": "Выберите только услуги этого салона",
         "cz": "Vyberte pouze služby tohoto salonu",
     },
+    "telegram_bot_unavailable": {
+        "en": "The Telegram bot is not set up on this server",
+        "ru": "Telegram-бот на этом сервере не настроен",
+        "cz": "Telegram bot na tomto serveru není nastaven",
+    },
     "gift_payment_unavailable": {
         "en": "Gift checkout is temporarily unavailable",
         "ru": "Оплата сертификата временно недоступна",

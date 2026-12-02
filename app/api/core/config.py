@@ -93,6 +93,10 @@ class Settings(BaseSettings):
     push_notifications_enabled: bool = False
     # optional: Expo accepts unauthenticated sends unless "enhanced security" is on for the project
     expo_push_access_token: SecretStr = SecretStr("")
+    # the Xtrix service bot (one for the platform); without a token nothing is sent, without a secret no webhook
+    telegram_bot_token: SecretStr = SecretStr("")
+    telegram_bot_username: str = ""
+    telegram_webhook_secret: SecretStr = SecretStr("")
 
     @property
     def email_provider_configured(self) -> bool:

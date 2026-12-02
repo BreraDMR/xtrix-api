@@ -21,8 +21,9 @@ from app.api.core.logger import mask_email, mask_phone
 
 logger = logging.getLogger(__name__)
 
-Channel = Literal["email", "sms", "whatsapp", "push"]
+Channel = Literal["email", "sms", "whatsapp", "push", "telegram"]
 EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
+TELEGRAM_API_URL = "https://api.telegram.org"
 Status = Literal["sent", "captured", "skipped", "failed"]
 
 
@@ -170,6 +171,42 @@ class ExpoPushTransport:
         return DeliveryResult("failed", self.name, error=f"expo:{code}"[:500])
 
 
+class TelegramBotTransport:
+    """The Xtrix service bot: plain text to a linked staff chat."""
+
+    name = "telegram"
+
+    def send(self, message: OutboundMessage) -> DeliveryResult:
+        if message.channel != "telegram":
+            return DeliveryResult("skipped", self.name, error="unsupported_channel")
+        token = settings.telegram_bot_token.get_secret_value()
+        if not token:
+            return DeliveryResult("skipped", self.name, error="telegram_not_configured")
+        try:
+            chat_id = int(message.recipient)
+        except ValueError:
+            return DeliveryResult("skipped", self.name, error="telegram_bad_chat")
+        try:
+            # the token is part of the URL: never log the URL or the exception text
+            resp = requests.post(f"{TELEGRAM_API_URL}/bot{token}/sendMessage",
+                                 json={"chat_id": chat_id, "text": message.text}, timeout=10)
+        except Exception as exc:
+            logger.error("Telegram send exception: %s", type(exc).__name__)
+            return DeliveryResult("failed", self.name, error=f"telegram_error:{type(exc).__name__}")
+        try:
+            body = resp.json()
+        except ValueError:
+            body = {}
+        if 200 <= resp.status_code < 300 and body.get("ok"):
+            return DeliveryResult("sent", self.name,
+                                  provider_message_id=str((body.get("result") or {}).get("message_id") or "") or None)
+        if resp.status_code == 403:
+            # the person blocked the bot or deleted the chat; retrying would never work
+            return DeliveryResult("skipped", self.name, error="telegram_blocked")
+        logger.error("Telegram send failed: %s", resp.status_code)
+        return DeliveryResult("failed", self.name, error=f"telegram_http:{resp.status_code}")
+
+
 class LiveNotificationTransport:
     name = "live"
 
@@ -179,6 +216,7 @@ class LiveNotificationTransport:
         self._gmail = GmailEmailTransport()
         self._twilio = TwilioTransport()
         self._expo = ExpoPushTransport()
+        self._telegram = TelegramBotTransport()
 
     def send(self, message: OutboundMessage) -> DeliveryResult:
         if settings.pilot_mode_enabled and message.channel != "email":
@@ -189,6 +227,8 @@ class LiveNotificationTransport:
             return self._twilio.send(message)
         if message.channel == "push":
             return self._expo.send(message)
+        if message.channel == "telegram":
+            return self._telegram.send(message)
         return DeliveryResult("skipped", self.name, error="unsupported_channel")
 
 
