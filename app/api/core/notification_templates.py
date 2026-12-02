@@ -12,7 +12,7 @@ from urllib.parse import quote
 from sqlalchemy.orm import Session
 
 from app.api.core import booking_manage_access
-from app.api.core import campaign_service, notification_push
+from app.api.core import campaign_service, notification_push, telegram_bot
 from app.api.core.availability import salon_zone
 from app.api.core.config import settings
 from app.api.core.notification_transport import DeliveryResult, OutboundMessage, get_notification_transport
@@ -168,6 +168,8 @@ def render_campaign(db: Session, row: NotificationOutbox) -> OutboundMessage:
 def render_outbox_notification(db: Session, row: NotificationOutbox) -> OutboundMessage:
     if row.channel == notification_push.CHANNEL:
         return notification_push.render(row)
+    if row.channel == "telegram" and row.kind == telegram_bot.CODE_KIND:
+        return telegram_bot.render_code(db, row)
     if row.channel == "telegram":
         # service bot messages are written in the reader's language when queued
         return OutboundMessage(channel="telegram", recipient=row.recipient, text=str((row.payload or {}).get("text") or ""))

@@ -1332,6 +1332,21 @@ messages: Dict[str, Dict[str, str]] = {
         "ru": "Telegram-бот на этом сервере не настроен",
         "cz": "Telegram bot na tomto serveru není nastaven",
     },
+    "telegram_not_linked": {
+        "en": "Link your Telegram chat first",
+        "ru": "Сначала привяжите чат Telegram",
+        "cz": "Nejdřív propojte chat Telegramu",
+    },
+    "telegram_login_codes_on": {
+        "en": "Login codes come to this chat. Turn them off first",
+        "ru": "В этот чат приходят коды входа. Сначала выключите их",
+        "cz": "Do tohoto chatu chodí přihlašovací kódy. Nejdřív je vypněte",
+    },
+    "telegram_code_invalid": {
+        "en": "The code is wrong or has expired. Ask the bot for a new one",
+        "ru": "Код неверный или устарел. Запросите новый",
+        "cz": "Kód je chybný nebo vypršel. Vyžádejte si nový",
+    },
     "gift_payment_unavailable": {
         "en": "Gift checkout is temporarily unavailable",
         "ru": "Оплата сертификата временно недоступна",

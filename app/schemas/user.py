@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import ConfigDict, BaseModel, EmailStr, Field, computed_field, field_validator
 from app.schemas.datetimes import UtcDatetime
 from app.schemas.errors import invalid, invalid_choice
@@ -98,6 +98,8 @@ class TwoFactorEnable(BaseModel):
     token: str = Field(..., min_length=6, max_length=6, description="6-digit TOTP code to verify before enabling")
 class LoginResponse(BaseModel):
     requires_2fa: bool = False
+    # which code to ask for: the authenticator app or the one the Xtrix bot just sent
+    second_factor: Optional[Literal["totp", "telegram"]] = None
     access_token: str | None = None
     refresh_token: str | None = None
     token_type: str = "bearer"

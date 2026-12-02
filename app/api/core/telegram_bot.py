@@ -5,6 +5,7 @@ Nothing here talks to Telegram: answers and alerts are outbox rows on the ``tele
 the worker sends them, so a webhook never waits on the network inside a transaction.
 """
 import hashlib
+import hmac
 import secrets
 from datetime import timedelta
 from typing import Any, Optional
@@ -15,12 +16,19 @@ from sqlalchemy.orm import Session
 from app.api.core.clock import utcnow
 from app.api.core.config import settings
 from app.api.core.notification_outbox import enqueue_notification
-from app.db.models.telegram_link import TelegramLink, TelegramLinkToken, TelegramUpdate
+from app.api.core.notification_transport import OutboundMessage
+from app.db.models.notification_outbox import NotificationOutbox
+from app.db.models.telegram_link import TelegramLink, TelegramLinkToken, TelegramLoginCode, TelegramUpdate
 from app.db.models.user import User
 
 CHANNEL = "telegram"
 KIND = "telegram_service"
 LINK_TTL = timedelta(minutes=15)
+CODE_KIND = "telegram_login_code"
+CODE_PURPOSES = ("login", "setup")
+CODE_TTL = timedelta(minutes=5)
+CODE_ATTEMPTS = 5
+CODE_RESEND_AFTER = timedelta(seconds=60)
 
 _TEXTS = {
     "linked": {
@@ -37,6 +45,21 @@ _TEXTS = {
         "en": "This is the Xtrix service bot. Link this chat in Xtrix: Settings, Telegram.",
         "ru": "Это служебный бот Xtrix. Привяжите этот чат в Xtrix: Настройки, Telegram.",
         "cs": "Toto je servisní bot Xtrix. Propojte tento chat v Xtrix: Nastavení, Telegram.",
+    },
+    "busy": {
+        "en": "Login codes of another Xtrix account come to this chat, so it can't be linked again.",
+        "ru": "В этот чат приходят коды входа другого аккаунта Xtrix, привязать его заново нельзя.",
+        "cs": "Do tohoto chatu chodí přihlašovací kódy jiného účtu Xtrix, znovu ho propojit nelze.",
+    },
+    "code_login": {
+        "en": "Xtrix login code: {code}. It works for 5 minutes. If you are not logging in, change your password.",
+        "ru": "Код входа в Xtrix: {code}. Действует 5 минут. Если вы не входите — смените пароль.",
+        "cs": "Přihlašovací kód Xtrix: {code}. Platí 5 minut. Pokud se nepřihlašujete, změňte si heslo.",
+    },
+    "code_setup": {
+        "en": "Code to change login codes in Xtrix settings: {code}. It works for 5 minutes.",
+        "ru": "Код для настройки кодов входа в Xtrix: {code}. Действует 5 минут.",
+        "cs": "Kód pro nastavení přihlašovacích kódů v Xtrix: {code}. Platí 5 minut.",
     },
     "known": {
         "en": "This chat is linked to Xtrix. Service messages will come here.",
@@ -122,7 +145,9 @@ def handle_update(db: Session, update: Any) -> None:
         if user is None:
             queue_message(db, chat_id, _TEXTS["bad_link"][language], key=key, language=language)
             return
-        _link(db, user, chat_id, sender.get("username"), language)
+        if not _link(db, user, chat_id, sender.get("username"), language):
+            queue_message(db, chat_id, _TEXTS["busy"][language], key=key, language=language)
+            return
         queue_message(db, chat_id, _TEXTS["linked"][language], key=key, user_id=user.id, language=language)
         return
     link = db.query(TelegramLink).filter(TelegramLink.chat_id == chat_id).first()
@@ -146,10 +171,85 @@ def _use_token(db: Session, token: str) -> Optional[User]:
     return user
 
 
-def _link(db: Session, user: User, chat_id: int, username: Any, language: str) -> None:
+def _link(db: Session, user: User, chat_id: int, username: Any, language: str) -> bool:
+    taken = db.query(TelegramLink).filter(TelegramLink.chat_id == chat_id).with_for_update().first()
+    if taken is not None and taken.user_id != user.id and taken.login_codes:
+        # this chat is someone's second factor: a fresh link must never quietly take it away
+        return False
     # one chat per account and one account per chat: the newest link wins on both sides
     db.query(TelegramLink).filter((TelegramLink.user_id == user.id) | (TelegramLink.chat_id == chat_id)).delete(
         synchronize_session=False)
     db.flush()
     db.add(TelegramLink(user_id=user.id, chat_id=chat_id, language=language,
                         username=username[:64] if isinstance(username, str) else None))
+    return True
+
+
+# --- second factor (N2): one-time codes in the linked chat ---------------------------------------
+
+def _code_hash(user_id: int, purpose: str, code: str) -> str:
+    # keyed, so six digits can't be looked up from a copy of the table alone
+    key = settings.jwt_secret.encode()
+    return hmac.new(key, f"{user_id}:{purpose}:{code}".encode(), hashlib.sha256).hexdigest()
+
+
+def link_of(db: Session, user_id: int, *, for_update: bool = False) -> Optional[TelegramLink]:
+    query = db.query(TelegramLink).filter(TelegramLink.user_id == user_id)
+    if for_update:
+        query = query.with_for_update()
+    return query.first()
+
+
+def queue_code(db: Session, link: TelegramLink, purpose: str) -> Optional[str]:
+    """Queue a code message to the linked chat; None when one went out less than a minute ago.
+
+    The code itself is made when the message is rendered (render_code). The caller commits.
+    """
+    assert purpose in CODE_PURPOSES
+    if _recent_purpose(db, link.user_id, purpose, utcnow() - CODE_RESEND_AFTER):
+        return None
+    key = f"tg:code:{purpose}:{link.user_id}:{secrets.token_hex(8)}"
+    enqueue_notification(db, event_key=key, kind=CODE_KIND, channel=CHANNEL, recipient=str(link.chat_id),
+                         user_id=link.user_id, language=link.language, payload={"purpose": purpose})
+    return key
+
+
+def _recent_purpose(db: Session, user_id: int, purpose: str, since) -> bool:
+    rows = (db.query(NotificationOutbox.payload)
+            .filter(NotificationOutbox.kind == CODE_KIND, NotificationOutbox.user_id == user_id,
+                    NotificationOutbox.created_at > since).all())
+    return any((payload or {}).get("purpose") == purpose for (payload,) in rows)
+
+
+def render_code(db: Session, row: NotificationOutbox) -> OutboundMessage:
+    """Make the code now and put it into the message; older unused codes of the same purpose die."""
+    purpose = (row.payload or {}).get("purpose")
+    if purpose not in CODE_PURPOSES or row.user_id is None:
+        raise ValueError("login code message without a purpose or account")
+    now = utcnow()
+    (db.query(TelegramLoginCode)
+     .filter(TelegramLoginCode.user_id == row.user_id, TelegramLoginCode.purpose == purpose,
+             TelegramLoginCode.used_at.is_(None), TelegramLoginCode.expires_at > now)
+     .update({TelegramLoginCode.expires_at: now}, synchronize_session=False))
+    code = f"{secrets.randbelow(10**6):06d}"
+    db.add(TelegramLoginCode(user_id=row.user_id, purpose=purpose, code_hash=_code_hash(row.user_id, purpose, code),
+                             expires_at=now + CODE_TTL))
+    language = row.language if row.language in ("en", "ru", "cs") else "en"
+    text = _TEXTS[f"code_{purpose}"][language].format(code=code)
+    return OutboundMessage(channel=CHANNEL, recipient=row.recipient, text=text)
+
+
+def check_code(db: Session, user_id: int, purpose: str, code: Optional[str]) -> bool:
+    """True once for the newest live code of this purpose; five wrong tries burn it. The caller commits."""
+    now = utcnow()
+    row = (db.query(TelegramLoginCode)
+           .filter(TelegramLoginCode.user_id == user_id, TelegramLoginCode.purpose == purpose,
+                   TelegramLoginCode.used_at.is_(None), TelegramLoginCode.expires_at > now)
+           .order_by(TelegramLoginCode.id.desc()).with_for_update().first())
+    if row is None or row.attempts >= CODE_ATTEMPTS:
+        return False
+    if not code or not hmac.compare_digest(row.code_hash, _code_hash(user_id, purpose, code.strip())):
+        row.attempts += 1
+        return False
+    row.used_at = now
+    return True

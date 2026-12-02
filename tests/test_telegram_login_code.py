@@ -8,9 +8,11 @@ from datetime import timedelta
 from urllib.parse import urlparse
 
 import pytest
+from limits.storage import MemoryStorage
+from limits.strategies import MovingWindowRateLimiter
 from pydantic import SecretStr
 
-from app.api.core import notification_templates
+from app.api.core import login_guard, notification_templates, telegram_bot
 from app.api.core.clock import utcnow
 from app.api.core.config import settings
 from app.db.models.notification_outbox import NotificationOutbox
@@ -28,6 +30,17 @@ def bot(monkeypatch):
     monkeypatch.setattr(settings, "telegram_webhook_secret", SecretStr(SECRET))
     # sending right after the response would render the row before the test reads it
     monkeypatch.setattr(settings, "notification_immediate_delivery", False)
+
+
+@pytest.fixture(autouse=True)
+def own_login_throttle(monkeypatch):
+    # a private counter store, so wrong codes here don't lock user 1 in the next test
+    storage = MemoryStorage()
+    monkeypatch.setattr(login_guard, "_strategy", MovingWindowRateLimiter(storage))
+    yield
+    if storage.timer:
+        storage.timer.cancel()
+    storage.reset()
 
 
 _updates = iter(range(50_000, 10**6))
@@ -149,7 +162,9 @@ def test_five_wrong_codes_burn_the_code(client, db, owner, headers_for):
     wrong = "000000" if code != "000000" else "111111"
     for _ in range(5):
         assert login(client, owner, wrong).status_code == 401
-    assert login(client, owner, code).status_code == 401
+    # the login throttle may answer first (429); the code itself is dead either way
+    assert login(client, owner, code).status_code in (401, 429)
+    assert telegram_bot.check_code(db, owner.id, "login", code) is False
 
 
 def test_an_old_code_does_not_log_in(client, db, owner, headers_for):
