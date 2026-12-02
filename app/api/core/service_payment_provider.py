@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import json
 import secrets
+import time
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Optional
@@ -51,6 +52,7 @@ class SandboxProvider:
         amount: str,
         currency: str,
         checkout_path: str = "/payment/sandbox",
+        hold_minutes: Optional[int] = None,
     ) -> ProviderCheckout:
         # no network call: the reference and the signed return URL are the whole sandbox
         provider_ref = f"sandbox_{secrets.token_urlsafe(18)}"
@@ -152,8 +154,10 @@ class StripeConnectProvider:
         stripe.api_key = settings.stripe_api_key
 
     def create_checkout(self, *, public_ref: str, public_token: str, amount: str, currency: str,
-                        checkout_path: str = "/payment/sandbox") -> ProviderCheckout:
+                        checkout_path: str = "/payment/sandbox", hold_minutes: Optional[int] = None) -> ProviderCheckout:
         self._client()
+        # the page closes with the slot hold; Stripe allows 30 minutes to 24 hours
+        minutes = min(max(int(hold_minutes or 30), 30), 24 * 60)
         back = f"{self._frontend_url}/payment/return#ref={quote(public_ref)}&token={quote(public_token)}"
         session = stripe.checkout.Session.create(
             mode="payment",
@@ -166,6 +170,7 @@ class StripeConnectProvider:
             client_reference_id=public_ref,
             success_url=back,
             cancel_url=back,
+            expires_at=int(time.time()) + minutes * 60,
             idempotency_key=f"xtrix-deposit-{public_ref}",
         )
         return ProviderCheckout(provider_ref=_field(session, "id"), checkout_url=_field(session, "url"))

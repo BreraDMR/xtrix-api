@@ -143,6 +143,7 @@ def create_attempt(
             public_token=public_token,
             amount=str(amount),
             currency=business.currency,
+            hold_minutes=hold_minutes,
         )
     except Exception as exc:  # provider-side failure must never confirm the booking
         raise PaymentUnavailable() from exc
