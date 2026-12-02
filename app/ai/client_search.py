@@ -75,6 +75,7 @@ def _stems(word: str) -> frozenset:
     return frozenset(out)
 
 
+@lru_cache(maxsize=65536)
 def _cyrillic(word: str) -> bool:
     return any("\u0400" <= ch <= "\u04ff" for ch in word)
 
@@ -96,6 +97,7 @@ def _one_edit(a: str, b: str) -> bool:
     return short[i:] == long_[i + 1:]
 
 
+@lru_cache(maxsize=65536)
 def word_match(q: str, n: str, *, typos: bool = False) -> int:
     """How well a folded query word fits a folded name word: EXACT, STEM, PREFIX, TYPO or 0.
     TYPO only when asked for - that's for the model context, never for resolving a client."""
@@ -112,6 +114,7 @@ def word_match(q: str, n: str, *, typos: bool = False) -> int:
 _SOUNDS_LATIN = (("ck", "k"), ("ph", "f"), ("th", "t"), ("w", "v"), ("q", "k"), ("x", "ks"))
 
 
+@lru_cache(maxsize=16384)
 def _sounds(word: str) -> str:
     """A rough sound skeleton, for an English name typed in Cyrillic: "Джон Смит" - "John Smith",
     "Кларк" - "Clark". Only ever compared across alphabets."""
@@ -126,6 +129,7 @@ def _sounds(word: str) -> str:
     return re.sub(r"(.)\1+", r"\1", word)
 
 
+@lru_cache(maxsize=16384)
 def _english(word: str) -> str:
     if _cyrillic(word):
         return word.translate(_LATIN_EN)
