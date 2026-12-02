@@ -412,6 +412,11 @@ messages: Dict[str, Dict[str, str]] = {
         "ru": "Файл не был загружен",
         "cz": "Soubor nebyl nahrán",
     },
+    "questionnaire_attachment_uploaded": {
+        "en": "This file is already uploaded",
+        "ru": "Этот файл уже загружен",
+        "cz": "Tento soubor je už nahraný",
+    },
     "questionnaire_attachment_invalid": {
         "en": "The uploaded file does not match the declared type or size",
         "ru": "Загруженный файл не совпадает с заявленным типом или размером",

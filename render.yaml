@@ -23,6 +23,8 @@ services:
         sync: false
       - key: REDIS_URL
         value: redis://localhost:1/0  # one demo worker; plans and limits fall back to memory
+      - key: FILES_DIR
+        value: /tmp/xtrix-files  # the free plan has no disk: questionnaire files last until the next deploy
       - key: DOCS_USERNAME
         sync: false
       - key: DOCS_PASSWORD

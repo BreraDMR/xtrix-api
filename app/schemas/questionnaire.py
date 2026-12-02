@@ -283,8 +283,8 @@ class QuestionnaireAttachmentCreate(InputModel):
 
 class QuestionnaireAttachmentUploadOut(BaseModel):
     attachment_id: int
-    upload_url: str
-    upload_fields: dict[str, str]
+    upload_url: str = Field(..., description="API path: POST the file there as multipart `file` with the same X-Questionnaire-Token")
+    upload_fields: dict[str, str] = Field(default_factory=dict, description="Always empty, kept for older clients")
 
 
 class QuestionnaireAttachmentOut(BaseModel):
@@ -293,4 +293,4 @@ class QuestionnaireAttachmentOut(BaseModel):
     content_type: str
     size_bytes: int
     uploaded_at: Optional[UtcDatetime] = None
-    url: Optional[str] = None
+    url: Optional[str] = Field(None, description="API path to download the file with the staff token")

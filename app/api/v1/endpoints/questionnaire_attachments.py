@@ -1,12 +1,13 @@
-"""Questionnaire file uploads and the permission-checked download links.
+"""Questionnaire file uploads and permission-checked downloads, both through the API.
 
-The guest gets one presigned POST with a server-made key; staff links are signed only
-after the visit access check. A client-supplied storage key is never accepted.
+The guest reserves an attachment, then posts the file to it with the questionnaire token;
+staff download it after the visit access check. A client-supplied storage key is never accepted.
 """
 from datetime import timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.api import deps
@@ -68,7 +69,7 @@ def create_attachment(
         )
     # one reservation at a time per visit, otherwise two tabs both see 4 and both insert
     db.query(Visit.id).filter(Visit.id == visit.id).with_for_update().first()
-    # a reservation nobody finished after its presigned POST expired is dead weight;
+    # a reservation nobody uploaded into is dead weight;
     # drop it so a guest who closed the tab can still upload
     abandoned_before = utcnow() - timedelta(seconds=attachments.UPLOAD_URL_TTL + 60)
     db.query(QuestionnaireAttachment).filter(
@@ -88,7 +89,7 @@ def create_attachment(
 
     key = attachments.build_storage_key(token.business_id, visit.id, payload.content_type)
     try:
-        presigned = attachments.presign_upload(key, payload.content_type)
+        attachments.ensure_storage()
     except attachments.UploadsUnavailable:
         raise HTTPException(
             status_code=503, detail=_("questionnaire_uploads_unavailable", locale)
@@ -109,25 +110,12 @@ def create_attachment(
     db.refresh(attachment)
     return QuestionnaireAttachmentUploadOut(
         attachment_id=attachment.id,
-        upload_url=presigned["url"],
-        upload_fields={name: str(value) for name, value in presigned["fields"].items()},
+        upload_url=f"/public/questionnaires/attachments/{attachment.id}/file",
     )
 
 
-@router.post(
-    "/attachments/{attachment_id}/complete",
-    response_model=QuestionnaireAttachmentOut,
-    summary="Confirm that a reserved upload reached private storage",
-)
-@limiter.limit(PUBLIC_QUESTIONNAIRE_SUBMIT_LIMIT)
-def complete_attachment(
-    request: Request,
-    attachment_id: int,
-    x_questionnaire_token: Optional[str] = Header(None, alias="X-Questionnaire-Token"),
-    db: Session = Depends(deps.get_db),
-    locale: str = Depends(deps.get_locale),
-):
-    token, _version, visit = _resolve(x_questionnaire_token, db, locale)
+def _guest_attachment(db: Session, attachment_id: int, raw_token: Optional[str], locale: str):
+    token, _version, visit = _resolve(raw_token, db, locale)
     attachment = (
         db.query(QuestionnaireAttachment)
         .filter(
@@ -141,32 +129,71 @@ def complete_attachment(
         raise HTTPException(
             status_code=404, detail=_("questionnaire_attachment_not_found", locale)
         )
-    if attachment.uploaded_at:
-        return _attachment_out(attachment)
+    return attachment
 
-    try:
-        content_type, size = attachments.head_uploaded(attachment.storage_key)
-    except attachments.AttachmentMissing:
+
+@router.post(
+    "/attachments/{attachment_id}/file",
+    response_model=QuestionnaireAttachmentOut,
+    summary="Upload the file of a reserved questionnaire attachment",
+)
+@limiter.limit(PUBLIC_QUESTIONNAIRE_SUBMIT_LIMIT)
+def upload_attachment(
+    request: Request,
+    attachment_id: int,
+    file: UploadFile = File(...),
+    x_questionnaire_token: Optional[str] = Header(None, alias="X-Questionnaire-Token"),
+    db: Session = Depends(deps.get_db),
+    locale: str = Depends(deps.get_locale),
+):
+    attachment = _guest_attachment(db, attachment_id, x_questionnaire_token, locale)
+    # one upload per reservation; the row lock keeps two parallel posts from both writing
+    db.query(QuestionnaireAttachment.id).filter(QuestionnaireAttachment.id == attachment.id).with_for_update().first()
+    db.refresh(attachment)
+    if attachment.uploaded_at:
         raise HTTPException(
-            status_code=409, detail=_("questionnaire_attachment_missing", locale)
+            status_code=409, detail=_("questionnaire_attachment_uploaded", locale)
+        )
+    try:
+        size = attachments.store(attachment.storage_key, attachment.content_type, file.file)
+    except attachments.AttachmentTooLarge:
+        raise HTTPException(
+            status_code=413, detail=_("questionnaire_attachment_invalid", locale)
+        )
+    except attachments.AttachmentInvalid:
+        raise HTTPException(
+            status_code=422, detail=_("questionnaire_attachment_invalid", locale)
         )
     except attachments.UploadsUnavailable:
         raise HTTPException(
             status_code=503, detail=_("questionnaire_uploads_unavailable", locale)
         )
-    if (
-        content_type != attachment.content_type
-        or content_type not in attachments.ALLOWED_CONTENT_TYPES
-        or not 0 < size <= attachments.MAX_ATTACHMENT_BYTES
-    ):
-        raise HTTPException(
-            status_code=422, detail=_("questionnaire_attachment_invalid", locale)
-        )
-    attachment.content_type = content_type
     attachment.size_bytes = size
     attachment.uploaded_at = utcnow()
     db.commit()
     db.refresh(attachment)
+    return _attachment_out(attachment)
+
+
+@router.post(
+    "/attachments/{attachment_id}/complete",
+    response_model=QuestionnaireAttachmentOut,
+    summary="Confirm that a reserved attachment has its file",
+)
+@limiter.limit(PUBLIC_QUESTIONNAIRE_SUBMIT_LIMIT)
+def complete_attachment(
+    request: Request,
+    attachment_id: int,
+    x_questionnaire_token: Optional[str] = Header(None, alias="X-Questionnaire-Token"),
+    db: Session = Depends(deps.get_db),
+    locale: str = Depends(deps.get_locale),
+):
+    # the upload itself completes the attachment; this stays for clients of the two-step flow
+    attachment = _guest_attachment(db, attachment_id, x_questionnaire_token, locale)
+    if not attachment.uploaded_at:
+        raise HTTPException(
+            status_code=409, detail=_("questionnaire_attachment_missing", locale)
+        )
     return _attachment_out(attachment)
 
 
@@ -183,15 +210,7 @@ def list_visit_attachments(
     ),
     locale: str = Depends(deps.get_locale),
 ):
-    visit = (
-        db.query(Visit)
-        .filter(Visit.id == visit_id, Visit.deleted_at.is_(None))
-        .first()
-    )
-    if not visit:
-        raise HTTPException(status_code=404, detail=_("visit_not_found", locale))
-    if not check_visit_access(db, current_user, visit):
-        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    visit = _staff_visit(db, visit_id, current_user, locale)
     uploaded = (
         db.query(QuestionnaireAttachment)
         .filter(
@@ -202,11 +221,64 @@ def list_visit_attachments(
         .order_by(QuestionnaireAttachment.created_at, QuestionnaireAttachment.id)
         .all()
     )
-    result = []
-    for attachment in uploaded:
-        try:
-            url = attachments.presign_download(attachment.storage_key)
-        except attachments.UploadsUnavailable:
-            url = None
-        result.append(_attachment_out(attachment, url))
-    return result
+    return [
+        _attachment_out(attachment, f"/visits/{visit.id}/questionnaire/attachments/{attachment.id}/file")
+        for attachment in uploaded
+    ]
+
+
+def _staff_visit(db: Session, visit_id: int, current_user: User, locale: str) -> Visit:
+    visit = (
+        db.query(Visit)
+        .filter(Visit.id == visit_id, Visit.deleted_at.is_(None))
+        .first()
+    )
+    if not visit:
+        raise HTTPException(status_code=404, detail=_("visit_not_found", locale))
+    if not check_visit_access(db, current_user, visit):
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    return visit
+
+
+@staff_router.get(
+    "/{visit_id}/questionnaire/attachments/{attachment_id}/file",
+    response_class=FileResponse,
+    summary="Download one questionnaire file of a visit",
+)
+def download_visit_attachment(
+    visit_id: int,
+    attachment_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(
+        deps.role_required("admin", "business_owner", "specialist", "employee")
+    ),
+    locale: str = Depends(deps.get_locale),
+):
+    visit = _staff_visit(db, visit_id, current_user, locale)
+    attachment = (
+        db.query(QuestionnaireAttachment)
+        .filter(
+            QuestionnaireAttachment.id == attachment_id,
+            QuestionnaireAttachment.visit_id == visit.id,
+            QuestionnaireAttachment.business_id == visit.business_id,
+            QuestionnaireAttachment.uploaded_at.isnot(None),
+        )
+        .first()
+    )
+    not_found = HTTPException(status_code=404, detail=_("questionnaire_attachment_not_found", locale))
+    if not attachment:
+        raise not_found
+    try:
+        path = attachments.stored_path(attachment.storage_key)
+    except attachments.UploadsUnavailable:
+        raise HTTPException(status_code=503, detail=_("questionnaire_uploads_unavailable", locale))
+    if path is None:
+        raise not_found
+    # always a download, never rendered on the API origin; the browser must not guess the type
+    return FileResponse(
+        path,
+        media_type=attachment.content_type,
+        filename=attachment.original_filename,
+        content_disposition_type="attachment",
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
+    )

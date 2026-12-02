@@ -1,19 +1,22 @@
-"""Private questionnaire files: server-chosen keys, bounded type and size.
+"""Private questionnaire files: server-chosen keys, bounded type and size, kept on the server disk.
 
-The browser only ever receives a presigned POST for a key this module made. Every
-later action uses the attachment id, so a storage key from a request is never trusted.
+Files live under settings.files_dir (a Docker volume in production, part of the backup). Nothing
+is served from that folder directly: the guest uploads through the API with the questionnaire
+token, staff download through the API after the visit access check. Every later action uses
+the attachment id, so a storage key from a request is never trusted.
 """
-from typing import Optional
+import os
+from pathlib import Path
+from typing import BinaryIO
 from uuid import uuid4
 
-from botocore.exceptions import BotoCoreError, ClientError
-
-from app.api.core import s3
+from app.api.core.config import settings
 
 MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 MAX_ATTACHMENTS_PER_VISIT = 5
+# a reservation nobody uploaded into for this long is dropped
 UPLOAD_URL_TTL = 900
-DOWNLOAD_URL_TTL = 900
+CHUNK = 64 * 1024
 
 CONTENT_TYPE_EXTENSIONS = {
     "image/jpeg": ".jpg",
@@ -25,11 +28,15 @@ ALLOWED_CONTENT_TYPES = frozenset(CONTENT_TYPE_EXTENSIONS)
 
 
 class UploadsUnavailable(Exception):
-    """No bucket or credentials, or the storage provider failed us."""
+    """No files folder configured, or the disk failed us."""
 
 
-class AttachmentMissing(Exception):
-    """The presigned upload never produced an object."""
+class AttachmentTooLarge(Exception):
+    pass
+
+
+class AttachmentInvalid(Exception):
+    """The bytes are not the type that was reserved."""
 
 
 def sanitize_filename(name: str) -> str:
@@ -43,36 +50,73 @@ def build_storage_key(business_id: int, visit_id: int, content_type: str) -> str
     return f"questionnaires/{business_id}/{visit_id}/{uuid4().hex}{extension}"
 
 
-def presign_upload(key: str, content_type: str) -> dict:
-    if not s3.settings.aws_bucket:
+def ensure_storage() -> Path:
+    """The files folder, or UploadsUnavailable when none is configured or it cannot be written."""
+    if not settings.files_dir:
         raise UploadsUnavailable
+    root = Path(settings.files_dir)
     try:
-        return s3.generate_presigned_post(
-            key, content_type, MAX_ATTACHMENT_BYTES, expires_in=UPLOAD_URL_TTL
-        )
-    except (BotoCoreError, ClientError):
+        root.mkdir(parents=True, exist_ok=True)
+    except OSError:
         raise UploadsUnavailable
+    if not os.access(root, os.W_OK):
+        raise UploadsUnavailable
+    return root
 
 
-def head_uploaded(key: str) -> tuple[Optional[str], int]:
-    if not s3.settings.aws_bucket:
+def path_for(key: str) -> Path:
+    root = ensure_storage().resolve()
+    path = (root / key).resolve()
+    # keys are made here, but a path never leaves the folder whatever the row says
+    if root not in path.parents:
         raise UploadsUnavailable
+    return path
+
+
+def sniff(head: bytes) -> str | None:
+    if head.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "image/webp"
+    if head.startswith(b"%PDF-"):
+        return "application/pdf"
+    return None
+
+
+def store(key: str, content_type: str, source: BinaryIO) -> int:
+    """Write the upload to its key; returns the size. Nothing is left behind on refusal."""
+    target = path_for(key)
+    tmp = target.with_name(f".{target.name}.part")
+    size = 0
     try:
-        head = s3.s3.head_object(Bucket=s3.settings.aws_bucket, Key=key)
-    except ClientError as exc:
-        code = str(exc.response.get("Error", {}).get("Code", ""))
-        if code in ("404", "NoSuchKey", "NotFound"):
-            raise AttachmentMissing
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with open(tmp, "wb") as out:
+            head = source.read(16)
+            if sniff(head) != content_type:
+                raise AttachmentInvalid
+            while head:
+                size += len(head)
+                if size > MAX_ATTACHMENT_BYTES:
+                    raise AttachmentTooLarge
+                out.write(head)
+                head = source.read(CHUNK)
+        os.replace(tmp, target)
+    except OSError:
         raise UploadsUnavailable
-    except BotoCoreError:
-        raise UploadsUnavailable
-    return head.get("ContentType"), int(head.get("ContentLength") or 0)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return size
 
 
-def presign_download(key: str) -> str:
-    if not s3.settings.aws_bucket:
-        raise UploadsUnavailable
+def stored_path(key: str) -> Path | None:
+    path = path_for(key)
+    return path if path.is_file() else None
+
+
+def remove(key: str) -> None:
     try:
-        return s3.generate_presigned_url(key, "get_object", expires_in=DOWNLOAD_URL_TTL)
-    except (BotoCoreError, ClientError):
-        raise UploadsUnavailable
+        path_for(key).unlink(missing_ok=True)
+    except (OSError, UploadsUnavailable):
+        pass
