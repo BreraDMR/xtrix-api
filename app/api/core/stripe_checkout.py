@@ -48,12 +48,13 @@ def _customer(db, user, state):
     # This one-time lookup also recovers customers created before the binding was
     # stored, even if their owner's e-mail has changed. Search is eventually consistent.
     customers = _list_all(stripe.Customer.list)
-    own = [c for c in customers if (c.get("metadata") or {}).get("user_id") == str(user.id)]
+    own = [c for c in customers if (c.get("metadata") or {}).get("user_id") == str(user.id)
+           and stripe_billing.is_ours(c.get("metadata"))]
     if len(own) > 1:
         raise HTTPException(409, "Multiple Stripe customers need reconciliation")
     customer = own[0] if own else stripe_billing.as_dict(stripe.Customer.create(
-        email=user.email, name=user.full_name, metadata={"user_id": str(user.id)},
-        idempotency_key=f"xtrix-customer-{user.id}"))
+        email=user.email, name=user.full_name, metadata={"user_id": str(user.id), "env": stripe_billing.env_tag()},
+        idempotency_key=f"xtrix-customer-{stripe_billing.env_tag()}-{user.id}"))
     _persist(db, user.id, customer_id=customer["id"])
     return customer["id"]
 
@@ -71,6 +72,8 @@ def _product(metadata):
 def _check_subscription(db, user_id, subscription_id, product):
     stripe_billing.lock_subscription(db, subscription_id)
     fresh = stripe_billing.as_dict(stripe.Subscription.retrieve(subscription_id))
+    if not stripe_billing.is_ours(fresh.get("metadata")):
+        return
     if fresh.get("status") not in ("canceled", "incomplete_expired"):
         owner = (fresh.get("metadata") or {}).get("user_id")
         if owner and owner != str(user_id):
@@ -90,6 +93,11 @@ def _live_subscription(db, user_id, customer_id, product):
 
 def create_session(db, user, plan_id, payload):
     stripe_billing.configured()
+    # the session and the subscription it makes say which environment they belong to
+    tag = {"env": stripe_billing.env_tag()}
+    payload = {**payload, "metadata": {**(payload.get("metadata") or {}), **tag},
+               "subscription_data": {**(payload.get("subscription_data") or {}), "metadata": {
+                   **((payload.get("subscription_data") or {}).get("metadata") or {}), **tag}}}
     product = _product(payload.get("metadata"))
     db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
                {"key": f"stripe-checkout:{user.id}"})

@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     files_dir: str = Field("")
     stripe_api_key: str = Field("")
     stripe_webhook_secret: str = Field("")
+    # Environments that share one Stripe account tell their objects apart by metadata.env.
+    # Empty: the frontend host (xtrix.cz, xtrix-crm.vercel.app), which already differs per environment.
+    stripe_env: str = Field("")
+    # Objects made before the tag existed belong to nobody unless this is on
+    stripe_accept_untagged: bool = Field(False)
     # service deposits use their own provider namespace; empty means deposits stay off.
     # only the sandbox adapter ships in this release - live merchant onboarding is D04.
     service_payment_provider: str = Field("")

@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.api.core import stripe_billing
 from app.api.core.clock import utcnow
 from app.api.core.config import settings
 from app.api.crud import crud_employee, crud_subscription
@@ -30,7 +31,8 @@ def test_owner_gets_trial_and_manages_billing(client, db, make_user, headers_for
     assert client.get(f"/subscriptions/{sub.id}/transactions", headers=headers).status_code == 200
     monkeypatch.setattr(settings, "stripe_api_key", "test-key")
     monkeypatch.setattr(stripe.Customer, "list", lambda **kw: stripe.StripeObject.construct_from(
-        {"data": [{"id": "cus_owner", "metadata": {"user_id": str(owner.id)}}]}, "test-key"))
+        {"data": [{"id": "cus_owner", "metadata": {"user_id": str(owner.id), "env": stripe_billing.env_tag()}}]},
+        "test-key"))
     for target in (stripe.Subscription, stripe.checkout.Session):
         monkeypatch.setattr(target, "list", lambda **_: stripe.StripeObject.construct_from({"data": []}, "test-key"))
     captured = {}

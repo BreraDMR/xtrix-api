@@ -25,6 +25,18 @@ def as_dict(value):
     return value.to_dict() if isinstance(value, stripe.StripeObject) else value
 
 
+def env_tag() -> str:
+    from urllib.parse import urlparse
+    return settings.stripe_env.strip() or urlparse(settings.frontend_url).hostname or settings.environment
+
+
+def is_ours(metadata) -> bool:
+    """Whether a Stripe object was made by this environment (metadata.env), not by another one
+    that shares the Stripe account: user ids repeat across databases."""
+    tag = (as_dict(metadata) or {}).get("env")
+    return tag == env_tag() if tag else settings.stripe_accept_untagged
+
+
 def configured():
     if not settings.stripe_api_key:
         raise HTTPException(503, "Stripe not configured")
@@ -158,6 +170,9 @@ def handle_event(db: Session, event):
     # No CRUD helper is used here: those commit before the whole event is complete.
     lock_subscription(db, subscription_id)
     remote = stripe.Subscription.retrieve(subscription_id)
+    if not is_ours(as_dict(remote).get("metadata") or obj.get("metadata")):
+        # every environment on the Stripe account gets this event; only the one that made it acts
+        return
     sub = sync_subscription(db, remote, obj.get("metadata"))
     if sub is not None and kind.startswith("invoice."):
         record_invoice(db, sub, obj, succeeded=kind != "invoice.payment_failed")
