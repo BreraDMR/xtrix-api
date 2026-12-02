@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.api.core import invoices
 from app.api.core.clock import utcnow
 from app.api.core.config import settings
 from app.db.models.subscription import Subscription
@@ -135,6 +136,8 @@ def record_invoice(db: Session, sub: Subscription, invoice, *, succeeded: bool):
     transaction.description = "Stripe invoice payment"
     db.flush()
     sub.last_transaction_id = transaction.id
+    if succeeded:
+        invoices.issue_for_payment(db, sub, transaction, invoice)
 
 
 def handle_event(db: Session, event):

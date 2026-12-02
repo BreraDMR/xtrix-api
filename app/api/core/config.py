@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import Literal
 from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -65,6 +66,15 @@ class Settings(BaseSettings):
     # only the sandbox adapter ships in this release - live merchant onboarding is D04.
     service_payment_provider: str = Field("")
     service_payment_merchant: str = Field("xtrix-service-sandbox")
+    # the platform's legal entity on our invoices; without name, address and ICO no invoice is issued
+    invoice_seller_name: str = Field("")
+    invoice_seller_address: str = Field("")
+    invoice_seller_ico: str = Field("")
+    invoice_seller_dic: str = Field("")
+    invoice_seller_registry: str = Field("", description="Commercial register line, e.g. the court and file number")
+    invoice_seller_vat_payer: bool = Field(False)
+    invoice_vat_rate: Decimal = Field(Decimal("21"), ge=0, le=100)
+    invoice_timezone: str = Field("Europe/Prague", description="Dates on invoices are the seller's local dates")
     service_payment_webhook_secret: str = Field("")
     # signing secret of the Stripe endpoint that receives Checkout events for client deposits (G3)
     stripe_connect_webhook_secret: str = Field("")
