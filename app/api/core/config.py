@@ -66,6 +66,8 @@ class Settings(BaseSettings):
     service_payment_provider: str = Field("")
     service_payment_merchant: str = Field("xtrix-service-sandbox")
     service_payment_webhook_secret: str = Field("")
+    # signing secret of the Stripe endpoint that receives Checkout events for client deposits (G3)
+    stripe_connect_webhook_secret: str = Field("")
     apple_shared_secret: str = Field("")
     apple_webhook_token: str = Field("")
     google_service_account_json: str = Field("")

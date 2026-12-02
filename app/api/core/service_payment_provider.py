@@ -1,16 +1,20 @@
 """Payment provider boundary for guest deposits.
 
-The sandbox adapter is intentionally the only implementation in this release: it signs
-events with an HMAC and redirects to our own checkout screen, so the full webhook and
-state-machine path can be exercised without a live merchant account or real money.
-Live providers are blocked by D04 and by the production settings validator.
+The sandbox adapter signs events with an HMAC and redirects to our own checkout screen, so the
+full webhook and state-machine path runs without a merchant account or money. The Stripe Connect
+adapter (G3) takes the deposit with Stripe Checkout for the salon's own connected account, test
+keys only. Live providers are blocked by D04 and by the production settings validator.
 """
 import hashlib
 import hmac
 import json
 import secrets
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from typing import Optional
 from urllib.parse import quote
+
+import stripe
 
 from app.api.core.config import settings
 
@@ -111,10 +115,129 @@ class SandboxProvider:
         return payload
 
 
-def get_service_payment_provider() -> SandboxProvider | None:
-    """A configured, non-production sandbox adapter, else deposits stay off."""
+# Stripe amounts are in the smallest unit; these currencies have none below the main one
+ZERO_DECIMAL = {"BIF", "CLP", "DJF", "GNF", "JPY", "KMF", "KRW", "MGA", "PYG", "RWF", "UGX", "VND", "VUV",
+                "XAF", "XOF", "XPF"}
+# Checkout events that move a deposit; anything else from Stripe is acknowledged and dropped
+STRIPE_EVENTS = {
+    "checkout.session.completed": None,  # paid or pending, by payment_status
+    "checkout.session.async_payment_succeeded": "payment.paid",
+    "checkout.session.async_payment_failed": "payment.failed",
+    "checkout.session.expired": "payment.failed",
+}
+
+
+def to_minor(amount: Decimal, currency: str) -> int:
+    factor = 1 if currency.upper() in ZERO_DECIMAL else 100
+    return int((Decimal(amount) * factor).to_integral_value())
+
+
+def from_minor(value: int, currency: str) -> str:
+    factor = 1 if currency.upper() in ZERO_DECIMAL else 100
+    return format((Decimal(value) / factor).quantize(Decimal("0.01")), "f")
+
+
+class StripeConnectProvider:
+    """Stripe Checkout on the platform account; the salon's connected account is the seller and
+    gets the whole deposit (destination charge, no platform fee). ``merchant`` is that account."""
+
+    name = "stripe_connect"
+
+    def __init__(self, account_id: Optional[str], frontend_url: str):
+        self.merchant = account_id
+        self._frontend_url = frontend_url.rstrip("/")
+
+    @staticmethod
+    def _client() -> None:
+        stripe.api_key = settings.stripe_api_key
+
+    def create_checkout(self, *, public_ref: str, public_token: str, amount: str, currency: str,
+                        checkout_path: str = "/payment/sandbox") -> ProviderCheckout:
+        self._client()
+        back = f"{self._frontend_url}/payment/return#ref={quote(public_ref)}&token={quote(public_token)}"
+        session = stripe.checkout.Session.create(
+            mode="payment",
+            line_items=[{"quantity": 1, "price_data": {
+                "currency": currency.lower(), "unit_amount": to_minor(Decimal(amount), currency),
+                "product_data": {"name": "Deposit"}}}],
+            payment_intent_data={"transfer_data": {"destination": self.merchant}, "on_behalf_of": self.merchant,
+                                 "metadata": {"public_ref": public_ref}},
+            metadata={"public_ref": public_ref, "account": self.merchant},
+            client_reference_id=public_ref,
+            success_url=back,
+            cancel_url=back,
+            idempotency_key=f"xtrix-deposit-{public_ref}",
+        )
+        return ProviderCheckout(provider_ref=_field(session, "id"), checkout_url=_field(session, "url"))
+
+    def refund(self, attempt, amount) -> str:
+        self._client()
+        session = stripe.checkout.Session.retrieve(attempt.provider_ref)
+        intent = _field(session, "payment_intent")
+        if not intent:
+            raise PaymentProviderError("checkout has no payment to refund")
+        refund = stripe.Refund.create(
+            payment_intent=intent if isinstance(intent, str) else _field(intent, "id"),
+            amount=to_minor(Decimal(amount), attempt.currency),
+            # the money comes back from the salon's balance, where the deposit went
+            reverse_transfer=True,
+            metadata={"public_ref": attempt.public_ref},
+            idempotency_key=f"xtrix-refund-{attempt.id}-{to_minor(Decimal(attempt.refunded_amount or 0), attempt.currency)}"
+                            f"-{to_minor(Decimal(amount), attempt.currency)}",
+        )
+        return _field(refund, "id")
+
+    def parse_webhook(self, raw: bytes, signature: str | None, merchant_header: str | None = None) -> dict | None:
+        """The deposit event in the sandbox shape, or None for an event we don't use."""
+        secret = settings.stripe_connect_webhook_secret
+        if not secret:
+            raise WebhookRejected("provider_unavailable")
+        if not signature:
+            raise WebhookRejected("signature_missing")
+        try:
+            event = stripe.Webhook.construct_event(raw, signature, secret)
+        except stripe.SignatureVerificationError:
+            raise WebhookRejected("signature_invalid")
+        except ValueError:
+            raise WebhookRejected("payload_invalid")
+        event_type = _field(event, "type")
+        if event_type not in STRIPE_EVENTS:
+            return None
+        obj = _field(_field(event, "data"), "object")
+        mapped = STRIPE_EVENTS[event_type]
+        if mapped is None:
+            mapped = "payment.paid" if _field(obj, "payment_status") == "paid" else "payment.pending"
+        currency = str(_field(obj, "currency") or "").upper()
+        try:
+            amount = from_minor(int(_field(obj, "amount_total")), currency)
+        except (TypeError, ValueError, InvalidOperation):
+            raise WebhookRejected("payload_invalid")
+        metadata = _field(obj, "metadata") or {}
+        return {"id": str(_field(event, "id")), "type": mapped, "payment_ref": str(_field(obj, "id")),
+                "amount": amount, "currency": currency, "merchant": _field(metadata, "account")}
+
+
+def _field(obj, key):
+    if obj is None:
+        return None
+    return obj.get(key) if isinstance(obj, dict) else getattr(obj, key, None)
+
+
+def get_service_payment_provider(business_id: Optional[int] = None, db=None):
+    """The provider that takes this salon's deposits, else None and deposits stay off.
+
+    Stripe Connect when it is on and the salon's account can take charges; otherwise the
+    non-production sandbox adapter, when that one is configured."""
     if settings.pilot_mode_enabled:
         return None
+    from app.api.core import stripe_connect
+    if stripe_connect.available():
+        if business_id is None or db is None:
+            return None
+        row = stripe_connect.account_of(db, business_id)
+        if row is None or not row.charges_enabled:
+            return None
+        return StripeConnectProvider(row.account_id, settings.frontend_url)
     if settings.service_payment_provider.strip().lower() != "sandbox":
         return None
     if settings.environment == "production":
