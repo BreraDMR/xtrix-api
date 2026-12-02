@@ -98,3 +98,32 @@ def configure_owner_schedule(db, tenant):
     db.add_all([WorkSchedule(specialist_id=tenant['owner'].id, weekday=day,
                             start_time=time(9), end_time=time(18)) for day in range(7)])
     db.commit()
+
+
+def add_invoice(db, tenant):
+    """Invoices only come from the Stripe webhook, so tenant A gets one straight in the database."""
+    from datetime import date
+    from decimal import Decimal
+    from app.api.crud import crud_subscription
+    from app.db.models.invoice import Invoice
+    from app.db.models.subscription import Subscription
+    from app.db.models.transaction import Transaction
+    owner = tenant["owner"]
+    plan = crud_subscription.get_plan_by_code(db, "admin_up_to_3_employees")
+    sub = Subscription(user_id=owner.id, plan_id=plan.id, status="active", provider="stripe", external_id=f"sub_{MARKER}")
+    db.add(sub)
+    db.flush()
+    payment = Transaction(subscription_id=sub.id, amount=62, currency="EUR", payment_method="card", status="succeeded",
+                          provider="stripe", external_transaction_id=f"in_{MARKER}")
+    db.add(payment)
+    db.flush()
+    today = date.today()
+    invoice = Invoice(user_id=owner.id, business_id=tenant["business"]["id"], transaction_id=payment.id,
+                      number=f"{today.year}{owner.id:06d}", year=today.year, sequence=owner.id,
+                      issued_on=today, supplied_on=today, due_on=today, currency="EUR", total=Decimal("62.00"),
+                      seller={"name": "Seller", "address": "Street 1", "ico": "12345678"},
+                      buyer={"name": f"{MARKER} Salon", "address": f"{MARKER} street"},
+                      lines=[{"description": f"{MARKER} plan", "period": None, "total": "62.00"}], pdf=b"%PDF-" + MARKER.encode())
+    db.add(invoice)
+    db.commit()
+    tenant["invoice"] = {"id": invoice.id}

@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from app.main import app
-from tests.tenant_world import MARKER, build_tenant
+from tests.tenant_world import MARKER, add_invoice, build_tenant
 
 SPEC = app.openapi()
 
@@ -43,6 +43,8 @@ def _ids(a):
         "specialist_id": a["owner"].id, "owner_id": a["owner"].id, "business_owner_id": a["owner"].id,
         "user_id": a["owner"].id, "employee_user_id": a["employee_user_id"], "used_by_id": a["owner"].id,
         "entity_id": a["client"]["id"], "subscription_id": 1, "plan_id": 1, "session_id": "cs_test",
+        # only the isolation world has an invoice; other sweeps fall back to an unknown id
+        **({"invoice_id": a["invoice"]["id"]} if "invoice" in a else {}),
     }
 
 
@@ -146,9 +148,10 @@ OPERATIONS = sorted(
 
 
 @pytest.fixture
-def world(client, make_user, headers_for):
+def world(client, db, make_user, headers_for):
     a = build_tenant(client, make_user, headers_for, "Alpha", "+42070011")
     b = build_tenant(client, make_user, headers_for, "Bravo", "+42070022")
+    add_invoice(db, a)
     return a, b
 
 
@@ -183,6 +186,8 @@ def test_tenant_isolation_sweep(world, db, make_user, headers_for):
     own_urls = [f"/clients/{ids['client_id']}", f"/services/{ids['service_id']}", f"/visits/{ids['visit_id']}",
                 f"/products/{ids['product_id']}", f"/expenses/{ids['expense_id']}",
                 f"/employees/{ids['employee_id']}", f"/businesses/{ids['business_id']}"]
+    r = client.get(f"/subscriptions/invoices/{ids['invoice_id']}/pdf", headers=a["headers"])
+    assert r.status_code == 200 and r.content.startswith(b"%PDF"), f"control invoice: {r.status_code}"
     before = {}
     for url in own_urls:
         r = client.get(url, headers=a["headers"])
