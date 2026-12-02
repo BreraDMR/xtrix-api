@@ -1,6 +1,6 @@
 import hmac
 from typing import Literal
-from fastapi import APIRouter, Depends, HTTPException, Request, Header
+from fastapi import APIRouter, Depends, HTTPException, Request, Header, Response
 from sqlalchemy.orm import Session
 from datetime import datetime
 from decimal import Decimal
@@ -11,6 +11,7 @@ from app.api.core.i18n import _
 from app.api.core.config import settings
 from app.api.core.logger import logger
 from app.api.crud import crud_subscription
+from app.db.models.invoice import Invoice
 from app.db.models.subscription import Subscription
 from app.db.models.user import User
 from app.schemas.subscription import (
@@ -20,6 +21,7 @@ from app.schemas.subscription import (
     SubscriptionCancelRequest,
     SubscriptionReactivateRequest,
 )
+from app.schemas.invoice import InvoiceOut
 from app.schemas.transaction import TransactionOut
 from app.schemas.subscription_plan import (
     SubscriptionPlanCreate,
@@ -216,6 +218,27 @@ def get_checkout_session(
         raise HTTPException(status_code=503, detail="Stripe is temporarily unavailable")
     return None
 from app.schemas.offer_catalog import SubscriptionAccessOut
+
+
+@router.get("/invoices", response_model=list[InvoiceOut])
+def list_invoices(db: Session = Depends(deps.get_db), current_user: User = Depends(_billing_roles)):
+    # invoices belong to the payer; staff never pay, so they simply have none
+    return db.query(Invoice).filter_by(user_id=current_user.id).order_by(Invoice.id.desc()).all()
+
+
+@router.get("/invoices/{invoice_id}/pdf", response_class=Response,
+            responses={200: {"content": {"application/pdf": {}}}})
+def invoice_pdf(
+    invoice_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(_billing_roles),
+    locale: str = Depends(deps.get_locale),
+):
+    invoice = db.query(Invoice).filter_by(id=invoice_id, user_id=current_user.id).first()
+    if invoice is None:
+        raise HTTPException(status_code=404, detail=_("invoice_not_found", locale))
+    return Response(invoice.pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="invoice-{invoice.number}.pdf"'})
 
 
 @router.get("/access", response_model=SubscriptionAccessOut)

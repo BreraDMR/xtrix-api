@@ -967,6 +967,11 @@ messages: Dict[str, Dict[str, str]] = {
         "ru": "Подписка не найдена",
         "cz": "Předplatné nenalezeno",
     },
+    "invoice_not_found": {
+        "en": "Invoice not found",
+        "ru": "Фактура не найдена",
+        "cz": "Faktura nenalezena",
+    },
     "user_already_exists": {
         "en": "User already exists",
         "ru": "Пользователь уже существует",
