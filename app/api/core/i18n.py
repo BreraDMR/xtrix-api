@@ -1332,6 +1332,16 @@ messages: Dict[str, Dict[str, str]] = {
         "ru": "Telegram-бот на этом сервере не настроен",
         "cz": "Telegram bot na tomto serveru není nastaven",
     },
+    "payments_connect_unavailable": {
+        "en": "Card payments through Stripe are not available on this server",
+        "ru": "Оплата картой через Stripe на этом сервере недоступна",
+        "cz": "Platby kartou přes Stripe nejsou na tomto serveru dostupné",
+    },
+    "payments_connect_failed": {
+        "en": "Stripe did not answer. Try again in a minute",
+        "ru": "Stripe не ответил. Попробуйте через минуту",
+        "cz": "Stripe neodpověděl. Zkuste to za minutu",
+    },
     "telegram_not_linked": {
         "en": "Link your Telegram chat first",
         "ru": "Сначала привяжите чат Telegram",

@@ -71,13 +71,13 @@ def _settings_out(db: Session, settings: PublicBookingSettings) -> PublicBooking
         deposit_type=settings.deposit_type or "none",
         deposit_value=float(settings.deposit_value or 0),
         deposit_hold_minutes=int(settings.deposit_hold_minutes or 30),
-        payments_available=get_service_payment_provider() is not None,
+        payments_available=get_service_payment_provider(settings.business_id, db) is not None,
     )
 
 
-def _public_business(settings: PublicBookingSettings, business: Business) -> PublicBusinessOut:
+def _public_business(db: Session, settings: PublicBookingSettings, business: Business) -> PublicBusinessOut:
     # a policy without a working provider is not shown as a promise to the guest
-    payments_available = get_service_payment_provider() is not None
+    payments_available = get_service_payment_provider(business.id, db) is not None
     deposit_type = settings.deposit_type if payments_available else "none"
     return PublicBusinessOut(
         slug=settings.slug,
@@ -138,7 +138,7 @@ def get_public_business(
     locale: str = Depends(deps.get_locale),
 ):
     settings, business = _resolve_published(db, slug, locale)
-    return _public_business(settings, business)
+    return _public_business(db, settings, business)
 
 
 @router.get("/{slug}/services", response_model=list[PublicServiceOut], summary="Services open for online booking")
