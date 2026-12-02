@@ -1037,6 +1037,26 @@ messages: Dict[str, Dict[str, str]] = {
         "ru": "Недостаточно прав",
         "cz": "Nedostatečná oprávnění",
     },
+    "feature_disabled": {
+        "en": "This feature is switched off for the salon. The owner can turn it on in Settings → Features",
+        "ru": "Эта функция у салона выключена. Владелец может включить её в «Настройки → Функции»",
+        "cz": "Tato funkce je v salonu vypnutá. Majitel ji může zapnout v Nastavení → Funkce",
+    },
+    "feature_unknown": {
+        "en": "There is no such feature",
+        "ru": "Такой функции нет",
+        "cz": "Taková funkce neexistuje",
+    },
+    "feature_requires": {
+        "en": "Turn on first: {features}",
+        "ru": "Сначала включите: {features}",
+        "cz": "Nejdřív zapněte: {features}",
+    },
+    "feature_required_by": {
+        "en": "Turn off first, they need it: {features}",
+        "ru": "Сначала выключите — им она нужна: {features}",
+        "cz": "Nejdřív vypněte, potřebují ji: {features}",
+    },
     "invalid_time_range": {
         "en": "Enter valid working hours and breaks, with the end after the start.",
         "ru": "Укажите корректное рабочее время и перерывы: конец должен быть позже начала.",

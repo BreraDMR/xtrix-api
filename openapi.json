@@ -6343,6 +6343,57 @@
         "title": "ExpenseUpdate",
         "type": "object"
       },
+      "FeatureStateOut": {
+        "properties": {
+          "default": {
+            "description": "What a salon gets before the owner touches the switch",
+            "title": "Default",
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "On for this salon right now, including everything it requires",
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "paid": {
+            "default": false,
+            "title": "Paid",
+            "type": "boolean"
+          },
+          "requires": {
+            "description": "Features that must be on for this one to work",
+            "items": {
+              "type": "string"
+            },
+            "title": "Requires",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "enabled",
+          "default"
+        ],
+        "title": "FeatureStateOut",
+        "type": "object"
+      },
+      "FeatureSwitchIn": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "FeatureSwitchIn",
+        "type": "object"
+      },
       "FinancialClientQuote": {
         "properties": {
           "amount": {
@@ -27149,6 +27200,137 @@
         "summary": "Revoke a client's marketing consent",
         "tags": [
           "campaigns"
+        ]
+      }
+    },
+    "/businesses/me/features": {
+      "get": {
+        "operationId": "list_features_businesses_me_features_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FeatureStateOut"
+                  },
+                  "title": "Response List Features Businesses Me Features Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The salon's feature switches",
+        "tags": [
+          "businesses"
+        ]
+      }
+    },
+    "/businesses/me/features/{key}": {
+      "put": {
+        "operationId": "switch_feature_businesses_me_features__key__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeatureSwitchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Switch one feature on or off for the salon",
+        "tags": [
+          "businesses"
         ]
       }
     },
