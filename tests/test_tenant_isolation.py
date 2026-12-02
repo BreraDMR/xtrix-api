@@ -43,7 +43,8 @@ def _ids(a):
         "salary_id": a["salary"]["id"], "adjustment_id": a["adjustment"]["id"], "payment_id": a["payment"]["id"],
         "specialist_id": a["owner"].id, "owner_id": a["owner"].id, "business_owner_id": a["owner"].id,
         "user_id": a["owner"].id, "employee_user_id": a["employee_user_id"], "used_by_id": a["owner"].id,
-        "attachment_id": a["attachment"]["id"],
+        # only the isolation world uploads a file; the input sweeps reuse these ids without one
+        "attachment_id": a["attachment"]["id"] if "attachment" in a else 999999,
         "entity_id": a["client"]["id"], "subscription_id": 1, "plan_id": 1, "session_id": "cs_test",
     }
 
