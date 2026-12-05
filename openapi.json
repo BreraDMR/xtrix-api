@@ -2532,6 +2532,195 @@
         "title": "CashbackCurrencyTrend",
         "type": "object"
       },
+      "ChannelAccountIn": {
+        "properties": {
+          "channel": {
+            "enum": [
+              "email",
+              "sms",
+              "whatsapp",
+              "telegram"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "credentials": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Credentials",
+            "type": "object"
+          },
+          "provider": {
+            "enum": [
+              "smtp",
+              "twilio",
+              "telegram_bot"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "sender": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Sender",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "provider",
+          "sender",
+          "credentials"
+        ],
+        "title": "ChannelAccountIn",
+        "type": "object"
+      },
+      "ChannelAccountOut": {
+        "properties": {
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "credential_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Credential Fields",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "sender": {
+            "title": "Sender",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "channel",
+          "provider",
+          "sender",
+          "status",
+          "credential_fields"
+        ],
+        "title": "ChannelAccountOut",
+        "type": "object"
+      },
+      "ChannelAccountsOut": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelAccountOut"
+            },
+            "title": "Accounts",
+            "type": "array"
+          },
+          "keys_available": {
+            "title": "Keys Available",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "keys_available",
+          "accounts"
+        ],
+        "title": "ChannelAccountsOut",
+        "type": "object"
+      },
+      "ChannelCapabilitiesOut": {
+        "properties": {
+          "can_start_conversation": {
+            "title": "Can Start Conversation",
+            "type": "boolean"
+          },
+          "max_length": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Length"
+          },
+          "needs_template": {
+            "title": "Needs Template",
+            "type": "boolean"
+          },
+          "reply_window_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply Window Hours"
+          }
+        },
+        "required": [
+          "can_start_conversation",
+          "reply_window_hours",
+          "needs_template",
+          "max_length"
+        ],
+        "title": "ChannelCapabilitiesOut",
+        "type": "object"
+      },
+      "ChannelProviderOut": {
+        "properties": {
+          "capabilities": {
+            "$ref": "#/components/schemas/ChannelCapabilitiesOut"
+          },
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "credential_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Credential Fields",
+            "type": "array"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "provider",
+          "credential_fields",
+          "capabilities"
+        ],
+        "title": "ChannelProviderOut",
+        "type": "object"
+      },
       "ClientAttendanceOut": {
         "description": "No-show counters and what they mean for booking this client.",
         "properties": {
@@ -30990,6 +31179,210 @@
         "summary": "Work in another salon of the owner",
         "tags": [
           "businesses"
+        ]
+      }
+    },
+    "/channels/accounts": {
+      "get": {
+        "operationId": "list_accounts_channels_accounts_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAccountsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Accounts",
+        "tags": [
+          "channels"
+        ]
+      },
+      "put": {
+        "description": "Store or replace the salon's account for this channel; the keys are encrypted first.",
+        "operationId": "save_account_channels_accounts_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelAccountIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAccountOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Save Account",
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/channels/accounts/{channel_account_id}": {
+      "delete": {
+        "operationId": "delete_account_channels_accounts__channel_account_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_account_id",
+            "required": true,
+            "schema": {
+              "title": "Channel Account Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Delete Account",
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/channels/providers": {
+      "get": {
+        "description": "What a salon can plug in, the keys each provider needs and what its channel allows.",
+        "operationId": "list_providers_channels_providers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChannelProviderOut"
+                  },
+                  "title": "Response List Providers Channels Providers Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Providers",
+        "tags": [
+          "channels"
         ]
       }
     },

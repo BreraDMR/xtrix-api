@@ -112,6 +112,8 @@ class Settings(BaseSettings):
     telegram_bot_token: SecretStr = SecretStr("")
     telegram_bot_username: str = ""
     telegram_webhook_secret: SecretStr = SecretStr("")
+    # salons' own channel keys (C1), same format as VISITOR_PROOF_MAIL_KEYS; empty = salons can't save keys
+    channel_account_keys: SecretStr = SecretStr("")
 
     @property
     def email_provider_configured(self) -> bool:

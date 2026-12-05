@@ -1342,6 +1342,16 @@ messages: Dict[str, Dict[str, str]] = {
         "ru": "Оплата картой через Stripe на этом сервере недоступна",
         "cz": "Platby kartou přes Stripe nejsou na tomto serveru dostupné",
     },
+    "channel_keys_unavailable": {
+        "en": "Channel keys can't be saved on this server yet",
+        "ru": "На этом сервере пока нельзя сохранить ключи каналов",
+        "cz": "Klíče kanálů na tomto serveru zatím nelze uložit",
+    },
+    "channel_account_not_found": {
+        "en": "Channel account not found",
+        "ru": "Подключение канала не найдено",
+        "cz": "Připojení kanálu nebylo nalezeno",
+    },
     "payments_connect_failed": {
         "en": "Stripe did not answer. Try again in a minute",
         "ru": "Stripe не ответил. Попробуйте через минуту",

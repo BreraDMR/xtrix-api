@@ -127,3 +127,13 @@ def add_invoice(db, tenant):
     db.add(invoice)
     db.commit()
     tenant["invoice"] = {"id": invoice.id}
+
+
+def add_channel_account(db, tenant):
+    """A's own SMTP account; the blob is never opened in the sweeps, so it needs no real key."""
+    from app.db.models.business_channel_account import BusinessChannelAccount
+    row = BusinessChannelAccount(business_id=tenant["business"]["id"], channel="email", provider="smtp",
+                                 sender=f"{MARKER}@example.com", key_id="k1", nonce=b"\0" * 12, ciphertext=b"\0" * 32)
+    db.add(row)
+    db.commit()
+    tenant["channel_account"] = {"id": row.id}

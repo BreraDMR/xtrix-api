@@ -51,6 +51,30 @@ class DeliveryResult:
         return self.status == "sent"
 
 
+@dataclass(frozen=True)
+class ChannelCapabilities:
+    """What a channel allows, so the channel order (C4) and the templates (C3) don't guess."""
+    # may we write first, or must the client have written to us
+    can_start_conversation: bool
+    # after the client's last message, how long free text is allowed; None - no window
+    reply_window_hours: int | None
+    # free text outside the window needs a template approved by the provider
+    needs_template: bool
+    # characters in one message; None - no practical limit
+    max_length: int | None
+
+
+CHANNEL_CAPABILITIES: dict[str, ChannelCapabilities] = {
+    "email": ChannelCapabilities(True, None, False, None),
+    # Twilio splits and joins up to 10 segments
+    "sms": ChannelCapabilities(True, None, False, 1600),
+    "whatsapp": ChannelCapabilities(True, 24, True, 4096),
+    # a bot can only write to someone who has opened it
+    "telegram": ChannelCapabilities(False, None, False, 4096),
+    "push": ChannelCapabilities(True, None, False, 178),
+}
+
+
 @runtime_checkable
 class NotificationTransport(Protocol):
     name: str
