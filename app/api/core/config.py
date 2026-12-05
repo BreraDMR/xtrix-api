@@ -75,6 +75,9 @@ class Settings(BaseSettings):
     invoice_seller_vat_payer: bool = Field(False)
     invoice_vat_rate: Decimal = Field(Decimal("21"), ge=0, le=100)
     invoice_timezone: str = Field("Europe/Prague", description="Dates on invoices are the seller's local dates")
+    # paying the subscription by bank transfer (I3); empty account = only cards
+    invoice_bank_account: str = Field("", description="The platform's account printed on bank transfer invoices")
+    invoice_transfer_days: int = Field(14, ge=1, le=60, description="Days to pay a bank transfer invoice")
     service_payment_webhook_secret: str = Field("")
     # signing secret of the Stripe endpoint that receives Checkout events for client deposits (G3)
     stripe_connect_webhook_secret: str = Field("")

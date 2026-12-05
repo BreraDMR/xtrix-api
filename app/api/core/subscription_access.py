@@ -90,6 +90,11 @@ def get_subscription_access_state(db: Session, user_id: int) -> dict[str, Any]:
         state["read_only_until"] = expiry + timedelta(days=READ_ONLY_DAYS)
         if sub.is_trial and utcnow() < state["read_only_until"]:
             state["crm_mode"] = "read_only"
+        elif not sub.is_trial:
+            from app.api.core.invoices import unpaid_after_due
+            if unpaid_after_due(db, sub):
+                # a transfer invoice past due: the data stays readable until the money comes (I3)
+                state.update(crm_mode="read_only", read_only_until=None, reason="invoice_unpaid")
     return state
 
 

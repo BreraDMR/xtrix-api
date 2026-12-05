@@ -9,7 +9,9 @@ from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core.clock import utcnow
 from app.api.core.i18n import _
+from app.api.core import invoices
 from app.db.models.ai_usage import AIUsage
+from app.db.models.invoice import Invoice
 from app.db.models.business import Business
 from app.db.models.client_business_relation import ClientBusinessRelation
 from app.db.models.employee import Employee
@@ -18,6 +20,7 @@ from app.db.models.questionnaire_attachment import QuestionnaireAttachment
 from app.db.models.user import User
 from app.db.models.visit import Visit
 from app.schemas.platform import PlatformSalonStats, PlatformStatsOut, PlatformTotals
+from app.schemas.invoice import InvoiceOut, UnpaidInvoiceOut
 
 router = APIRouter()
 
@@ -107,3 +110,44 @@ def platform_stats(
                                   **{k: int(row[k]) for k in COUNTS}) for row in items],
         total=total, page=page, per_page=per_page, pages=-(-total // per_page),
     )
+
+
+# --- bank transfer invoices (I3): a platform admin confirms the money came --------------------------
+
+def _admin(current_user: User, locale: str) -> None:
+    if current_user.role != "admin":
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+
+
+@router.get("/invoices/unpaid", response_model=list[UnpaidInvoiceOut])
+def unpaid_invoices(
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    _admin(current_user, locale)
+    rows = (db.query(Invoice, User.email).join(User, User.id == Invoice.user_id)
+            .filter(Invoice.method == "bank_transfer", Invoice.paid_at.is_(None))
+            .order_by(Invoice.due_on, Invoice.id).all())
+    return [UnpaidInvoiceOut(id=invoice.id, number=invoice.number, issued_on=invoice.issued_on, due_on=invoice.due_on,
+                             currency=invoice.currency, total=invoice.total, buyer=invoice.buyer, payer_email=email)
+            for invoice, email in rows]
+
+
+@router.post("/invoices/{invoice_id}/paid", response_model=InvoiceOut)
+def mark_invoice_paid(
+    invoice_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    """The transfer arrived: the invoice is paid and the plan runs its full period from the issue date."""
+    _admin(current_user, locale)
+    invoice = db.query(Invoice).filter(Invoice.id == invoice_id).with_for_update().first()
+    if invoice is None or invoice.method != "bank_transfer":
+        raise HTTPException(status_code=404, detail=_("invoice_not_found", locale))
+    if invoice.paid_at is not None:
+        raise HTTPException(status_code=409, detail={"code": "invoice_already_paid"})
+    invoices.mark_paid(db, invoice)
+    db.commit()
+    return invoice

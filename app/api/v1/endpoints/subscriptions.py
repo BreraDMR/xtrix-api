@@ -21,7 +21,7 @@ from app.schemas.subscription import (
     SubscriptionCancelRequest,
     SubscriptionReactivateRequest,
 )
-from app.schemas.invoice import InvoiceOut
+from app.schemas.invoice import BankTransferIn, BankTransferOut, InvoiceOut
 from app.schemas.transaction import TransactionOut
 from app.schemas.subscription_plan import (
     SubscriptionPlanCreate,
@@ -218,6 +218,30 @@ def get_checkout_session(
         raise HTTPException(status_code=503, detail="Stripe is temporarily unavailable")
     return None
 from app.schemas.offer_catalog import SubscriptionAccessOut
+
+
+@router.post("/bank-transfer", response_model=BankTransferOut)
+def pay_by_bank_transfer(
+    body: BankTransferIn,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(_payer),
+    locale: str = Depends(deps.get_locale),
+):
+    """An invoice to pay by transfer instead of a card (I3). The plan works until the invoice is due,
+    then the CRM is read-only until a platform admin marks the money as received."""
+    from app.api.core import invoices
+    plan = crud_subscription.get_plan(db, body.plan_id)
+    if not plan or not plan.is_active:
+        raise HTTPException(status_code=404, detail=_("plan_not_found", locale))
+    try:
+        invoice = invoices.issue_bank_transfer(db, current_user, plan)
+    except invoices.BankTransferError as exc:
+        status = {"bank_transfer_unavailable": 503, "bank_transfer_unpaid_invoice": 409}.get(exc.code, 400)
+        db.rollback()
+        raise HTTPException(status_code=status, detail={"code": exc.code})
+    db.commit()
+    return BankTransferOut.model_validate({**InvoiceOut.model_validate(invoice).model_dump(),
+                                           "bank_account": invoice.seller["bank_account"]})
 
 
 @router.get("/invoices", response_model=list[InvoiceOut])
