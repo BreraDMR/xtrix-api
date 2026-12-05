@@ -1225,6 +1225,11 @@
             ],
             "title": "Phone"
           },
+          "share_clients": {
+            "default": false,
+            "title": "Share Clients",
+            "type": "boolean"
+          },
           "specialist_category": {
             "anyOf": [
               {
@@ -1491,6 +1496,18 @@
               }
             ],
             "title": "Phone"
+          },
+          "share_clients": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Share client cards with the owner's other salons that share too",
+            "title": "Share Clients"
           },
           "specialist_type": {
             "anyOf": [
@@ -18265,6 +18282,58 @@
         "title": "ServiceUpdate",
         "type": "object"
       },
+      "SharedClientOut": {
+        "description": "A client card from another salon of the same owner, offered to bring over (N3).",
+        "properties": {
+          "contact_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Email"
+          },
+          "contact_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Phone"
+          },
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "salon_name": {
+            "title": "Salon Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "salon_name"
+        ],
+        "title": "SharedClientOut",
+        "type": "object"
+      },
       "SmartInsightsResponse": {
         "properties": {
           "insights": {
@@ -30189,6 +30258,133 @@
           }
         ],
         "summary": "Refund a paid deposit by an idempotent key",
+        "tags": [
+          "businesses"
+        ]
+      }
+    },
+    "/businesses/me/shared-clients": {
+      "get": {
+        "description": "Cards from the owner's other salons, when this salon and that one both share; not yet in this salon.",
+        "operationId": "search_shared_clients_businesses_me_shared_clients_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SharedClientOut"
+                  },
+                  "title": "Response Search Shared Clients Businesses Me Shared Clients Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Clients of the owner's other salons",
+        "tags": [
+          "businesses"
+        ]
+      }
+    },
+    "/businesses/me/shared-clients/{client_id}": {
+      "post": {
+        "description": "Adds the card to this salon; visits, notes, loyalty and consents of the other salon stay there.",
+        "operationId": "link_shared_client_businesses_me_shared_clients__client_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Bring a shared client into this salon",
         "tags": [
           "businesses"
         ]
