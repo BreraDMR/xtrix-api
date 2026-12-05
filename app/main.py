@@ -15,7 +15,7 @@ from app.api.v1.endpoints import (
     questionnaire_answers, questionnaire_attachments, public_booking_manage, service_payments,
     notification_settings, notification_deliveries, business_features, password_reset, client_portal, waitlist, gifts,
     campaigns, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push, telegram, platform, payment_connect,
-    channel_accounts,
+    channel_accounts, message_templates,
 )
 from app.api.core import error_handlers
 from app.api.core.features import require_feature
@@ -239,6 +239,7 @@ app.include_router(
     prefix="/businesses/me/notification-settings",
     tags=["businesses"],
 )
+app.include_router(message_templates.router, prefix="/businesses/me/message-templates", tags=["businesses"])
 app.include_router(
     notification_deliveries.router,
     prefix="/businesses/me/notification-deliveries",

@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from app.main import app
-from tests.tenant_world import MARKER, add_channel_account, add_invoice, build_tenant
+from tests.tenant_world import MARKER, add_channel_account, add_invoice, add_message_template, build_tenant
 
 SPEC = app.openapi()
 
@@ -154,6 +154,7 @@ def world(client, db, make_user, headers_for):
     b = build_tenant(client, make_user, headers_for, "Bravo", "+42070022")
     add_invoice(db, a)
     add_channel_account(db, a)
+    add_message_template(db, a)
     return a, b
 
 
@@ -189,7 +190,7 @@ def test_tenant_isolation_sweep(world, db, make_user, headers_for):
                 f"/products/{ids['product_id']}", f"/expenses/{ids['expense_id']}",
                 f"/employees/{ids['employee_id']}", f"/businesses/{ids['business_id']}",
                 # A's channel account must survive B's DELETE with A's id
-                "/channels/accounts"]
+                "/channels/accounts", "/businesses/me/message-templates"]
     r = client.get(f"/subscriptions/invoices/{ids['invoice_id']}/pdf", headers=a["headers"])
     assert r.status_code == 200 and r.content.startswith(b"%PDF"), f"control invoice: {r.status_code}"
     before = {}

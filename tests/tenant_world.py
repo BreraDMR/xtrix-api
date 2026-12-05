@@ -137,3 +137,11 @@ def add_channel_account(db, tenant):
     db.add(row)
     db.commit()
     tenant["channel_account"] = {"id": row.id}
+
+
+def add_message_template(db, tenant):
+    """A's own reminder text; B must neither see it nor have its clients get it."""
+    from app.db.models.message_template import MessageTemplate
+    db.add(MessageTemplate(business_id=tenant["business"]["id"], kind="booking_reminder", language="en",
+                           subject=f"{MARKER} reminder", body=f"{MARKER} says hi, {{name}}"))
+    db.commit()

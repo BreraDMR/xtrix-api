@@ -57,8 +57,8 @@ def test_default_messages_carry_the_xtrix_line_after_the_salons_text(db, salon, 
 
 
 def test_the_owners_template_replaces_the_default(client, db, salon):
-    r = client.put("/businesses/me/message-templates/booking_reminder/en", headers=salon["headers"],
-                   json={"subject": "See you, {name}", "body": "Hi {name}! {service} at {team}, {when}.\n{link}"})
+    r = client.put("/businesses/me/message-templates", headers=salon["headers"],
+                   json={"kind": "booking_reminder", "language": "en", "subject": "See you, {name}", "body": "Hi {name}! {service} at {team}, {when}.\n{link}"})
     assert r.status_code == 200, r.text
     message = _render(db, salon, "en")
     assert message.subject == "See you, Jana Nova"
@@ -71,14 +71,14 @@ def test_the_owners_template_replaces_the_default(client, db, salon):
 
 @pytest.mark.parametrize("body", ["Hi {name.__class__}", "Hi {secret}", "Hi {0}", "Hi {name", "Hi }{", "Hi {{name}}"])
 def test_only_known_placeholders_are_accepted(client, salon, body):
-    r = client.put("/businesses/me/message-templates/booking_reminder/en", headers=salon["headers"],
-                   json={"subject": "Hi", "body": body})
+    r = client.put("/businesses/me/message-templates", headers=salon["headers"],
+                   json={"kind": "booking_reminder", "language": "en", "subject": "Hi", "body": body})
     assert r.status_code == 422, r.text
 
 
 def test_the_list_shows_defaults_and_what_the_salon_changed(client, salon):
-    client.put("/businesses/me/message-templates/booking_created/cz", headers=salon["headers"],
-               json={"subject": "Máme vás", "body": "Dobrý den, {name}. {link}"})
+    client.put("/businesses/me/message-templates", headers=salon["headers"],
+                   json={"kind": "booking_created", "language": "cz", "subject": "Máme vás", "body": "Dobrý den, {name}. {link}"})
     body = _ok(client.get("/businesses/me/message-templates", headers=salon["headers"]))
     assert body["variables"] == ["name", "when", "service", "team", "link", "sign"]
     assert body["footer"] == FOOTER
@@ -91,9 +91,10 @@ def test_the_list_shows_defaults_and_what_the_salon_changed(client, salon):
 
 
 def test_reset_brings_the_default_back(client, db, salon):
-    client.put("/businesses/me/message-templates/booking_reminder/en", headers=salon["headers"],
-               json={"subject": "Custom", "body": "Hi {name}"})
-    r = client.delete("/businesses/me/message-templates/booking_reminder/en", headers=salon["headers"])
+    client.put("/businesses/me/message-templates", headers=salon["headers"],
+                   json={"kind": "booking_reminder", "language": "en", "subject": "Custom", "body": "Hi {name}"})
+    r = client.delete("/businesses/me/message-templates", headers=salon["headers"],
+                      params={"kind": "booking_reminder", "language": "en"})
     assert r.status_code == 204
     assert _render(db, salon, "en").subject == "Appointment reminder"
 
@@ -111,8 +112,8 @@ def test_another_salons_template_stays_with_it(client, db, salon, make_user, hea
     other = make_user("business_owner")
     oh = headers_for(other)
     client.post("/businesses/", json={"name": "Jiny", "business_type": "salon"}, headers=oh)
-    _ok(client.put("/businesses/me/message-templates/booking_reminder/en", headers=oh,
-                   json={"subject": "Other salon", "body": "Hi {name}"}))
+    _ok(client.put("/businesses/me/message-templates", headers=oh,
+                   json={"kind": "booking_reminder", "language": "en", "subject": "Other salon", "body": "Hi {name}"}))
     assert _render(db, salon, "en").subject == "Appointment reminder"
 
 
@@ -123,6 +124,6 @@ def test_staff_can_not_change_templates(client, db, salon, make_user, headers_fo
     employee = _ok(r)
     from app.db.models.user import User
     staff = db.get(User, (employee.get("employee", employee)).get("employee_user_id") or employee.get("user_id"))
-    r = client.put("/businesses/me/message-templates/booking_reminder/en", headers=headers_for(staff),
-                   json={"subject": "Hi", "body": "Hi {name}"})
+    r = client.put("/businesses/me/message-templates", headers=headers_for(staff),
+                   json={"kind": "booking_reminder", "language": "en", "subject": "Hi", "body": "Hi {name}"})
     assert r.status_code == 403

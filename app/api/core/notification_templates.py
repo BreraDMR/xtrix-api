@@ -5,6 +5,7 @@ message is about to be sent and the raw token only lives in the email, never in 
 HTML is built by escaping the whole text, so client names and service names cannot inject tags.
 """
 from datetime import datetime, timezone
+import re
 from html import escape
 from typing import Optional
 from urllib.parse import quote
@@ -22,6 +23,7 @@ from app.api.core.waitlist_email import KIND as WAITLIST_OFFER_KIND, render_wait
 from app.db.models.notification_outbox import NotificationOutbox
 from app.db.models.campaign import Campaign
 from app.db.models.marketing_consent import MarketingConsent
+from app.db.models.message_template import MessageTemplate
 from app.db.models.visit import Visit
 
 FALLBACK = "ru"
@@ -92,6 +94,50 @@ _TEXTS = {
 }
 
 
+# what an owner may rewrite (C3), the languages and placeholders a template may use
+TEMPLATE_KINDS = tuple(_TEXTS)
+TEMPLATE_LANGUAGES = ("en", "ru", "cz")
+TEMPLATE_VARIABLES = ("name", "when", "service", "team", "link", "sign")
+# added by the renderer under every automatic message (decision 22.11); the salon text can't drop it
+FOOTER = {"en": "Sent from Xtrix", "ru": "Отправлено из Xtrix", "cz": "Odesláno z Xtrix"}
+_PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
+
+
+def template_text_valid(text: str) -> bool:
+    """Only {known} placeholders and no other braces: nothing for str.format-style tricks to grab."""
+    if any(name not in TEMPLATE_VARIABLES for name in _PLACEHOLDER.findall(text)):
+        return False
+    return "{" not in _PLACEHOLDER.sub("", text) and "}" not in _PLACEHOLDER.sub("", text)
+
+
+def fill(text: str, values: dict[str, str]) -> str:
+    # plain substitution: a value is never parsed again, and an unknown name stays as typed
+    return _PLACEHOLDER.sub(lambda m: values.get(m.group(1), m.group(0)), text)
+
+
+def with_footer(body: str, language: str) -> str:
+    return f"{body.rstrip()}\n\n—\n{FOOTER.get(language, FOOTER['en'])}"
+
+
+def default_template(kind: str, language: str) -> tuple[str, str]:
+    return _TEXTS[kind][language]
+
+
+def salon_template(db: Session, business_id: Optional[int], kind: str, language: str) -> tuple[str, str]:
+    """The salon's text for this kind and language, or the built-in one."""
+    if business_id is not None:
+        row = db.query(MessageTemplate).filter(MessageTemplate.business_id == business_id,
+                                               MessageTemplate.kind == kind,
+                                               MessageTemplate.language == language).first()
+        if row is not None:
+            return row.subject, row.body
+    return default_template(kind, language)
+
+
+def sign(language: str, team: str) -> str:
+    return _SIGN[language].format(team=team)
+
+
 _UNSUBSCRIBE = {
     "en": "You are receiving this because you agreed to marketing emails from {team}. Unsubscribe: {link}",
     "ru": "Вы получили это письмо, потому что согласились на маркетинговые рассылки {team}. Отписаться: {link}",
@@ -119,6 +165,9 @@ def _when(value: Optional[str], timezone_name: Optional[str]) -> str:
         moment = moment.replace(tzinfo=timezone.utc)
     zone = salon_zone(timezone_name or "UTC")
     return moment.astimezone(zone).strftime("%d.%m.%Y %H:%M")
+
+
+format_when = _when
 
 
 def _manage_link(db: Session, visit: Visit) -> str:
@@ -201,11 +250,11 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
         "service": payload.get("service_name") or "",
         "team": team,
         "link": link,
-        "sign": _SIGN[language].format(team=team),
+        "sign": sign(language, team),
     }
-    subject, body = _TEXTS[row.kind][language]
-    subject = subject.format(**values)
-    body = body.format(**values)
+    subject, body = salon_template(db, row.business_id, row.kind, language)
+    subject = fill(subject, values)
+    body = with_footer(fill(body, values), language)
     return OutboundMessage(
         channel=row.channel,
         recipient=row.recipient,
