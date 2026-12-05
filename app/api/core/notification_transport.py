@@ -82,27 +82,50 @@ class NotificationTransport(Protocol):
     def send(self, message: OutboundMessage) -> DeliveryResult: ...
 
 
+@dataclass(frozen=True)
+class SmtpConfig:
+    host: str
+    port: int
+    user: str
+    password: str
+    # the From header, with or without a display name
+    sender: str
+
+
 class SmtpEmailTransport:
+    """The platform SMTP from settings, or a salon's own server when a config is given."""
+
     name = "smtp"
+
+    def __init__(self, config: SmtpConfig | None = None, name: str | None = None) -> None:
+        self._config = config
+        if name:
+            self.name = name
+
+    def _current(self) -> SmtpConfig:
+        # settings are read per send, so a changed environment needs no restart
+        return self._config or SmtpConfig(settings.smtp_host, settings.smtp_port, settings.smtp_user,
+                                          settings.smtp_password, settings.smtp_from)
 
     def send(self, message: OutboundMessage) -> DeliveryResult:
         if message.channel != "email":
             return DeliveryResult("skipped", self.name, error="unsupported_channel")
-        if not settings.smtp_host or not settings.smtp_from:
+        config = self._current()
+        if not config.host or not config.sender:
             logger.warning("SMTP not configured, skip email to %s", mask_email(message.recipient))
             return DeliveryResult("skipped", self.name, error="smtp_not_configured")
         msg = EmailMessage()
         msg["Subject"] = message.subject
-        msg["From"] = settings.smtp_from
+        msg["From"] = config.sender
         msg["To"] = message.recipient
         msg.set_content(message.text)
         if message.html:
             msg.add_alternative(message.html, subtype="html")
         try:
-            with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as server:
+            with smtplib.SMTP(config.host, config.port, timeout=15) as server:
                 server.starttls()
-                if settings.smtp_user and settings.smtp_password:
-                    server.login(settings.smtp_user, settings.smtp_password)
+                if config.user and config.password:
+                    server.login(config.user, config.password)
                 refused = server.send_message(msg)
             if refused:
                 logger.error(
@@ -111,18 +134,41 @@ class SmtpEmailTransport:
                 return DeliveryResult("failed", self.name, error="smtp_recipient_refused")
             return DeliveryResult("sent", self.name)
         except Exception as exc:
-            logger.error("Email send failed via SMTP for %s: %s", mask_email(message.recipient), exc)
+            # the exception text may quote the server's answer; the type is enough to act on
+            logger.error("Email send failed via %s for %s: %s", self.name, mask_email(message.recipient),
+                         type(exc).__name__)
             return DeliveryResult("failed", self.name, error=f"smtp_error:{type(exc).__name__}")
 
 
+@dataclass(frozen=True)
+class TwilioConfig:
+    sid: str
+    token: str
+    sms_from: str
+    # whatsapp:+420...
+    whatsapp_from: str
+
+
 class TwilioTransport:
+    """The platform Twilio account from settings, or a salon's own when a config is given."""
+
     name = "twilio"
+
+    def __init__(self, config: TwilioConfig | None = None, name: str | None = None) -> None:
+        self._config = config
+        if name:
+            self.name = name
+
+    def _current(self) -> TwilioConfig:
+        return self._config or TwilioConfig(settings.twilio_sid, settings.twilio_token, settings.twilio_from,
+                                            settings.twilio_whatsapp_from)
 
     def send(self, message: OutboundMessage) -> DeliveryResult:
         if message.channel not in ("sms", "whatsapp"):
             return DeliveryResult("skipped", self.name, error="unsupported_channel")
-        sender = settings.twilio_whatsapp_from if message.channel == "whatsapp" else settings.twilio_from
-        if not settings.twilio_sid or not settings.twilio_token or not sender:
+        config = self._current()
+        sender = config.whatsapp_from if message.channel == "whatsapp" else config.sms_from
+        if not config.sid or not config.token or not sender:
             logger.warning(
                 "Twilio %s not configured, skip message to %s",
                 message.channel,
@@ -135,12 +181,12 @@ class TwilioTransport:
                 if not to.startswith("+"):
                     to = f"+{to}"
                 to = f"whatsapp:{to}"
-        url = f"https://api.twilio.com/2010-04-01/Accounts/{settings.twilio_sid}/Messages.json"
+        url = f"https://api.twilio.com/2010-04-01/Accounts/{config.sid}/Messages.json"
         try:
             resp = requests.post(
                 url,
                 data={"From": sender, "To": to, "Body": message.text},
-                auth=(settings.twilio_sid, settings.twilio_token),
+                auth=(config.sid, config.token),
                 timeout=10,
             )
             if 200 <= resp.status_code < 300:
