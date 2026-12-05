@@ -23,6 +23,7 @@ from app.db.models.visit import Visit
 from app.db.models.visit_item import VisitItem
 from app.db.models.work_schedule import WorkSchedule
 from app.schemas.public_booking import PublicBookingCreate, PublicBookingSettingsUpdate
+from app.api.core.permissions import salon_owner_clause, salon_staff_clause
 
 
 class PublicSlugConflict(Exception):
@@ -143,7 +144,7 @@ def business_owner_ids(db: Session, business_id: int) -> set[int]:
         row[0]
         for row in db.query(User.id)
         .filter(
-            User.business_id == business_id,
+            salon_owner_clause(business_id),
             User.role.in_(("business_owner", "specialist")),
             User.deleted_at.is_(None),
             User.archived_at.is_(None),
@@ -162,7 +163,7 @@ def business_specialist_ids(db: Session, business_id: int) -> set[int]:
         for row in db.query(Employee.employee_user_id)
         .join(User, Employee.employee_user_id == User.id)
         .filter(
-            Employee.business_owner_id.in_(owner_ids),
+            salon_staff_clause(business_id),
             Employee.is_active.is_(True),
             User.deleted_at.is_(None),
             User.archived_at.is_(None),

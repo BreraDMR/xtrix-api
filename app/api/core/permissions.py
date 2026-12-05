@@ -1,4 +1,5 @@
 from typing import Optional, List, Set
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 from app.db.models.user import User
 from app.db.models.client import Client
@@ -164,8 +165,10 @@ def check_specialist_in_scope(db: Session, user: User, specialist_id: int) -> bo
         owner_id = staff.business_owner_id
     elif user.role == "employee":
         owner_id = None
+    in_salon = salon_staff_clause(staff_business_id(db, staff) or 0) if staff else owner_staff_clause(owner_id or 0)
     return bool(owner_id) and db.query(Employee).filter(
         Employee.business_owner_id == owner_id,
+        in_salon,
         Employee.employee_user_id == specialist_id,
         Employee.is_active == True,  # noqa: E712
     ).first() is not None
@@ -199,3 +202,29 @@ def require_business_id(current_user: User, db: Session, locale: str) -> int:
         from app.api.core.i18n import _
         raise HTTPException(status_code=403, detail=_("business_required", locale))
     return business_id
+
+
+# --- salons and their people (N3): an owner's account points at the salon they work in now, -------
+# --- so "the owners of salon X" and "the staff of salon X" can't come from users.business_id alone ---
+
+def salon_owner_clause(business_id: int):
+    """Users who own salon X: the account pointing at it, or the owner recorded on the salon."""
+    from app.db.models.business import Business
+    recorded = select(Business.owner_user_id).where(Business.id == business_id).scalar_subquery()
+    return or_(User.business_id == business_id, User.id == recorded)
+
+
+def salon_staff_clause(business_id: int):
+    """Staff rows of salon X; rows from before N3 have no salon and go by their owner's account."""
+    from app.db.models.employee import Employee
+    owners_here = select(User.id).where(User.business_id == business_id)
+    return or_(Employee.business_id == business_id,
+               and_(Employee.business_id.is_(None), Employee.business_owner_id.in_(owners_here)))
+
+
+def owner_staff_clause(owner_id: int):
+    """An owner's staff in the salon the owner works in now."""
+    from app.db.models.employee import Employee
+    active = select(User.business_id).where(User.id == owner_id).scalar_subquery()
+    return and_(Employee.business_owner_id == owner_id,
+                or_(Employee.business_id.is_(None), Employee.business_id == active))

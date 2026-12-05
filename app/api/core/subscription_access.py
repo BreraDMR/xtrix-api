@@ -12,6 +12,7 @@ from app.api.core.offer_catalog import get_offer_by_code
 from app.api.crud import crud_subscription
 from app.db.models.subscription import Subscription
 from app.db.models.user import User
+from app.api.core.permissions import salon_owner_clause
 
 TRIAL_VISIT_LIMIT = 300
 TRIAL_AI_DAILY_LIMIT = 50
@@ -130,7 +131,7 @@ def enforce_business_access(db: Session, business_id: Optional[int], *, write: b
     # Without a salon the owner filter would become IS NULL and match every solo owner.
     if business_id is None:
         _deny()
-    owners = db.query(User).filter(User.business_id == business_id, User.deleted_at.is_(None), User.role.in_(["business_owner", "admin"])).all()
+    owners = db.query(User).filter(salon_owner_clause(business_id), User.deleted_at.is_(None), User.role.in_(["business_owner", "admin"])).all()
     for owner in owners:
         state = get_subscription_access_state(db, owner.id)
         if state["crm_mode"] == "full" or (not write and state["crm_mode"] == "read_only"):

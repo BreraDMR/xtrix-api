@@ -21,6 +21,7 @@ from app.db.models.notification_outbox import NotificationOutbox
 from app.db.models.telegram_link import JOIN_OPEN, TelegramJoinRequest, TelegramLink
 from app.db.models.user import User
 from app.db.models.user_preferences import UserPreferences
+from app.api.core.permissions import salon_owner_clause
 
 EMAIL_KIND = "telegram_join_request"
 PER_DAY = 3
@@ -283,7 +284,7 @@ def _decide(request: TelegramJoinRequest, status: str, admin: User, business_id:
 
 
 def _tell_owners(db: Session, request: TelegramJoinRequest, salon: Business) -> None:
-    owners = (db.query(User).filter(User.business_id == salon.id, User.role == "business_owner",
+    owners = (db.query(User).filter(salon_owner_clause(salon.id), User.role == "business_owner",
                                     User.deleted_at.is_(None)).all())
     payload = {"full_name": request.full_name, "email": request.email, "salon": salon.name}
     for owner in owners:
