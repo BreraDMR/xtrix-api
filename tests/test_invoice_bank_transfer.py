@@ -45,8 +45,12 @@ def test_the_owner_gets_an_invoice_and_works_until_it_is_due(client, db, billing
 
 def test_unpaid_after_the_due_date_means_read_only(client, db, billing, salon, bank):  # noqa: F811
     ask(client, billing)
-    sub = db.query(Subscription).filter_by(user_id=billing["owner"].id, provider="bank_transfer").one()
-    sub.current_period_end = utcnow() - timedelta(days=1)
+    for sub in db.query(Subscription).filter_by(user_id=billing["owner"].id):
+        # the signup trial ended long ago too, or it alone would keep the CRM open
+        if sub.is_trial:
+            sub.trial_end = utcnow() - timedelta(days=30)
+        else:
+            sub.current_period_end = utcnow() - timedelta(days=1)
     db.commit()
     assert access(client, billing)["crm_mode"] == "read_only"
 

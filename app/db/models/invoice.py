@@ -37,4 +37,7 @@ class Invoice(Base):
     buyer = Column(JSON, nullable=False)
     lines = Column(JSON, nullable=False)
     pdf = Column(LargeBinary, nullable=False)
+    # "card" (paid when issued) or "bank_transfer" (paid_at set by a platform admin, I3)
+    method = Column(String(16), nullable=False, default="card", server_default="card")
+    paid_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
