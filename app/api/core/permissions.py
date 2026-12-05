@@ -70,8 +70,8 @@ def get_accessible_client_ids(db: Session, user: User) -> Optional[Set[int]]:
         return set()  
     employee = get_staff_record(db, user)
     if employee:
-        owner = db.query(User).filter(User.id == employee.business_owner_id).first()
-        business_ids = get_business_client_ids(db, owner.business_id) if owner and owner.business_id else set()
+        business_id = staff_business_id(db, employee)
+        business_ids = get_business_client_ids(db, business_id) if business_id else set()
         assigned = _staff_permissions(employee).assigned_client_ids
         if assigned:
             # only ever the owner's own clients, whatever ids got saved in the permissions
@@ -169,14 +169,23 @@ def check_specialist_in_scope(db: Session, user: User, specialist_id: int) -> bo
         Employee.employee_user_id == specialist_id,
         Employee.is_active == True,  # noqa: E712
     ).first() is not None
+def staff_business_id(db: Session, staff) -> Optional[int]:
+    """The salon of a staff row: its own (N3), or for rows from before that, the owner's salon.
+
+    None once the owner's account is gone."""
+    owner = db.query(User).filter(
+        User.id == staff.business_owner_id, User.deleted_at.is_(None)
+    ).populate_existing().first()
+    if owner is None:
+        return None
+    return staff.business_id if staff.business_id is not None else owner.business_id
+
+
 def get_user_business_id(current_user: User, db: Session) -> Optional[int]:
     """The business the user works in: their own, or the employer's for an employee."""
     staff = get_staff_record(db, current_user)
     if staff:
-        owner = db.query(User).filter(
-            User.id == staff.business_owner_id, User.deleted_at.is_(None)
-        ).populate_existing().first()
-        return owner.business_id if owner else None
+        return staff_business_id(db, staff)
     if current_user.role == "employee" or (
         current_user.role == "specialist" and current_user.employer_id is not None
     ):

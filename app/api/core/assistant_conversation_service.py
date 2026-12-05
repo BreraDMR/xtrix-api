@@ -42,7 +42,7 @@ def generation_scope_snapshot(db: Session, user: User, locale: str = 'en') -> st
     values = [fresh.id, fresh.role, fresh.business_id, fresh.employer_id,
               crud_subscription.subscription_payer_id(db, fresh)]
     if staff:
-        values += [staff.id, staff.business_owner_id, staff.is_active, staff.permissions,
+        values += [staff.id, staff.business_owner_id, staff.business_id, staff.is_active, staff.permissions,
                    owner.id if owner else None, owner.business_id if owner else None,
                    owner.role if owner else None, str(owner.deleted_at) if owner else None]
     return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()

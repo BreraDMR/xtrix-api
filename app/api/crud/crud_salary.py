@@ -127,7 +127,8 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
         raise PayrollError('payroll_employee_inactive')
     if period_start >= period_end:
         raise PayrollError('payroll_invalid_period')
-    business_id = employee.business_owner.business_id
+    # the staff member's own salon (N3); rows from before that have only the owner's
+    business_id = employee.business_id if employee.business_id is not None else employee.business_owner.business_id
     if business_id is None:
         raise PayrollError('payroll_business_missing')
     overlaps = db.query(SalaryCalculation).filter(SalaryCalculation.employee_id == employee_id,
