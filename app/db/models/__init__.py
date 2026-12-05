@@ -45,6 +45,7 @@ from app.db.models.user_preferences import UserPreferences
 from app.db.models.notification_log import NotificationLog
 from app.db.models.notification_outbox import NotificationOutbox
 from app.db.models.business_payment_account import BusinessPaymentAccount
+from app.db.models.business_channel_account import BusinessChannelAccount
 from app.db.models.telegram_link import (
     TelegramJoinRequest, TelegramLink, TelegramLinkToken, TelegramLoginCode, TelegramUpdate,
 )
