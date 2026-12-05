@@ -47,12 +47,12 @@ def test_both_salons_sharing_lets_the_owner_bring_a_client_over(client, chain):
     share(client, chain["h"], chain["b"])
     assert found(client, chain["h"]) == {chain["anna"]}
 
-    _ok(client.post(f"/businesses/me/shared-clients/{chain['anna']}", headers=chain["h"]))
+    assert client.post(f"/businesses/me/shared-clients/{chain['anna']}", headers=chain["h"]).status_code == 204
 
     assert chain["anna"] in _ids(_ok(client.get("/clients/", headers=chain["h"])))
     # already here, so no longer offered; a second link changes nothing
     assert found(client, chain["h"]) == set()
-    _ok(client.post(f"/businesses/me/shared-clients/{chain['anna']}", headers=chain["h"]))
+    assert client.post(f"/businesses/me/shared-clients/{chain['anna']}", headers=chain["h"]).status_code == 204
 
 
 def test_a_salon_that_stops_sharing_is_not_searched(client, chain):
