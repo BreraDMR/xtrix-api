@@ -2628,6 +2628,34 @@
         "title": "ChannelAccountOut",
         "type": "object"
       },
+      "ChannelAccountTestOut": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/ChannelAccountOut"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "result": {
+            "title": "Result",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result",
+          "account"
+        ],
+        "title": "ChannelAccountTestOut",
+        "type": "object"
+      },
       "ChannelAccountsOut": {
         "properties": {
           "accounts": {
@@ -31350,6 +31378,70 @@
           }
         ],
         "summary": "Delete Account",
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/channels/accounts/{channel_account_id}/test": {
+      "post": {
+        "description": "A test message to the owner's own email or phone; only a real send verifies the account.",
+        "operationId": "test_account_channels_accounts__channel_account_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_account_id",
+            "required": true,
+            "schema": {
+              "title": "Channel Account Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAccountTestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Test Account",
         "tags": [
           "channels"
         ]

@@ -6,6 +6,7 @@ keys in the list still decrypt, which is how keys rotate. Without a key nothing 
 """
 from base64 import urlsafe_b64decode
 from dataclasses import dataclass
+from email.utils import formataddr
 import json
 import os
 import re
@@ -14,7 +15,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.core.config import settings
-from app.api.core.notification_transport import CHANNEL_CAPABILITIES, ChannelCapabilities
+from app.api.core.logger import logger
+from app.api.core.notification_transport import (
+    CHANNEL_CAPABILITIES, ChannelCapabilities, NotificationTransport, SmtpConfig, SmtpEmailTransport,
+    TwilioConfig, TwilioTransport,
+)
 from app.db.models.business_channel_account import BusinessChannelAccount
 
 _AAD_VERSION = b"xtrix.channel-account.v1"
@@ -148,3 +153,49 @@ def credential_fields(row: BusinessChannelAccount) -> list[str]:
     """Which fields are set, for the form; the names come from the provider, not the blob."""
     spec = provider_for(row.channel, row.provider)
     return sorted(spec.credential_fields) if spec else []
+
+
+# channels whose client messages may leave through the salon's account; telegram rows in the
+# outbox are the service bot talking to staff, the salon's own bot comes with C2
+SALON_SENT_CHANNELS = ("email", "sms", "whatsapp")
+
+
+def transport_of(row: BusinessChannelAccount, business_name: str) -> NotificationTransport | None:
+    """A transport speaking with the salon's keys, or None when this provider can't send yet."""
+    credentials = credentials_of(row)
+    if row.provider == "smtp":
+        try:
+            port = int(credentials["port"])
+        except ValueError:
+            port = 587
+        return SmtpEmailTransport(SmtpConfig(credentials["host"], port, credentials["username"],
+                                             credentials["password"], formataddr((business_name, row.sender))),
+                                  name="salon_smtp")
+    if row.provider == "twilio":
+        return TwilioTransport(TwilioConfig(credentials["account_sid"], credentials["auth_token"],
+                                            row.sender, f"whatsapp:{row.sender}"), name="salon_twilio")
+    return None
+
+
+def salon_transport(db: Session, business_id: int, channel: str) -> NotificationTransport | None:
+    """The salon's verified account for this channel; None - the platform sends as before."""
+    if channel not in SALON_SENT_CHANNELS:
+        return None
+    # the pilot sends no SMS or WhatsApp at all, whoever's keys they would use
+    if settings.pilot_mode_enabled and channel != "email":
+        return None
+    row = db.execute(select(BusinessChannelAccount).where(
+        BusinessChannelAccount.business_id == business_id, BusinessChannelAccount.channel == channel,
+        BusinessChannelAccount.status == "verified",
+    )).scalar_one_or_none()
+    if row is None:
+        return None
+    from app.db.models.business import Business
+    business = db.get(Business, business_id)
+    try:
+        return transport_of(row, business.name if business else "")
+    except ChannelKeysUnavailable:
+        # a lost key must not stop the salon's reminders; the platform sender takes over
+        logger.error("Channel account %s of business %s can't be opened; the platform sends instead",
+                     row.id, business_id)
+        return None

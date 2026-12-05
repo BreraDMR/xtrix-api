@@ -12,7 +12,7 @@ from urllib.parse import quote
 from sqlalchemy.orm import Session
 
 from app.api.core import booking_manage_access
-from app.api.core import campaign_service, notification_push, telegram_bot, telegram_join
+from app.api.core import campaign_service, channel_accounts, notification_push, telegram_bot, telegram_join
 from app.api.core.availability import salon_zone
 from app.api.core.config import settings
 from app.api.core.notification_transport import DeliveryResult, OutboundMessage, get_notification_transport
@@ -215,9 +215,21 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
     )
 
 
+# what a salon says to its clients; these may leave through the salon's own account (C1)
+SALON_KINDS = frozenset(_TEXTS) | {campaign_service.KIND, WAITLIST_OFFER_KIND, CLIENT_PORTAL_KIND}
+
+
+def _transport_for(db: Session, row: NotificationOutbox):
+    transport = get_notification_transport()
+    # capture and the pilot switch-off stay in front of any salon account
+    if transport.name != "live" or row.business_id is None or row.kind not in SALON_KINDS:
+        return transport
+    return channel_accounts.salon_transport(db, row.business_id, row.channel) or transport
+
+
 def send_outbox_message(db: Session, row: NotificationOutbox) -> DeliveryResult:
     message = render_outbox_notification(db, row)
-    result = get_notification_transport().send(message)
+    result = _transport_for(db, row).send(message)
     if result.error == "push_device_not_registered":
         # committed by the worker together with the row's final status
         notification_push.forget(db, row.recipient)

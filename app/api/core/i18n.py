@@ -1347,6 +1347,16 @@ messages: Dict[str, Dict[str, str]] = {
         "ru": "На этом сервере пока нельзя сохранить ключи каналов",
         "cz": "Klíče kanálů na tomto serveru zatím nelze uložit",
     },
+    "channel_test_subject": {
+        "en": "Xtrix: test message",
+        "ru": "Xtrix: проверочное сообщение",
+        "cz": "Xtrix: testovací zpráva",
+    },
+    "channel_test_text": {
+        "en": "Your salon's channel works: this message went out with the salon's own keys.",
+        "ru": "Канал салона работает: это сообщение ушло с ключами самого салона.",
+        "cz": "Kanál salonu funguje: tato zpráva odešla s vlastními klíči salonu.",
+    },
     "channel_account_not_found": {
         "en": "Channel account not found",
         "ru": "Подключение канала не найдено",

@@ -60,3 +60,10 @@ class ChannelProviderOut(BaseModel):
     provider: str
     credential_fields: list[str]
     capabilities: ChannelCapabilitiesOut
+
+
+class ChannelAccountTestOut(BaseModel):
+    # sent | captured | skipped | failed; only "sent" verifies the account
+    result: str
+    error: str | None = None
+    account: ChannelAccountOut

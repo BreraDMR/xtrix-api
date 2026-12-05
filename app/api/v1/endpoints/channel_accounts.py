@@ -8,13 +8,16 @@ from sqlalchemy.orm import Session
 
 from app.api import deps
 from app.api.core import channel_accounts
+from app.api.core.config import settings
 from app.api.core.i18n import _
 from app.api.core.permissions import require_business_id
 from app.api.middleware.rate_limit import SENSITIVE_LIMIT, limiter
 from app.db.models.business_channel_account import BusinessChannelAccount
 from app.db.models.user import User
+from app.api.core.notification_transport import DeliveryResult, OutboundMessage, get_notification_transport
+from app.db.models.business import Business
 from app.schemas.channel_account import (
-    ChannelAccountIn, ChannelAccountOut, ChannelAccountsOut, ChannelProviderOut,
+    ChannelAccountIn, ChannelAccountOut, ChannelAccountsOut, ChannelAccountTestOut, ChannelProviderOut,
 )
 
 router = APIRouter()
@@ -75,6 +78,59 @@ def save_account(
     return _out(row)
 
 
+def _own_account(db: Session, business_id: int, channel_account_id: int, locale: str) -> BusinessChannelAccount:
+    row = db.execute(select(BusinessChannelAccount).where(
+        BusinessChannelAccount.id == channel_account_id, BusinessChannelAccount.business_id == business_id,
+    )).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail=_("channel_account_not_found", locale))
+    return row
+
+
+def _send_test(db: Session, row: BusinessChannelAccount, owner: User, locale: str) -> DeliveryResult:
+    recipient = owner.email if row.channel == "email" else owner.phone
+    if not recipient:
+        return DeliveryResult("skipped", row.provider, error="owner_has_no_contact")
+    message = OutboundMessage(channel=row.channel, recipient=recipient, subject=_("channel_test_subject", locale),
+                              text=_("channel_test_text", locale))
+    platform = get_notification_transport()
+    # capture and the pilot switch-off answer for the salon's account too
+    if platform.name != "live":
+        return platform.send(message)
+    if settings.pilot_mode_enabled and row.channel != "email":
+        return DeliveryResult("skipped", platform.name, error="pilot_delivery_disabled")
+    business = db.get(Business, row.business_id)
+    try:
+        transport = channel_accounts.transport_of(row, business.name if business else "")
+    except channel_accounts.ChannelKeysUnavailable:
+        return DeliveryResult("failed", row.provider, error="channel_keys_unavailable")
+    if transport is None:
+        return DeliveryResult("skipped", row.provider, error="unsupported_channel")
+    return transport.send(message)
+
+
+@router.post("/accounts/{channel_account_id}/test", response_model=ChannelAccountTestOut)
+@limiter.limit(SENSITIVE_LIMIT)
+def test_account(
+    request: Request,
+    channel_account_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    """A test message to the owner's own email or phone; only a real send verifies the account."""
+    business_id = _owned_business_id(db, current_user, locale)
+    row = _own_account(db, business_id, channel_account_id, locale)
+    result = _send_test(db, row, current_user, locale)
+    if result.status == "sent":
+        row.status, row.last_error = "verified", None
+    elif result.status == "failed":
+        row.status, row.last_error = "failed", (result.error or "failed")[:255]
+    db.commit()
+    db.refresh(row)
+    return ChannelAccountTestOut(result=result.status, error=result.error, account=_out(row))
+
+
 @router.delete("/accounts/{channel_account_id}", status_code=204)
 def delete_account(
     channel_account_id: int,
@@ -83,11 +139,6 @@ def delete_account(
     locale: str = Depends(deps.get_locale),
 ):
     business_id = _owned_business_id(db, current_user, locale)
-    row = db.execute(select(BusinessChannelAccount).where(
-        BusinessChannelAccount.id == channel_account_id, BusinessChannelAccount.business_id == business_id,
-    )).scalar_one_or_none()
-    if row is None:
-        raise HTTPException(status_code=404, detail=_("channel_account_not_found", locale))
-    db.delete(row)
+    db.delete(_own_account(db, business_id, channel_account_id, locale))
     db.commit()
     return Response(status_code=204)
