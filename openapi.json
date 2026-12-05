@@ -11634,6 +11634,30 @@
         "title": "OnboardingUpdate",
         "type": "object"
       },
+      "OwnedSalonOut": {
+        "description": "One of the owner's salons (N3); active = the one the owner works in now.",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "active"
+        ],
+        "title": "OwnedSalonOut",
+        "type": "object"
+      },
       "PaginatedResponse_AuditLogOut_": {
         "properties": {
           "items": {
@@ -30170,6 +30194,37 @@
         ]
       }
     },
+    "/businesses/mine": {
+      "get": {
+        "description": "The owner's salons; `active` is the one they work in now (everything else in the CRM is about it).",
+        "operationId": "list_my_salons_businesses_mine_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OwnedSalonOut"
+                  },
+                  "title": "Response List My Salons Businesses Mine Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Salons of the owner",
+        "tags": [
+          "businesses"
+        ]
+      }
+    },
     "/businesses/{business_id}": {
       "delete": {
         "operationId": "delete_business_businesses__business_id__delete",
@@ -30360,6 +30415,69 @@
           }
         ],
         "summary": "Update business",
+        "tags": [
+          "businesses"
+        ]
+      }
+    },
+    "/businesses/{business_id}/activate": {
+      "post": {
+        "operationId": "activate_salon_businesses__business_id__activate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "business_id",
+            "required": true,
+            "schema": {
+              "title": "Business Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Work in another salon of the owner",
         "tags": [
           "businesses"
         ]
