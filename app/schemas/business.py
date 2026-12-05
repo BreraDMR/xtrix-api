@@ -98,6 +98,7 @@ class BusinessUpdate(InputModel):
     noshow_rule_tag: Optional[str] = Field(None, min_length=1, max_length=40)
     noshow_rule_block_online: Optional[bool] = None
     specialist_type: Optional[SpecialistType] = Field(None, description=SPECIALTY_DESCRIPTION + "; null clears it")
+    share_clients: Optional[bool] = Field(None, description="Share client cards with the owner's other salons that share too")
     model_config = ConfigDict(use_enum_values=True)
 
     @field_validator("timezone")
@@ -133,6 +134,7 @@ class BusinessOut(BusinessBase):
     assistant_name: Optional[str] = None
     assistant_gender: str = "female"
     specialist_type: Optional[str] = None
+    share_clients: bool = False
     created_at: UtcDatetime
     model_config = ConfigDict(from_attributes=True)
 
@@ -147,3 +149,12 @@ class OwnedSalonOut(BaseModel):
     id: int
     name: str
     active: bool
+
+
+class SharedClientOut(BaseModel):
+    """A client card from another salon of the same owner, offered to bring over (N3)."""
+    id: int
+    full_name: Optional[str] = None
+    contact_phone: Optional[str] = None
+    contact_email: Optional[str] = None
+    salon_name: str
