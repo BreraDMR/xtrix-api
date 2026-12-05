@@ -52,6 +52,15 @@ def _period(stripe_invoice) -> str | None:
     return " – ".join(day.strftime("%d.%m.%Y") for day in days)
 
 
+def _billing_salon(db: Session, user) -> Business | None:
+    """The salon that buys the subscription: an owner with several salons (N3) pays once, as their first one."""
+    first = (db.query(Business).filter(Business.owner_user_id == user.id, Business.deleted_at.is_(None))
+             .order_by(Business.id).first())
+    if first is not None:
+        return first
+    return db.get(Business, user.business_id) if user.business_id else None
+
+
 def issue_for_payment(db: Session, sub: Subscription, transaction: Transaction, stripe_invoice) -> Invoice | None:
     """Issue the invoice for a succeeded payment once; None when the seller is not configured or nothing was paid."""
     seller = seller_details()
@@ -62,9 +71,10 @@ def issue_for_payment(db: Session, sub: Subscription, transaction: Transaction, 
     if existing is not None:
         return existing
     user = sub.user
-    business = db.get(Business, user.business_id) if user.business_id else None
-    buyer = {"name": business.name if business else user.full_name,
-             "address": business.address if business else None}
+    business = _billing_salon(db, user)
+    buyer = {"name": (business.billing_name or business.name) if business else user.full_name,
+             "address": (business.billing_address or business.address) if business else None,
+             "ico": business.ico if business else None, "dic": business.dic if business else None}
     issued = _local_date(utcnow())
     sequence = _next_sequence(db, issued.year)
     invoice = Invoice(

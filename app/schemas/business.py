@@ -99,6 +99,10 @@ class BusinessUpdate(InputModel):
     noshow_rule_block_online: Optional[bool] = None
     specialist_type: Optional[SpecialistType] = Field(None, description=SPECIALTY_DESCRIPTION + "; null clears it")
     share_clients: Optional[bool] = Field(None, description="Share client cards with the owner's other salons that share too")
+    billing_name: Optional[str] = Field(None, max_length=255, description="Legal name on invoices; empty = the salon name")
+    billing_address: Optional[LongText] = Field(None, description="Address on invoices; empty = the salon address")
+    ico: Optional[str] = Field(None, max_length=20, pattern=r"^[A-Za-z0-9-]*$", description="Company id (IČO)")
+    dic: Optional[str] = Field(None, max_length=20, pattern=r"^[A-Za-z0-9-]*$", description="VAT id (DIČ)")
     model_config = ConfigDict(use_enum_values=True)
 
     @field_validator("timezone")
@@ -135,6 +139,10 @@ class BusinessOut(BusinessBase):
     assistant_gender: str = "female"
     specialist_type: Optional[str] = None
     share_clients: bool = False
+    billing_name: Optional[str] = None
+    billing_address: Optional[str] = None
+    ico: Optional[str] = None
+    dic: Optional[str] = None
     created_at: UtcDatetime
     model_config = ConfigDict(from_attributes=True)
 
