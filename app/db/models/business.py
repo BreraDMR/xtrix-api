@@ -38,6 +38,11 @@ class Business(Base):
     is_demo = Column(Boolean, nullable=False, default=False, server_default="false")
     # client cards are shared with the owner's other salons that share too (N3); off = this salon keeps its own
     share_clients = Column(Boolean, nullable=False, default=False, server_default="false")
+    # the salon as the buyer on invoices from the platform (I2); empty = its name and address
+    billing_name = Column(String(255), nullable=True)
+    billing_address = Column(Text, nullable=True)
+    ico = Column(String(20), nullable=True)
+    dic = Column(String(20), nullable=True)
     created_at = Column(DateTime, default=utcnow, index=True)
     deleted_at = Column(DateTime, nullable=True, index=True)
     # the owner who made the salon; one owner can have several (N3), their account points at the active one
