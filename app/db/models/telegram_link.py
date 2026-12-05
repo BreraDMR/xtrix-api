@@ -1,5 +1,5 @@
 """Staff Telegram chats linked to the Xtrix service bot."""
-from sqlalchemy import BigInteger, Boolean, Column, DateTime, ForeignKey, Integer, String, false
+from sqlalchemy import BigInteger, Boolean, Column, DateTime, ForeignKey, Index, Integer, String, false, text
 
 from app.api.core.clock import utcnow
 from app.db.base import Base
@@ -53,4 +53,34 @@ class TelegramLoginCode(Base):
     expires_at = Column(DateTime, nullable=False)
     attempts = Column(Integer, nullable=False, default=0, server_default="0")
     used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+JOIN_OPEN = ("name", "salon", "email", "pending")
+
+
+class TelegramJoinRequest(Base):
+    """"I work at salon X" from a chat without an account (N1).
+
+    The status walks the questions (name, salon, email), then waits for a platform admin (pending) and ends as
+    approved, declined or cancelled. Approving only tells the salon owner; the chat gets no access by it.
+    """
+    __tablename__ = "telegram_join_requests"
+    __table_args__ = (
+        # one open request per chat: a second /join doesn't ping the admins again
+        Index("uq_telegram_join_requests_open_chat", "chat_id", unique=True,
+              postgresql_where=text("status IN ('name', 'salon', 'email', 'pending')")),
+    )
+
+    id = Column(Integer, primary_key=True)
+    chat_id = Column(BigInteger, nullable=False, index=True)
+    username = Column(String(64), nullable=True)
+    language = Column(String(2), nullable=True)
+    status = Column(String(16), nullable=False)
+    full_name = Column(String(120), nullable=True)
+    salon_name = Column(String(120), nullable=True)
+    email = Column(String(254), nullable=True)
+    business_id = Column(Integer, ForeignKey("businesses.id", ondelete="SET NULL"), nullable=True)
+    decided_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    decided_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
