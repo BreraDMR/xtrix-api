@@ -594,6 +594,138 @@
         "title": "AuditLogOut",
         "type": "object"
       },
+      "BankTransferIn": {
+        "additionalProperties": false,
+        "properties": {
+          "plan_id": {
+            "title": "Plan Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "title": "BankTransferIn",
+        "type": "object"
+      },
+      "BankTransferOut": {
+        "description": "The invoice to pay by transfer, with the account to send the money to.",
+        "properties": {
+          "bank_account": {
+            "title": "Bank Account",
+            "type": "string"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "buyer": {
+            "$ref": "#/components/schemas/InvoiceParty"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "due_on": {
+            "format": "date",
+            "title": "Due On",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "issued_on": {
+            "format": "date",
+            "title": "Issued On",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "method": {
+            "default": "card",
+            "title": "Method",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "string"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "seller": {
+            "$ref": "#/components/schemas/InvoiceParty"
+          },
+          "supplied_on": {
+            "format": "date",
+            "title": "Supplied On",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          },
+          "vat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vat"
+          },
+          "vat_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vat Rate"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "issued_on",
+          "supplied_on",
+          "due_on",
+          "currency",
+          "total",
+          "seller",
+          "buyer",
+          "lines",
+          "bank_account"
+        ],
+        "title": "BankTransferOut",
+        "type": "object"
+      },
       "BasicMedicalInfo": {
         "properties": {
           "allergies": {
@@ -8931,9 +9063,26 @@
             "title": "Lines",
             "type": "array"
           },
+          "method": {
+            "default": "card",
+            "title": "Method",
+            "type": "string"
+          },
           "number": {
             "title": "Number",
             "type": "string"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
           },
           "seller": {
             "$ref": "#/components/schemas/InvoiceParty"
@@ -8997,6 +9146,17 @@
               }
             ],
             "title": "Address"
+          },
+          "bank_account": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account"
           },
           "dic": {
             "anyOf": [
@@ -20301,6 +20461,62 @@
           "token"
         ],
         "title": "TwoFactorVerify",
+        "type": "object"
+      },
+      "UnpaidInvoiceOut": {
+        "description": "A bank transfer invoice waiting for the money, for platform admins (I3).",
+        "properties": {
+          "buyer": {
+            "$ref": "#/components/schemas/InvoiceParty"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "due_on": {
+            "format": "date",
+            "title": "Due On",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "issued_on": {
+            "format": "date",
+            "title": "Issued On",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "string"
+          },
+          "payer_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payer Email"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "issued_on",
+          "due_on",
+          "currency",
+          "total",
+          "buyer"
+        ],
+        "title": "UnpaidInvoiceOut",
         "type": "object"
       },
       "UnsubscribeIn": {
@@ -37193,6 +37409,128 @@
         ]
       }
     },
+    "/platform/invoices/unpaid": {
+      "get": {
+        "operationId": "unpaid_invoices_platform_invoices_unpaid_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UnpaidInvoiceOut"
+                  },
+                  "title": "Response Unpaid Invoices Platform Invoices Unpaid Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Unpaid Invoices",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/platform/invoices/{invoice_id}/paid": {
+      "post": {
+        "description": "The transfer arrived: the invoice is paid and the plan runs its full period from the issue date.",
+        "operationId": "mark_invoice_paid_platform_invoices__invoice_id__paid_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "title": "Invoice Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Mark Invoice Paid",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
     "/platform/stats": {
       "get": {
         "operationId": "platform_stats_platform_stats_get",
@@ -42843,6 +43181,71 @@
           }
         ],
         "summary": "Get Access State",
+        "tags": [
+          "subscriptions"
+        ]
+      }
+    },
+    "/subscriptions/bank-transfer": {
+      "post": {
+        "description": "An invoice to pay by transfer instead of a card (I3). The plan works until the invoice is due,\nthen the CRM is read-only until a platform admin marks the money as received.",
+        "operationId": "pay_by_bank_transfer_subscriptions_bank_transfer_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankTransferIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankTransferOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Pay By Bank Transfer",
         "tags": [
           "subscriptions"
         ]
