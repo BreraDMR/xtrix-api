@@ -149,6 +149,10 @@ In `live` mode the request stores the challenge and a `visitor_proof_mail_jobs` 
 
 `VISITOR_PROOF_MAIL_KEYS` holds `key_id:base64url-32-bytes`, comma-separated; the first key encrypts, all of them decrypt. Generate one with `python -c "import os,base64;print('k1:'+base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip('='))"`. Keep an old key until its queued jobs are done. Live mode without a valid key answers 503 and writes nothing. Delivery is at-least-once: a crash between the provider accepting a mail and the job being marked can send the same link twice.
 
+### Salon channel accounts
+
+A salon owner plugs in the salon's own SMTP, Twilio number (SMS, WhatsApp) or Telegram bot with `PUT /channels/accounts`; `GET /channels/providers` lists the keys each provider needs and what its channel allows (`can_start_conversation`, `reply_window_hours`, `needs_template`, `max_length`). The keys are write-only: they are stored as one AES-GCM blob bound to the salon, channel and provider, and the API only returns which fields are set. `CHANNEL_ACCOUNT_KEYS` has the same format as `VISITOR_PROOF_MAIL_KEYS` and its own keys; without it the save answers 503 and nothing is written. Keep an old key in the list while accounts saved with it exist. Sending through these accounts is not wired yet.
+
 
 ### Old visits without a currency
 
