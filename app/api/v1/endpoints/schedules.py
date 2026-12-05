@@ -14,6 +14,7 @@ from app.schemas.schedule_exception import (
 )
 from app.schemas.block_slot import BlockSlotCreate, BlockSlotOut, BlockSlotUpdate
 from app.schemas.schedule_calendar import SpecialistScheduleOut
+from app.api.core.permissions import owner_staff_clause
 router = APIRouter()
 
 def _can_manage_schedule(db: Session, user: User, specialist_id: int) -> bool:
@@ -30,7 +31,7 @@ def _can_manage_schedules(db: Session, user: User, specialist_ids: set[int]) -> 
         return False
     from app.db.models.employee import Employee
     allowed = {row[0] for row in db.query(Employee.employee_user_id).join(User, Employee.employee_user_id == User.id).filter(
-        Employee.business_owner_id == user.id,
+        owner_staff_clause(user.id),
         Employee.employee_user_id.in_(others),
         Employee.is_active.is_(True),
         User.deleted_at.is_(None),

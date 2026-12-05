@@ -25,6 +25,7 @@ from app.db.models.employee import Employee
 from app.db.models.service import Service
 from app.db.models.user import User
 from app.db.models.visit import Visit
+from app.api.core.permissions import owner_staff_clause, salon_staff_clause
 
 MAX_SPECIALISTS = 30
 MAX_SERVICES = 60
@@ -55,8 +56,10 @@ def _specialists(db: Session, user: User, business_id: Optional[int]) -> list[di
             candidates.setdefault(u.id, u)
     staff = get_staff_record(db, user)
     owner_id = staff.business_owner_id if staff else user.id
+    # the staff of the salon this chat is about, not of every salon of the owner
+    in_salon = salon_staff_clause(business_id) if business_id else owner_staff_clause(owner_id)
     employees = db.query(User).join(Employee, Employee.employee_user_id == User.id).filter(
-        Employee.business_owner_id == owner_id, Employee.is_active.is_(True), User.deleted_at.is_(None)).limit(100)
+        in_salon, Employee.is_active.is_(True), User.deleted_at.is_(None)).limit(100)
     for u in employees:
         candidates.setdefault(u.id, u)
     out = [{"id": u.id, "name": u.full_name} for u in candidates.values()

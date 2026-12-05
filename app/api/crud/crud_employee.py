@@ -8,6 +8,7 @@ from app.db.models.employee import Employee
 from app.db.models.user import User
 from app.schemas.employee import EmployeeCreate, EmployeeUpdate, EmployeePermissions
 from app.api.core.clock import utcnow
+from app.api.core.permissions import owner_staff_clause
 def salary_terms(db, data, business_owner_id=None, employee=None):
     """Validate fresh terms without assigning a unit to legacy amounts."""
     values = dict(data)
@@ -97,7 +98,7 @@ def get_employee(
 ) -> Optional[Employee]:
     query = db.query(Employee).filter(Employee.id == employee_id)
     if business_owner_id is not None:
-        query = query.filter(Employee.business_owner_id == business_owner_id)
+        query = query.filter(owner_staff_clause(business_owner_id))
     return query.options(
         joinedload(Employee.employee_user),
         joinedload(Employee.business_owner)
@@ -114,7 +115,7 @@ def list_employees(
         joinedload(Employee.business_owner)
     )
     if business_owner_id is not None:
-        query = query.filter(Employee.business_owner_id == business_owner_id)
+        query = query.filter(owner_staff_clause(business_owner_id))
     elif business_owner_ids is not None and len(business_owner_ids) > 0:
         query = query.filter(Employee.business_owner_id.in_(business_owner_ids))
     if is_active is not None:
@@ -171,7 +172,7 @@ def get_employee_by_user_id(
 ) -> Optional[Employee]:
     query = db.query(Employee).filter(Employee.employee_user_id == user_id)
     if business_owner_id is not None:
-        query = query.filter(Employee.business_owner_id == business_owner_id)
+        query = query.filter(owner_staff_clause(business_owner_id))
     return query.options(
         joinedload(Employee.employee_user),
         joinedload(Employee.business_owner)
@@ -181,7 +182,7 @@ def get_employees_by_business_owner(
     business_owner_id: int,
     active_only: bool = True
 ) -> List[Employee]:
-    query = db.query(Employee).filter(Employee.business_owner_id == business_owner_id)
+    query = db.query(Employee).filter(owner_staff_clause(business_owner_id))
     if active_only:
         query = query.filter(Employee.is_active == True)
     return query.options(

@@ -10,6 +10,7 @@ from app.db.models.service import Service
 from app.db.models.user import User
 from app.schemas.service import ServiceCreate, ServiceOut, ServiceUpdate
 from app.api.middleware.rate_limit import limiter, EXPORT_LIMIT
+from app.api.core.permissions import owner_staff_clause
 router = APIRouter()
 def _service_out(service: Service) -> dict:
     """Service as a dict plus everyone who provides it (the linked specialists, or the owner of the service)."""
@@ -79,7 +80,7 @@ def list_services(
     elif current_user.role == "business_owner":
         from app.db.models.employee import Employee
         employees = db.query(Employee.employee_user_id).filter(
-            Employee.business_owner_id == current_user.id,
+            owner_staff_clause(current_user.id),
             Employee.is_active == True
         ).all()
         employee_specialist_ids = [emp[0] for emp in employees] if employees else []
