@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, DateTime, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
 from app.db.base import Base
 from app.api.core.clock import utcnow
@@ -37,8 +37,10 @@ class Business(Base):
     # a demo / load-test salon (scripts/seed_load_salon.py); never set through the API
     is_demo = Column(Boolean, nullable=False, default=False, server_default="false")
     created_at = Column(DateTime, default=utcnow, index=True)
-    deleted_at = Column(DateTime, nullable=True, index=True)  
-    users = relationship("User", back_populates="business", lazy="dynamic")
+    deleted_at = Column(DateTime, nullable=True, index=True)
+    # the owner who made the salon; one owner can have several (N3), their account points at the active one
+    owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)  
+    users = relationship("User", back_populates="business", lazy="dynamic", foreign_keys="User.business_id")
     specialist_profiles = relationship("SpecialistProfile", back_populates="business", lazy="dynamic")
     client_relations = relationship("ClientBusinessRelation", back_populates="business", lazy="dynamic", cascade="all,delete")
     visits = relationship("Visit", back_populates="business", lazy="dynamic")

@@ -9,6 +9,8 @@ class Employee(Base):
     base_salary_exact = Column(Numeric(18, 2), nullable=True)
     id = Column(Integer, primary_key=True, index=True)
     business_owner_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)  
+    # the salon this person works in - their own, not wherever the owner's account points now (N3)
+    business_id = Column(Integer, ForeignKey("businesses.id"), nullable=True, index=True)
     employee_user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)  
     position = Column(String, nullable=True)  
     permissions = Column(JSON, nullable=True)
