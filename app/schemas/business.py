@@ -140,3 +140,10 @@ class BusinessOut(BusinessBase):
     @property
     def specialist_category(self) -> Optional[str]:
         return category_value(self.specialist_type)
+
+
+class OwnedSalonOut(BaseModel):
+    """One of the owner's salons (N3); active = the one the owner works in now."""
+    id: int
+    name: str
+    active: bool

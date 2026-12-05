@@ -9,7 +9,7 @@ from app.api.core.pagination import MAX_OFFSET
 from app.api.crud import crud_business
 from app.db.models.user import User
 from app.api.private_routes import NoStoreRoute
-from app.schemas.business import BusinessCreate, BusinessOut, BusinessUpdate
+from app.schemas.business import BusinessCreate, BusinessOut, BusinessUpdate, OwnedSalonOut
 from app.schemas.limits import Currency
 router = APIRouter()
 legacy_router = APIRouter(route_class=NoStoreRoute)
@@ -22,7 +22,8 @@ def create_business(
 ):
     if current_user.role not in ["admin", "business_owner"]:
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
-    if current_user.business_id:
+    if current_user.business_id and current_user.role != "business_owner":
+        # owners may open more salons (N3); the new one becomes the salon they work in
         raise HTTPException(
             status_code=400,
             detail=_("user_already_has_business", locale)
@@ -63,6 +64,46 @@ def list_businesses(
     else:
         businesses = []
     return [BusinessOut.model_validate(b) for b in businesses]
+def _owned_salons(db: Session, current_user: User):
+    from app.db.models.business import Business
+    from sqlalchemy import or_
+    if current_user.role != "business_owner":
+        return []
+    return (db.query(Business)
+            .filter(Business.deleted_at.is_(None),
+                    or_(Business.owner_user_id == current_user.id, Business.id == current_user.business_id))
+            .order_by(Business.id).all())
+
+
+@router.get("/mine", response_model=List[OwnedSalonOut], summary="Salons of the owner")
+def list_my_salons(
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+):
+    """The owner's salons; `active` is the one they work in now (everything else in the CRM is about it)."""
+    return [OwnedSalonOut(id=b.id, name=b.name, active=b.id == current_user.business_id)
+            for b in _owned_salons(db, current_user)]
+
+
+@router.post("/{business_id}/activate", response_model=BusinessOut, summary="Work in another salon of the owner")
+def activate_salon(
+    business_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    if current_user.role != "business_owner":
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    salon = next((b for b in _owned_salons(db, current_user) if b.id == business_id), None)
+    if salon is None:
+        raise HTTPException(status_code=404, detail=_("business_not_found", locale))
+    # staff keep their own salon (employees.business_id), only the owner's view moves
+    current_user.business_id = salon.id
+    db.add(current_user)
+    db.commit()
+    return BusinessOut.model_validate(salon)
+
+
 @router.get("/me", response_model=BusinessOut, summary="Get my business")
 def get_my_business(
     db: Session = Depends(deps.get_db),
