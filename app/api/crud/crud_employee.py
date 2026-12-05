@@ -74,6 +74,9 @@ def create_employee(
     employee_data = employee_in.model_dump(exclude={"permissions"})
     employee_data = salary_terms(db, employee_data, business_owner_id=business_owner_id)
     employee_data["business_owner_id"] = business_owner_id
+    business_owner = db.query(User).filter(User.id == business_owner_id).first()
+    # hired into the salon the owner works in now; it stays theirs when the owner switches (N3)
+    employee_data["business_id"] = business_owner.business_id if business_owner else None
     employee_data["permissions"] = permissions
     employee = Employee(**employee_data)
     employee_user.employer_id = business_owner_id

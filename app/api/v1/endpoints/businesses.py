@@ -33,6 +33,8 @@ def create_business(
         if category_value(current_user.specialist_type):
             business.specialist_type = current_user.specialist_type
     new_business = crud_business.create_business(db=db, business_in=business)
+    if current_user.role == "business_owner":
+        new_business.owner_user_id = current_user.id
     current_user.business_id = new_business.id
     db.add(current_user)
     db.commit()
