@@ -12,7 +12,7 @@ from urllib.parse import quote
 from sqlalchemy.orm import Session
 
 from app.api.core import booking_manage_access
-from app.api.core import campaign_service, notification_push, telegram_bot
+from app.api.core import campaign_service, notification_push, telegram_bot, telegram_join
 from app.api.core.availability import salon_zone
 from app.api.core.config import settings
 from app.api.core.notification_transport import DeliveryResult, OutboundMessage, get_notification_transport
@@ -172,7 +172,12 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
         return telegram_bot.render_code(db, row)
     if row.channel == "telegram":
         # service bot messages are written in the reader's language when queued
-        return OutboundMessage(channel="telegram", recipient=row.recipient, text=str((row.payload or {}).get("text") or ""))
+        payload = row.payload or {}
+        buttons = payload.get("buttons")
+        return OutboundMessage(channel="telegram", recipient=row.recipient, text=str(payload.get("text") or ""),
+                               data={"buttons": buttons} if buttons else None)
+    if row.kind == telegram_join.EMAIL_KIND:
+        return telegram_join.render_owner_email(row)
     if row.kind == PASSWORD_RESET_KIND:
         return render_password_reset(db, row)
     if row.kind == CLIENT_PORTAL_KIND:

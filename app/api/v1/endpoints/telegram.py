@@ -111,6 +111,7 @@ async def telegram_webhook(request: Request, db: Session = Depends(deps.get_db))
     except ValueError:
         update = None
     # Telegram resends whatever doesn't get a 2xx, so a strange update is answered and dropped
-    telegram_bot.handle_update(db, update)
+    answer = telegram_bot.handle_update(db, update)
     db.commit()
-    return {"ok": True}
+    # a Bot API call in the answer is run by Telegram itself (answering a button press)
+    return answer or {"ok": True}

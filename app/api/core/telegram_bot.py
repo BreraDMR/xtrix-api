@@ -42,9 +42,12 @@ _TEXTS = {
         "cs": "Odkaz vypršel nebo už byl použit. Nový získáte v Xtrix: Nastavení, Telegram.",
     },
     "stranger": {
-        "en": "This is the Xtrix service bot. Link this chat in Xtrix: Settings, Telegram.",
-        "ru": "Это служебный бот Xtrix. Привяжите этот чат в Xtrix: Настройки, Telegram.",
-        "cs": "Toto je servisní bot Xtrix. Propojte tento chat v Xtrix: Nastavení, Telegram.",
+        "en": "This is the Xtrix service bot. Link this chat in Xtrix: Settings, Telegram. "
+              "No account yet and you work at a salon on Xtrix? Send /join.",
+        "ru": "Это служебный бот Xtrix. Привяжите этот чат в Xtrix: Настройки, Telegram. "
+              "Аккаунта ещё нет, а вы работаете в салоне на Xtrix? Отправьте /join.",
+        "cs": "Toto je servisní bot Xtrix. Propojte tento chat v Xtrix: Nastavení, Telegram. "
+              "Ještě nemáte účet a pracujete v salonu na Xtrix? Pošlete /join.",
     },
     "busy": {
         "en": "Login codes of another Xtrix account come to this chat, so it can't be linked again.",
@@ -120,20 +123,28 @@ def _first_time(db: Session, update_id: int) -> bool:
     return inserted is not None
 
 
-def handle_update(db: Session, update: Any) -> None:
-    """Act on one webhook update; anything we don't understand is ignored. The caller commits."""
+def handle_update(db: Session, update: Any) -> Optional[dict]:
+    """Act on one webhook update; anything we don't understand is ignored. The caller commits.
+
+    Returns a Bot API call for the webhook answer, if any (Telegram runs it, so no network call here).
+    """
     if not isinstance(update, dict) or not isinstance(update.get("update_id"), int):
-        return
+        return None
+    if isinstance(update.get("callback_query"), dict):
+        if not _first_time(db, update["update_id"]):
+            return None
+        from app.api.core import telegram_join  # it builds on this module
+        return telegram_join.on_button(db, update["callback_query"])
     message = update.get("message")
     if not isinstance(message, dict):
-        return
+        return None
     chat = message.get("chat")
     sender = message.get("from") if isinstance(message.get("from"), dict) else {}
     if not isinstance(chat, dict) or chat.get("type") != "private" or not isinstance(chat.get("id"), int):
         # groups and channels never get anything from this bot
-        return
+        return None
     if not _first_time(db, update["update_id"]):
-        return
+        return None
     chat_id = chat["id"]
     language = _language(sender.get("language_code"))
     text = message.get("text") if isinstance(message.get("text"), str) else ""
@@ -144,16 +155,21 @@ def handle_update(db: Session, update: Any) -> None:
         user = _use_token(db, argument.strip())
         if user is None:
             queue_message(db, chat_id, _TEXTS["bad_link"][language], key=key, language=language)
-            return
+            return None
         if not _link(db, user, chat_id, sender.get("username"), language):
             queue_message(db, chat_id, _TEXTS["busy"][language], key=key, language=language)
-            return
+            return None
         queue_message(db, chat_id, _TEXTS["linked"][language], key=key, user_id=user.id, language=language)
-        return
+        return None
     link = db.query(TelegramLink).filter(TelegramLink.chat_id == chat_id).first()
+    if link is None:
+        from app.api.core import telegram_join
+        if telegram_join.on_stranger_message(db, chat_id, sender, language, text, key):
+            return None
     reply = "known" if link is not None else "stranger"
     queue_message(db, chat_id, _TEXTS[reply][language], key=key, user_id=link.user_id if link else None,
                   language=language)
+    return None
 
 
 def _use_token(db: Session, token: str) -> Optional[User]:
