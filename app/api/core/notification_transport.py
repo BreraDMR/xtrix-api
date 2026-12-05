@@ -27,6 +27,37 @@ TELEGRAM_API_URL = "https://api.telegram.org"
 Status = Literal["sent", "captured", "skipped", "failed"]
 
 
+# RFC 2606 / 6761: these never belong to a real person
+RESERVED_DOMAINS = ("example.com", "example.org", "example.net")
+RESERVED_TLDS = ("example", "test", "invalid", "localhost")
+# the demo seed's numbers and Twilio's magic test numbers
+TEST_PHONE_PREFIXES = ("+420700900", "+1500555")
+
+
+def _listed(raw: str) -> list[str]:
+    return [item.strip().casefold() for item in raw.split(",") if item.strip()]
+
+
+def is_test_contact(channel: str, recipient: str) -> bool:
+    """A contact known to be fake: in production nothing is sent to it (decision 22.11)."""
+    value = recipient.strip().casefold()
+    if channel == "email":
+        domain = value.rpartition("@")[2]
+        domains = (*RESERVED_DOMAINS, *_listed(settings.test_contact_domains))
+        return (domain.rpartition(".")[2] in RESERVED_TLDS
+                or any(domain == d or domain.endswith("." + d) for d in domains))
+    if channel in ("sms", "whatsapp"):
+        phone = value.removeprefix("whatsapp:")
+        return phone.startswith((*TEST_PHONE_PREFIXES, *_listed(settings.test_contact_phone_prefixes)))
+    return False
+
+
+def blocked_test_contact(message: "OutboundMessage", provider: str) -> "DeliveryResult | None":
+    if settings.environment == "production" and is_test_contact(message.channel, message.recipient):
+        return DeliveryResult("skipped", provider, error="test_contact")
+    return None
+
+
 @dataclass(frozen=True)
 class OutboundMessage:
     channel: Channel
@@ -110,6 +141,9 @@ class SmtpEmailTransport:
     def send(self, message: OutboundMessage) -> DeliveryResult:
         if message.channel != "email":
             return DeliveryResult("skipped", self.name, error="unsupported_channel")
+        blocked = blocked_test_contact(message, self.name)
+        if blocked:
+            return blocked
         config = self._current()
         if not config.host or not config.sender:
             logger.warning("SMTP not configured, skip email to %s", mask_email(message.recipient))
@@ -166,6 +200,9 @@ class TwilioTransport:
     def send(self, message: OutboundMessage) -> DeliveryResult:
         if message.channel not in ("sms", "whatsapp"):
             return DeliveryResult("skipped", self.name, error="unsupported_channel")
+        blocked = blocked_test_contact(message, self.name)
+        if blocked:
+            return blocked
         config = self._current()
         sender = config.whatsapp_from if message.channel == "whatsapp" else config.sms_from
         if not config.sid or not config.token or not sender:
@@ -295,6 +332,10 @@ class LiveNotificationTransport:
     def send(self, message: OutboundMessage) -> DeliveryResult:
         if settings.pilot_mode_enabled and message.channel != "email":
             return DeliveryResult("skipped", self.name, error="pilot_delivery_disabled")
+        # in front of every provider, Gmail included
+        blocked = blocked_test_contact(message, self.name)
+        if blocked:
+            return blocked
         if message.channel == "email":
             return (self._gmail if settings.email_provider == "gmail" else self._smtp).send(message)
         if message.channel in ("sms", "whatsapp"):

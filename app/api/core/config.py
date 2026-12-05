@@ -112,6 +112,10 @@ class Settings(BaseSettings):
     telegram_bot_token: SecretStr = SecretStr("")
     telegram_bot_username: str = ""
     telegram_webhook_secret: SecretStr = SecretStr("")
+    # production never messages these (decision 22.11): extra domains and phone prefixes, comma-separated,
+    # on top of the reserved ones in notification_transport
+    test_contact_domains: str = ""
+    test_contact_phone_prefixes: str = ""
     # salons' own channel keys (C1), same format as VISITOR_PROOF_MAIL_KEYS; empty = salons can't save keys
     channel_account_keys: SecretStr = SecretStr("")
 
