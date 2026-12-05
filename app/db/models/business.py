@@ -36,6 +36,8 @@ class Business(Base):
     noshow_rule_block_online = Column(Boolean, nullable=False, default=False, server_default="false")
     # a demo / load-test salon (scripts/seed_load_salon.py); never set through the API
     is_demo = Column(Boolean, nullable=False, default=False, server_default="false")
+    # client cards are shared with the owner's other salons that share too (N3); off = this salon keeps its own
+    share_clients = Column(Boolean, nullable=False, default=False, server_default="false")
     created_at = Column(DateTime, default=utcnow, index=True)
     deleted_at = Column(DateTime, nullable=True, index=True)
     # the owner who made the salon; one owner can have several (N3), their account points at the active one
