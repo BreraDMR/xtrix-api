@@ -1098,6 +1098,28 @@
             ],
             "title": "Assistant Name"
           },
+          "billing_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Address"
+          },
+          "billing_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Name"
+          },
           "booking_horizon_days": {
             "default": 30,
             "description": "How many days ahead clients can book",
@@ -1147,6 +1169,17 @@
             ],
             "title": "Description"
           },
+          "dic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dic"
+          },
           "email": {
             "anyOf": [
               {
@@ -1158,6 +1191,17 @@
               }
             ],
             "title": "Email"
+          },
+          "ico": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ico"
           },
           "id": {
             "title": "Id",
@@ -1317,6 +1361,32 @@
             "description": "Empty = default name for the interface language",
             "title": "Assistant Name"
           },
+          "billing_address": {
+            "anyOf": [
+              {
+                "maxLength": 5000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Address on invoices; empty = the salon address",
+            "title": "Billing Address"
+          },
+          "billing_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Legal name on invoices; empty = the salon name",
+            "title": "Billing Name"
+          },
           "booking_horizon_days": {
             "anyOf": [
               {
@@ -1386,6 +1456,20 @@
             ],
             "title": "Description"
           },
+          "dic": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "pattern": "^[A-Za-z0-9-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "VAT id (DIČ)",
+            "title": "Dic"
+          },
           "email": {
             "anyOf": [
               {
@@ -1397,6 +1481,20 @@
               }
             ],
             "title": "Email"
+          },
+          "ico": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "pattern": "^[A-Za-z0-9-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Company id (IČO)",
+            "title": "Ico"
           },
           "late_cancel_window_hours": {
             "anyOf": [
