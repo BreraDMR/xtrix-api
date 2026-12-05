@@ -34,7 +34,7 @@ class OutboundMessage:
     text: str
     subject: str = ""
     html: str | None = None
-    # extra fields for the app on the phone (push only)
+    # extra fields for the app on the phone (push), inline buttons {"buttons": [[{text, data}]]} (telegram)
     data: dict | None = None
 
 
@@ -188,8 +188,12 @@ class TelegramBotTransport:
             return DeliveryResult("skipped", self.name, error="telegram_bad_chat")
         try:
             # the token is part of the URL: never log the URL or the exception text
-            resp = requests.post(f"{TELEGRAM_API_URL}/bot{token}/sendMessage",
-                                 json={"chat_id": chat_id, "text": message.text}, timeout=10)
+            outgoing: dict = {"chat_id": chat_id, "text": message.text}
+            buttons = (message.data or {}).get("buttons")
+            if buttons:
+                outgoing["reply_markup"] = {"inline_keyboard": [
+                    [{"text": button["text"], "callback_data": button["data"]} for button in line] for line in buttons]}
+            resp = requests.post(f"{TELEGRAM_API_URL}/bot{token}/sendMessage", json=outgoing, timeout=10)
         except Exception as exc:
             logger.error("Telegram send exception: %s", type(exc).__name__)
             return DeliveryResult("failed", self.name, error=f"telegram_error:{type(exc).__name__}")
