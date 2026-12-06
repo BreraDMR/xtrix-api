@@ -8,7 +8,7 @@ from datetime import timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.api import deps
 from app.api.core import booking_manage_access, booking_manage_policy, notification_events, released_slots, salon_telegram
@@ -63,6 +63,7 @@ def _summary(token: BookingManageToken, visit: Visit) -> PublicBookingManageOut:
         currency=visit.currency_snapshot,
         token_expires_at=token.expires_at,
         confirmed_at=visit.client_confirmed_at,
+        telegram_available=salon_telegram.working_bot(object_session(visit), visit.business_id) is not None,
     )
 
 

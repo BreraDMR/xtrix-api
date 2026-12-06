@@ -14987,6 +14987,11 @@
             "title": "Status",
             "type": "string"
           },
+          "telegram_available": {
+            "default": false,
+            "title": "Telegram Available",
+            "type": "boolean"
+          },
           "timezone": {
             "title": "Timezone",
             "type": "string"

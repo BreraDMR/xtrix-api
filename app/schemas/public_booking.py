@@ -252,6 +252,8 @@ class PublicBookingManageOut(BaseModel):
     currency: Optional[str] = None
     token_expires_at: UtcDatetime
     confirmed_at: Optional[UtcDatetime] = None
+    # the salon has a working Telegram bot: the page may offer POST /public/booking-management/telegram
+    telegram_available: bool = False
 
 
 class PublicBookingRescheduleIn(InputModel):
