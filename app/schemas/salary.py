@@ -9,6 +9,8 @@ class PayrollWarnings(BaseModel):
     payment_missing: List[int] = Field(default_factory=list)
     # the recorded payment needs a look (provider history, pending checkout...); counted at the price too
     payment_review: List[int] = Field(default_factory=list)
+    # materials of these visits are priced in another currency and were left out of the deduction
+    materials_currency: List[int] = Field(default_factory=list)
 
     @model_validator(mode='before')
     @classmethod
@@ -26,6 +28,7 @@ class SalaryPeriodOut(BaseModel):
     base_salary_exact: Decimal
     commission_percentage: Decimal
     revenue_basis: Literal['paid', 'price'] = 'price'
+    materials_mode: Literal['none', 'full', 'commission'] = 'none'
     created_at: UtcDatetime
     created_by_id: Optional[int] = None
     model_config = ConfigDict(from_attributes=True)

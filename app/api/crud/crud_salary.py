@@ -120,7 +120,7 @@ def _sync(db, calc):
     calc.paid_at = (calc.paid_at or utcnow()) if calc.is_paid else None
 
 
-PAYMENT_WARNINGS = ('payment_missing', 'payment_review')
+PAYMENT_WARNINGS = ('payment_missing', 'payment_review', 'materials_currency')
 # reasons that only say "a cash or card mark without an amount" - the amounts that are there still hold
 _PAYROLL_SOFT_REASONS = {'manual_amount_unknown', 'mixed_settlement_history'}
 
@@ -152,6 +152,64 @@ def _paid_share(db, business_id, visit_id, visit, own, whole):
         else:
             paid, flag = price_after, 'payment_missing'
     return (own * paid / gross).quantize(Decimal('.01'), rounding=ROUND_HALF_UP), flag
+
+
+def _salon_materials_mode(db, business_id):
+    from app.db.models.business import Business
+    return db.query(Business.payroll_materials_mode).filter(Business.id == business_id).scalar() or 'none'
+
+
+def _materials_cost(db, business_id, currency, shares):
+    """What the materials written off on these visits cost this master: each visit's cost in the visit's
+    currency, split by the master's share of the services. Products priced in another currency can't be
+    counted without FX - those visits are returned to be flagged."""
+    from app.db.models.product import Product
+    from app.db.models.product_usage import ProductUsage
+    if not shares:
+        return Decimal(0), []
+    rows = db.query(ProductUsage.visit_id, ProductUsage.quantity, Product.price_per_unit, Product.currency).join(
+        Product, Product.id == ProductUsage.product_id).filter(
+        ProductUsage.business_id == business_id, ProductUsage.visit_id.in_(list(shares))).all()
+    cost = {}; foreign = set()
+    for row in rows:
+        if row.price_per_unit is None or not row.quantity:
+            continue
+        if row.currency != currency:
+            foreign.add(row.visit_id)
+            continue
+        cost[row.visit_id] = cost.get(row.visit_id, Decimal(0)) + Decimal(str(row.quantity)) * Decimal(str(row.price_per_unit))
+    total = Decimal(0)
+    for visit_id, value in cost.items():
+        own, whole = shares[visit_id]
+        if whole:
+            total += (value * own / whole).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
+    return total, sorted(foreign)
+
+
+def _materials_line(db, calc, mode, cost, commission_rate, created_by_id):
+    """The materials deduction is one adjustment line of type "materials", replaced on every recount.
+    It never takes the pay below zero."""
+    db.flush()
+    removed = db.query(SalaryAdjustment).filter(SalaryAdjustment.salary_calculation_id == calc.id,
+                                                SalaryAdjustment.type == 'materials').delete(synchronize_session=False)
+    cut = Decimal(0)
+    if mode == 'full':
+        cut = cost
+    elif mode == 'commission':
+        cut = (cost * rate(commission_rate) / 100).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
+    if cut > 0:
+        others = db.query(SalaryAdjustment).filter(SalaryAdjustment.salary_calculation_id == calc.id).all()
+        room = amount(calc.total_salary_exact) + sum((amount(a.amount_exact, signed=True) for a in others), Decimal(0))
+        cut = min(cut, max(room, Decimal(0)))
+    if cut > 0:
+        value = -cut
+        db.add(SalaryAdjustment(salary_calculation_id=calc.id, type='materials', amount=float(value),
+                                amount_exact=value, currency=calc.currency, created_by_id=created_by_id or calc.calculated_by_id,
+                                description='Materials written off on the visits'))
+        db.flush()
+    if removed or cut > 0:
+        # only then: a fresh calculation keeps the status it was given above
+        _sync(db, calc)
 
 
 @_exact_context
@@ -216,8 +274,9 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
         try:
             unit = valid_currency(visit['currency'])
             value = sum((amount(price) for price in visit['prices']), Decimal(0))
+            whole = sum((amount(price) for price in visit['all']), Decimal(0))
+            visit['share'] = (value, whole)
             if basis == 'paid':
-                whole = sum((amount(price) for price in visit['all']), Decimal(0))
                 value, flag = _paid_share(db, business_id, visit_id, visit, value, whole)
                 if flag:
                     flagged.setdefault(unit, {}).setdefault(flag, []).append(visit_id)
@@ -240,7 +299,8 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
     if period is None:
         period = SalaryPeriod(business_id=business_id, employee_id=employee_id,
             period_start=period_start, period_end=period_end, base_salary_currency=base_currency,
-            base_salary_exact=base, commission_percentage=commission_rate, created_by_id=calculated_by_id)
+            base_salary_exact=base, commission_percentage=commission_rate, created_by_id=calculated_by_id,
+            materials_mode=_salon_materials_mode(db, business_id))
         db.add(period); db.flush()
     calc = db.query(SalaryCalculation).filter(SalaryCalculation.salary_period_id == period.id,
         SalaryCalculation.currency == currency).populate_existing().with_for_update().first()
@@ -252,6 +312,11 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
             calculated_by_id=calculated_by_id)
         db.add(calc)
     selected = [v for v in visits.values() if v['currency'] == currency]
+    materials, foreign = _materials_cost(db, business_id, currency, {
+        visit_id: visit['share'] for visit_id, visit in visits.items()
+        if visit['currency'] == currency and visit['status'] == 'completed' and 'share' in visit})
+    if foreign:
+        flagged.setdefault(currency, {})['materials_currency'] = foreign
     calc.total_visits = len(selected)
     calc.completed_visits = sum(v['status'] == 'completed' for v in selected)
     calc.cancelled_visits = sum(v['status'] == 'cancelled' for v in selected)
@@ -269,6 +334,7 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
         _sync(db, calc)
     found = flagged.get(currency, {})
     calc.warnings = {kind: sorted(found.get(kind, [])) for kind in PAYMENT_WARNINGS}
+    _materials_line(db, calc, period.materials_mode, materials, commission_rate, calculated_by_id)
     calc.notes = notes
     db.commit(); db.refresh(calc)
     return calc

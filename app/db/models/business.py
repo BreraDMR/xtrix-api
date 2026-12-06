@@ -34,6 +34,8 @@ class Business(Base):
     noshow_rule_period_months = Column(Integer, nullable=False, default=6, server_default="6")
     noshow_rule_tag = Column(String(40), nullable=False, default="no-show", server_default="no-show")
     noshow_rule_block_online = Column(Boolean, nullable=False, default=False, server_default="false")
+    # payroll (F1.1): materials off the master's pay - none, the full cost, or cost x commission rate
+    payroll_materials_mode = Column(String(12), nullable=False, default='none', server_default='none')
     # a demo / load-test salon (scripts/seed_load_salon.py); never set through the API
     is_demo = Column(Boolean, nullable=False, default=False, server_default="false")
     created_at = Column(DateTime, default=utcnow, index=True)
