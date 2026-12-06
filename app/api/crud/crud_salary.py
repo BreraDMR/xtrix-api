@@ -127,29 +127,31 @@ _PAYROLL_SOFT_REASONS = {'manual_amount_unknown', 'mixed_settlement_history'}
 
 def _paid_share(db, business_id, visit_id, visit, own, whole):
     """This master's part of what the visit was paid (Damir 06.12): the recorded payment, capped at the
-    price after discounts; nothing recorded - the price after discounts and a warning. Several masters
-    share it in proportion to their services."""
-    if not whole:
+    price after discounts; nothing recorded - the price after discounts and a warning. The master gets
+    their services' part of it: own prices x paid / the visit's quoted price."""
+    if not own:
         return Decimal(0), None
     try:
         facts = read_settlement(db, SettlementScope(visit_id, business_id, visit['client_id'], visit['specialist_id']))
     except ValueError:
         facts = None
-    price_after = whole
-    if facts is not None and facts.price_after_loyalty is not None:
-        price_after = min(amount(facts.price_after_loyalty), whole)
-    if facts is None or any(reason not in _PAYROLL_SOFT_REASONS for reason in facts.reasons):
-        base, flag = price_after, 'payment_review'
+    gross = amount(facts.gross_quote) if facts is not None and facts.gross_quote is not None else Decimal(0)
+    if not gross:
+        return own, 'payment_review'
+    price_after = amount(facts.price_after_loyalty) if facts.price_after_loyalty is not None else gross
+    price_after = min(price_after, gross)
+    if any(reason not in _PAYROLL_SOFT_REASONS for reason in facts.reasons):
+        paid, flag = price_after, 'payment_review'
     else:
         received = sum((amount(value, signed=True) for value in (
             facts.provider_net, facts.manual_received, facts.gift_money_coverage, facts.gift_package_coverage)
             if value is not None), Decimal(0))
         received -= amount(facts.manual_refunded) if facts.manual_refunded is not None else Decimal(0)
         if received > 0:
-            base, flag = min(received, price_after), None
+            paid, flag = min(received, price_after), None
         else:
-            base, flag = price_after, 'payment_missing'
-    return (base * own / whole).quantize(Decimal('.01'), rounding=ROUND_HALF_UP), flag
+            paid, flag = price_after, 'payment_missing'
+    return (own * paid / gross).quantize(Decimal('.01'), rounding=ROUND_HALF_UP), flag
 
 
 @_exact_context

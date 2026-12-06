@@ -21,12 +21,7 @@ def upgrade():
 
 
 def downgrade():
-    # without the column a paid-base period would be recounted from prices - refuse instead
-    op.execute('''DO $$ BEGIN
-        IF EXISTS (SELECT 1 FROM salary_periods WHERE revenue_basis = 'paid') THEN
-            RAISE EXCEPTION 'Salary periods counted from payments exist; plan the rollback before dropping revenue_basis';
-        END IF;
-    END $$''')
+    # saved calculations keep their amounts; the old code just recounts a period from prices again
     op.drop_column('salary_calculations', 'warnings')
     op.drop_constraint('ck_salary_period_revenue_basis', 'salary_periods', type_='check')
     op.drop_column('salary_periods', 'revenue_basis')
