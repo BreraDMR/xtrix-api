@@ -129,6 +129,8 @@ def save(db: Session, business_id: int, spec: Provider, sender: str, credentials
         db.add(row)
     # new keys are unproven, whatever the old ones did
     row.provider, row.sender, row.status, row.last_error = spec.provider, sender, "unverified", None
+    # a new bot token needs its webhook registered again
+    row.webhook_secret_hash = None
     row.key_id, row.nonce, row.ciphertext = key.key_id, nonce, ciphertext
     db.flush()
     return row

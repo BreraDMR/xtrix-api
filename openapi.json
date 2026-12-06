@@ -15656,6 +15656,19 @@
         "title": "PublicStaffOut",
         "type": "object"
       },
+      "PublicTelegramLinkOut": {
+        "properties": {
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "PublicTelegramLinkOut",
+        "type": "object"
+      },
       "PublicUnsubscribeOut": {
         "properties": {
           "business_name": {
@@ -39667,6 +39680,71 @@
           }
         },
         "summary": "Move a booking to another available slot",
+        "tags": [
+          "public-booking"
+        ]
+      }
+    },
+    "/public/booking-management/telegram": {
+      "post": {
+        "operationId": "telegram_link_for_booking_public_booking_management_telegram_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Booking-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Booking-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicTelegramLinkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "A one-time link that ties the guest's Telegram chat to the salon's bot",
         "tags": [
           "public-booking"
         ]

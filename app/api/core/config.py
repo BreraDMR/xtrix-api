@@ -112,6 +112,8 @@ class Settings(BaseSettings):
     telegram_bot_token: SecretStr = SecretStr("")
     telegram_bot_username: str = ""
     telegram_webhook_secret: SecretStr = SecretStr("")
+    # where Telegram reaches this API (https://api.xtrix.cz); salons' bots get their webhook here (C2)
+    public_api_url: str = ""
     # production never messages these (decision 22.11): extra domains and phone prefixes, comma-separated,
     # on top of the reserved ones in notification_transport
     test_contact_domains: str = ""

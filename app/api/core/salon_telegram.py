@@ -1,0 +1,189 @@
+"""A salon's own Telegram bot (C2): checking it, its webhook and clients' /start links.
+
+The bot token lives in the salon's channel account (encrypted). The owner's test asks Telegram
+who the bot is and registers our webhook with a fresh secret; only the secret's hash is kept.
+A client gets a one-time /start link from the booking page, and the chat is tied to that
+salon's client card. Replies go back in the webhook answer, so handling an update calls no one.
+"""
+from datetime import timedelta
+import hashlib
+import hmac
+import logging
+import secrets
+from typing import Any, Optional
+
+import requests
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import Session
+
+from app.api.core import channel_accounts
+from app.api.core.clock import utcnow
+from app.api.core.config import settings
+from app.api.core.notification_transport import TELEGRAM_API_URL, DeliveryResult
+from app.db.models.business import Business
+from app.db.models.business_channel_account import BusinessChannelAccount
+from app.db.models.client import Client
+from app.db.models.client_telegram_link import ClientTelegramLink, ClientTelegramLinkToken, SalonTelegramUpdate
+
+logger = logging.getLogger(__name__)
+
+PROVIDER = "salon_telegram"
+LINK_TTL = timedelta(days=7)
+
+_TEXTS = {
+    "linked": {
+        "en": "Done: {salon} will send your booking messages here.",
+        "ru": "Готово: {salon} будет присылать сюда сообщения о ваших записях.",
+        "cz": "Hotovo: {salon} vám sem bude posílat zprávy o rezervacích.",
+    },
+    "bad_link": {
+        "en": "This link no longer works. Open the bot again from your booking page.",
+        "ru": "Эта ссылка больше не работает. Откройте бота заново со страницы записи.",
+        "cz": "Tento odkaz už nefunguje. Otevřete bota znovu ze stránky rezervace.",
+    },
+}
+
+
+def _hash(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def _language(code: Any) -> str:
+    code = str(code or "").lower()
+    if code.startswith("ru"):
+        return "ru"
+    if code.startswith(("cs", "sk")):
+        return "cz"
+    return "en"
+
+
+def _call(token: str, method: str, payload: Optional[dict] = None) -> Optional[dict]:
+    # the token is part of the URL: never log the URL or the exception text
+    try:
+        resp = requests.post(f"{TELEGRAM_API_URL}/bot{token}/{method}", json=payload or {}, timeout=10)
+        body = resp.json()
+    except Exception as exc:
+        logger.warning("Salon bot %s failed: %s", method, type(exc).__name__)
+        return None
+    if resp.status_code != 200 or not isinstance(body, dict) or not body.get("ok"):
+        logger.warning("Salon bot %s answered %s", method, resp.status_code)
+        return None
+    return body
+
+
+def webhook_url(account_id: int) -> str:
+    return f"{settings.public_api_url.rstrip('/')}/public/telegram/salons/{account_id}/webhook"
+
+
+def verify(row: BusinessChannelAccount) -> DeliveryResult:
+    """getMe must be the bot the owner named, then the webhook goes to us with a new secret."""
+    if not settings.public_api_url.strip():
+        return DeliveryResult("skipped", PROVIDER, error="public_api_url_not_set")
+    try:
+        token = channel_accounts.credentials_of(row)["bot_token"]
+    except channel_accounts.ChannelKeysUnavailable:
+        return DeliveryResult("failed", PROVIDER, error="channel_keys_unavailable")
+    me = _call(token, "getMe")
+    if me is None:
+        return DeliveryResult("failed", PROVIDER, error="telegram_getme_failed")
+    username = str((me.get("result") or {}).get("username") or "")
+    if username.casefold() != row.sender.lstrip("@").casefold():
+        return DeliveryResult("failed", PROVIDER, error="telegram_bot_mismatch")
+    secret = secrets.token_urlsafe(32)
+    hooked = _call(token, "setWebhook", {"url": webhook_url(row.id), "secret_token": secret,
+                                          "allowed_updates": ["message"], "drop_pending_updates": True})
+    if hooked is None:
+        return DeliveryResult("failed", PROVIDER, error="telegram_webhook_failed")
+    row.webhook_secret_hash = _hash(secret)
+    return DeliveryResult("sent", PROVIDER)
+
+
+def working_bot(db: Session, business_id: int) -> Optional[BusinessChannelAccount]:
+    return db.execute(select(BusinessChannelAccount).where(
+        BusinessChannelAccount.business_id == business_id, BusinessChannelAccount.channel == "telegram",
+        BusinessChannelAccount.status == "verified", BusinessChannelAccount.webhook_secret_hash.is_not(None),
+    )).scalar_one_or_none()
+
+
+def start_link(db: Session, business_id: int, client_id: int) -> Optional[str]:
+    """A one-time t.me link that ties the opener's chat to this client; None without a working bot."""
+    bot = working_bot(db, business_id)
+    if bot is None:
+        return None
+    token = secrets.token_urlsafe(24)  # 32 characters of A-Z a-z 0-9 _ -, Telegram allows 64
+    db.add(ClientTelegramLinkToken(business_id=business_id, client_id=client_id, token_hash=_hash(token),
+                                   expires_at=utcnow() + LINK_TTL))
+    db.flush()
+    return f"https://t.me/{bot.sender.lstrip('@')}?start={token}"
+
+
+def secret_matches(row: BusinessChannelAccount, given: str) -> bool:
+    return bool(row.webhook_secret_hash) and hmac.compare_digest(_hash(given), row.webhook_secret_hash)
+
+
+def _first_time(db: Session, account_id: int, update_id: int) -> bool:
+    inserted = db.execute(pg_insert(SalonTelegramUpdate).values(
+        channel_account_id=account_id, update_id=update_id, received_at=utcnow(),
+    ).on_conflict_do_nothing().returning(SalonTelegramUpdate.update_id)).first()
+    return inserted is not None
+
+
+def _reply(chat_id: int, text: str) -> dict:
+    # run by Telegram itself as the answer to the webhook call
+    return {"method": "sendMessage", "chat_id": chat_id, "text": text}
+
+
+def handle_update(db: Session, account: BusinessChannelAccount, update: Any) -> Optional[dict]:
+    """Act on one update of the salon's bot; the caller commits. Anything else is ignored for now."""
+    if not isinstance(update, dict) or not isinstance(update.get("update_id"), int):
+        return None
+    message = update.get("message")
+    if not isinstance(message, dict):
+        return None
+    chat = message.get("chat")
+    sender = message.get("from") if isinstance(message.get("from"), dict) else {}
+    if not isinstance(chat, dict) or chat.get("type") != "private" or not isinstance(chat.get("id"), int):
+        return None
+    if not _first_time(db, account.id, update["update_id"]):
+        return None
+    text = message.get("text") if isinstance(message.get("text"), str) else ""
+    command, _, argument = text.strip().partition(" ")
+    if command != "/start" or not argument.strip():
+        return None
+    language = _language(sender.get("language_code"))
+    client = _use_token(db, account.business_id, argument.strip())
+    if client is None:
+        return _reply(chat["id"], _TEXTS["bad_link"][language])
+    _link(db, account.business_id, client.id, chat["id"], sender.get("username"), language)
+    business = db.get(Business, account.business_id)
+    return _reply(chat["id"], _TEXTS["linked"][language].format(salon=business.name if business else ""))
+
+
+def _use_token(db: Session, business_id: int, token: str) -> Optional[Client]:
+    if len(token) > 64:
+        return None
+    row = db.execute(select(ClientTelegramLinkToken).where(
+        ClientTelegramLinkToken.token_hash == _hash(token),
+        # a link made by another salon never opens in this salon's bot
+        ClientTelegramLinkToken.business_id == business_id,
+    ).with_for_update()).scalar_one_or_none()
+    now = utcnow()
+    if row is None or row.used_at is not None or row.expires_at <= now:
+        return None
+    row.used_at = now
+    client = db.get(Client, row.client_id)
+    if client is None or getattr(client, "deleted_at", None) is not None:
+        return None
+    return client
+
+
+def _link(db: Session, business_id: int, client_id: int, chat_id: int, username: Any, language: str) -> None:
+    # one chat per client and one client per chat in a salon: the newest link wins on both sides
+    db.query(ClientTelegramLink).filter(
+        ClientTelegramLink.business_id == business_id,
+        (ClientTelegramLink.client_id == client_id) | (ClientTelegramLink.chat_id == chat_id),
+    ).delete(synchronize_session=False)
+    db.flush()
+    db.add(ClientTelegramLink(business_id=business_id, client_id=client_id, chat_id=chat_id, language=language,
+                              username=username[:64] if isinstance(username, str) else None))

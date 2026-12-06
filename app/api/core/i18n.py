@@ -1357,6 +1357,11 @@ messages: Dict[str, Dict[str, str]] = {
         "ru": "Канал салона работает: это сообщение ушло с ключами самого салона.",
         "cz": "Kanál salonu funguje: tato zpráva odešla s vlastními klíči salonu.",
     },
+    "salon_telegram_unavailable": {
+        "en": "This salon does not send messages in Telegram",
+        "ru": "Этот салон не присылает сообщения в Telegram",
+        "cz": "Tento salon neposílá zprávy přes Telegram",
+    },
     "channel_account_not_found": {
         "en": "Channel account not found",
         "ru": "Подключение канала не найдено",

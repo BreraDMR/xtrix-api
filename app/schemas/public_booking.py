@@ -258,3 +258,8 @@ class PublicBookingRescheduleIn(InputModel):
     model_config = ConfigDict(extra="forbid")
 
     start: UtcDatetime
+
+
+class PublicTelegramLinkOut(BaseModel):
+    # https://t.me/<salon bot>?start=<one-time token>, valid for a week
+    url: str

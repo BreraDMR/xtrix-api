@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.api import deps
-from app.api.core import booking_manage_access, booking_manage_policy, notification_events, released_slots
+from app.api.core import booking_manage_access, booking_manage_policy, notification_events, released_slots, salon_telegram
 from app.api.core.released_slot_queue import enqueue_slots
 from app.api.core import public_booking_service as booking_service
 from app.api.core.clock import utcnow
@@ -28,7 +28,7 @@ from app.db.models.booking_manage_token import BookingManageToken
 from app.db.models.user import User
 from app.db.models.visit import Visit
 from app.db.models.visit_event import VisitEvent
-from app.schemas.public_booking import PublicBookingManageOut, PublicBookingRescheduleIn
+from app.schemas.public_booking import PublicBookingManageOut, PublicBookingRescheduleIn, PublicTelegramLinkOut
 
 router = APIRouter()
 
@@ -244,3 +244,23 @@ def cancel_managed_booking(
         db.refresh(visit)
         released_slots.match_quietly(db, visit.business, released)
     return _summary(token, visit)
+
+
+@router.post(
+    "/telegram",
+    response_model=PublicTelegramLinkOut,
+    summary="A one-time link that ties the guest's Telegram chat to the salon's bot",
+)
+@limiter.limit(PUBLIC_BOOKING_MANAGE_ACTION_LIMIT)
+def telegram_link_for_booking(
+    request: Request,
+    x_booking_token: Optional[str] = Header(None, alias="X-Booking-Token"),
+    db: Session = Depends(deps.get_db),
+    locale: str = Depends(deps.get_locale),
+):
+    token, visit = _resolve(db, x_booking_token, locale)
+    url = salon_telegram.start_link(db, visit.business_id, visit.client_id) if visit.client_id else None
+    if url is None:
+        raise HTTPException(status_code=404, detail=_("salon_telegram_unavailable", locale))
+    db.commit()
+    return PublicTelegramLinkOut(url=url)

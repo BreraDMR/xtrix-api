@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api import deps
-from app.api.core import channel_accounts
+from app.api.core import channel_accounts, salon_telegram
 from app.api.core.config import settings
 from app.api.core.i18n import _
 from app.api.core.permissions import require_business_id
@@ -87,7 +87,20 @@ def _own_account(db: Session, business_id: int, channel_account_id: int, locale:
     return row
 
 
+def _check_bot(row: BusinessChannelAccount) -> DeliveryResult:
+    platform = get_notification_transport()
+    # capture and the pilot switch-off: no call to Telegram at all
+    if platform.name == "capture":
+        return DeliveryResult("captured", platform.name)
+    if platform.name != "live" or settings.pilot_mode_enabled:
+        return DeliveryResult("skipped", platform.name, error="pilot_delivery_disabled")
+    return salon_telegram.verify(row)
+
+
 def _send_test(db: Session, row: BusinessChannelAccount, owner: User, locale: str) -> DeliveryResult:
+    if row.channel == "telegram":
+        # a bot can't write to the owner first; the test is Telegram confirming the bot and its webhook
+        return _check_bot(row)
     recipient = owner.email if row.channel == "email" else owner.phone
     if not recipient:
         return DeliveryResult("skipped", row.provider, error="owner_has_no_contact")
