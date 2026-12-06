@@ -59,7 +59,7 @@ MAX_CELL_CHARS = 2_000
 SOURCE_RETENTION_HOURS = 24
 MAX_PRICE = 100_000_000
 DEFAULT_DURATION_MINUTES = 60
-VISIT_STATUSES = ("planned", "completed", "cancelled", "in_progress")
+VISIT_STATUSES = ("planned", "completed", "cancelled", "in_progress", "no_show")
 PAYMENT_METHODS = ("card", "cash", "other")
 GENDERS = ("male", "female", "other")
 LANGUAGES = ("en", "ru", "cz")
@@ -80,10 +80,13 @@ SAMPLE_COLUMNS = [
 
 _FIELD_ALIASES: dict[str, tuple[str, ...]] = {
     "full_name": ("name", "full name", "client", "client name", "имя", "фио", "jméno", "cele jmeno"),
-    "phone": ("phone", "phone number", "telephone", "tel", "тел", "телефон", "telefon"),
+    "phone": ("phone", "phone number", "telephone", "tel", "тел", "телефон", "telefon", "client phone number",
+              "client phone"),
     "email": ("email", "e mail", "mail", "почта", "imejl", "e mailova adresa"),
     **{
+        # Altegio's export calls the second number "Additional phone"
         f"phone{n}": (f"phone {n}", f"phone{n}", f"tel {n}", f"телефон {n}", f"telefon {n}")
+        + (("additional phone",) if n == 2 else ())
         for n in range(2, 6)
     },
     "birth_date": (
@@ -106,9 +109,10 @@ _FIELD_ALIASES: dict[str, tuple[str, ...]] = {
         "datum navstevy",
     ),
     "visit_service": ("service", "service name", "услуга", "sluzba"),
-    "visit_specialist": ("specialist", "master", "employee", "специалист", "мастер", "specialista"),
-    "visit_price": ("price", "amount", "total", "стоимость", "цена", "cena"),
-    "visit_status": ("visit status", "status", "статус", "stav"),
+    "visit_specialist": ("specialist", "master", "employee", "специалист", "мастер", "specialista",
+                         "team member name", "team member"),
+    "visit_price": ("price", "amount", "total", "стоимость", "цена", "cena", "service price"),
+    "visit_status": ("visit status", "status", "статус", "stav", "appointment status"),
     "visit_payment_method": (
         "payment method",
         "payment",
@@ -118,7 +122,18 @@ _FIELD_ALIASES: dict[str, tuple[str, ...]] = {
     ),
 }
 _HEADER_SPACES = re.compile(r"\s+")
+_DAY_MONTH_ONLY = re.compile(r"\d{1,2}[-./]\d{1,2}[-./]?")
+_PHONE_SEPARATORS = re.compile(r"[\s\-()./]")
+# Altegio writes sex as M/F or 1/2 (0 = not set)
+_GENDER_CODES = {"m": "male", "f": "female", "1": "male", "2": "female", "0": None}
 _NON_DIGITS = re.compile(r"\D")
+# Altegio: several services of one appointment are joined by ## (prices sometimes by a single #)
+_ALTEGIO_SPLIT = re.compile(r"#{1,2}")
+# Altegio appointment status, as a number or as text; "pending" and "confirmed" are both still planned
+_VISIT_STATUS_CODES = {
+    "-1": "no_show", "no-show": "no_show", "no show": "no_show", "0": "planned", "pending": "planned",
+    "1": "completed", "arrived": "completed", "2": "planned", "confirmed": "planned",
+}
 
 
 class ImportFileError(Exception):
@@ -264,6 +279,9 @@ def _text(value: Any) -> Optional[str]:
         return value.isoformat()
     if isinstance(value, bool):
         return "true" if value else "false"
+    if isinstance(value, float) and value.is_integer():
+        # Excel keeps long digit strings such as phones as numbers: 420777100201.0
+        return str(int(value))
     text = str(value).strip()
     return text or None
 
@@ -714,7 +732,10 @@ def _parse_birth_date(text: Optional[str]) -> Optional[date]:
         return None
     value = text.strip()
     parsed = None
-    for pattern in ("%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y"):
+    if _DAY_MONTH_ONLY.fullmatch(value):
+        # Altegio keeps birthdays without the year; a date needs one, the client still comes in
+        return None
+    for pattern in ("%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y", "%d-%m-%Y"):
         try:
             parsed = datetime.strptime(value, pattern).date()
             break
@@ -788,6 +809,22 @@ def _parse_price(text: Optional[str]) -> Optional[float]:
     return float(amount)
 
 
+def _parse_visit_price(text: Optional[str]) -> Optional[float]:
+    if not text or "#" not in text:
+        return _parse_price(text)
+    parts = [_parse_price(part) for part in _ALTEGIO_SPLIT.split(text) if part.strip()]
+    total = sum(Decimal(str(part)) for part in parts if part is not None)
+    if total > MAX_PRICE:
+        raise ImportRowError("invalid_price", "visit_price")
+    return float(total)
+
+
+def _parse_visit_status(text: Optional[str]) -> Optional[str]:
+    if text and text.strip().lower() in _VISIT_STATUS_CODES:
+        return _VISIT_STATUS_CODES[text.strip().lower()]
+    return _parse_choice(text, VISIT_STATUSES, "visit_status")
+
+
 def _parse_choice(text: Optional[str], allowed: tuple[str, ...], field_name: str) -> Optional[str]:
     if not text:
         return None
@@ -810,6 +847,28 @@ def _row_value(values: list[Optional[str]], mapping: dict[str, str], headers: li
     return values[index]
 
 
+def _import_phone(value: Optional[str]) -> Optional[str]:
+    """International numbers written without the plus (Altegio: 420777123456, or 00420…) get it back.
+
+    Shorter numbers stay as they are: a local ten-digit number would turn into another country.
+    """
+    if not value or not value.strip():
+        return value
+    text = value.strip()
+    digits = _PHONE_SEPARATORS.sub("", text)
+    if digits.startswith("00") and digits[2:].isdigit():
+        return "+" + digits[2:]
+    if digits.isdigit() and len(digits) >= 11:
+        return "+" + digits
+    return text
+
+
+def _parse_gender(text: Optional[str]) -> Optional[str]:
+    if text and text.strip().lower() in _GENDER_CODES:
+        return _GENDER_CODES[text.strip().lower()]
+    return _parse_choice(text, GENDERS, "gender")
+
+
 def parse_client_values(values: list[Optional[str]], mapping: dict[str, str], headers: list[str]) -> dict[str, Any]:
     full_name = (_row_value(values, mapping, headers, "full_name") or "").strip()
     if not full_name:
@@ -818,7 +877,7 @@ def parse_client_values(values: list[Optional[str]], mapping: dict[str, str], he
         raise ImportRowError("too_long", "full_name")
     data: dict[str, Any] = {"full_name": full_name}
 
-    phone = _row_value(values, mapping, headers, "phone")
+    phone = _import_phone(_row_value(values, mapping, headers, "phone"))
     if phone:
         valid, _error = validate_phone(phone)
         if not valid:
@@ -827,7 +886,7 @@ def parse_client_values(values: list[Optional[str]], mapping: dict[str, str], he
 
     extra_phones = []
     for n in range(2, 6):
-        extra = _row_value(values, mapping, headers, f"phone{n}")
+        extra = _import_phone(_row_value(values, mapping, headers, f"phone{n}"))
         if extra and extra.strip():
             valid, _error = validate_phone(extra)
             if not valid:
@@ -847,7 +906,7 @@ def parse_client_values(values: list[Optional[str]], mapping: dict[str, str], he
     if birth_date is not None:
         data["birth_date"] = birth_date.isoformat()
 
-    gender = _parse_choice(_row_value(values, mapping, headers, "gender"), GENDERS, "gender")
+    gender = _parse_gender(_row_value(values, mapping, headers, "gender"))
     if gender:
         data["gender"] = gender
     language = _parse_choice(_row_value(values, mapping, headers, "language"), LANGUAGES, "language")
@@ -1039,16 +1098,17 @@ def parse_visit_values(
         lookups, _row_value(values, mapping, headers, "visit_specialist"), default_specialist_id
     )
     service_name = _row_value(values, mapping, headers, "visit_service")
+    if service_name and "##" in service_name:
+        # one visit, several services: the first names the visit, the price below is the whole visit
+        service_name = next((part.strip() for part in service_name.split("##") if part.strip()), None)
     if service_name and len(service_name) > 255:
         raise ImportRowError("too_long", "visit_service")
     service_id, creates_service = resolve_service(lookups, service_name)
-    price = _parse_price(_row_value(values, mapping, headers, "visit_price"))
+    price = _parse_visit_price(_row_value(values, mapping, headers, "visit_price"))
     service = db.get(Service, service_id) if service_id else None
     if price is None and service is not None:
         price = service.price
-    status = _parse_choice(
-        _row_value(values, mapping, headers, "visit_status"), VISIT_STATUSES, "visit_status"
-    ) or "completed"
+    status = _parse_visit_status(_row_value(values, mapping, headers, "visit_status")) or "completed"
     payment_method = _parse_choice(
         _row_value(values, mapping, headers, "visit_payment_method"),
         PAYMENT_METHODS,
