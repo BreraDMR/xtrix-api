@@ -457,6 +457,63 @@
         "title": "AssistantStatusOut",
         "type": "object"
       },
+      "Attendance-Input": {
+        "additionalProperties": false,
+        "description": "F1.2c: pay for coming to work by the work schedule - per scheduled hour or per scheduled day (shift).",
+        "properties": {
+          "kind": {
+            "enum": [
+              "hour",
+              "shift"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "kind",
+          "value"
+        ],
+        "title": "Attendance",
+        "type": "object"
+      },
+      "Attendance-Output": {
+        "additionalProperties": false,
+        "description": "F1.2c: pay for coming to work by the work schedule - per scheduled hour or per scheduled day (shift).",
+        "properties": {
+          "kind": {
+            "enum": [
+              "hour",
+              "shift"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "value"
+        ],
+        "title": "Attendance",
+        "type": "object"
+      },
       "AttendanceSpecialistStats": {
         "properties": {
           "due_visits": {
@@ -16241,6 +16298,16 @@
       "RuleDefinition-Input": {
         "additionalProperties": false,
         "properties": {
+          "attendance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Attendance-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "base_salary": {
             "anyOf": [
               {
@@ -16254,6 +16321,20 @@
             ],
             "default": "0",
             "title": "Base Salary"
+          },
+          "minimum": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Minimum"
           },
           "overrides": {
             "items": {
@@ -16276,9 +16357,24 @@
       "RuleDefinition-Output": {
         "additionalProperties": false,
         "properties": {
+          "attendance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Attendance-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "base_salary": {
             "default": "0",
             "title": "Base Salary",
+            "type": "string"
+          },
+          "minimum": {
+            "default": "0",
+            "title": "Minimum",
             "type": "string"
           },
           "overrides": {

@@ -36,11 +36,21 @@ class Override(Pay):
         return self
 
 
+class Attendance(BaseModel):
+    """F1.2c: pay for coming to work by the work schedule - per scheduled hour or per scheduled day (shift)."""
+    model_config = ConfigDict(extra='forbid')
+    kind: Literal['hour', 'shift']
+    value: Decimal = Field(..., ge=0, le=MAX_MONEY, decimal_places=2)
+
+
 class RuleDefinition(BaseModel):
     model_config = ConfigDict(extra='forbid')
     services: Pay
     overrides: List[Override] = Field(default_factory=list, max_length=500)
     base_salary: Decimal = Field(Decimal(0), ge=0, le=MAX_MONEY, decimal_places=2)
+    attendance: Optional[Attendance] = None
+    # F1.2c: the period's pay (base, services, attendance - not tips) is topped up to this
+    minimum: Decimal = Field(Decimal(0), ge=0, le=MAX_MONEY, decimal_places=2)
 
     @model_validator(mode='after')
     def _unique_targets(self):
@@ -53,7 +63,8 @@ class RuleDefinition(BaseModel):
         return self
 
     def needs_currency(self) -> bool:
-        return self.base_salary > 0 or any(pay.kind == 'fixed' for pay in [self.services, *self.overrides])
+        return (self.base_salary > 0 or self.minimum > 0 or self.attendance is not None
+                or any(pay.kind == 'fixed' for pay in [self.services, *self.overrides]))
 
 
 class RuleIn(InputModel):

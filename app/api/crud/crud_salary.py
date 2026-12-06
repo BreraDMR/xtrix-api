@@ -245,6 +245,70 @@ def _materials_line(db, calc, mode, cost, commission_rate, created_by_id):
         _sync(db, calc)
 
 
+def _scheduled_time(db, business_id, user_id, period_start, period_end):
+    """Scheduled hours and shifts (days with any scheduled time) of the employee in the period, by the weekly
+    schedule in the salon's timezone; a day's exception wins (closed - nothing, else its hours)."""
+    from datetime import timedelta
+    from app.api.core.availability import _utc_window, _windows_for_day, salon_zone
+    from app.db.models.business import Business
+    from app.db.models.schedule_exception import ScheduleException
+    from app.db.models.work_schedule import WorkSchedule
+    from zoneinfo import ZoneInfo
+    zone = salon_zone(db.query(Business.timezone).filter(Business.id == business_id).scalar() or 'UTC')
+    schedules = {user_id: [(row.weekday, row.start_time, row.end_time) for row in
+                           db.query(WorkSchedule).filter(WorkSchedule.specialist_id == user_id)]}
+    utc = ZoneInfo('UTC')
+    first = period_start.replace(tzinfo=utc).astimezone(zone).date()
+    last = period_end.replace(tzinfo=utc).astimezone(zone).date()
+    exceptions = {user_id: {row.exception_date: ((None, None) if row.is_closed else (row.start_time, row.end_time))
+                            for row in db.query(ScheduleException).filter(
+                                ScheduleException.specialist_id == user_id,
+                                ScheduleException.exception_date >= first, ScheduleException.exception_date <= last)}}
+    seconds = 0; shifts = 0; day = first
+    while day <= last:
+        worked = 0
+        for start, end in _windows_for_day(user_id, day, schedules, exceptions):
+            for left, right in _utc_window(day, start, end, zone):
+                left, right = max(left, period_start), min(right, period_end)
+                if left < right:
+                    worked += (right - left).total_seconds()
+        seconds += worked; shifts += worked > 0
+        day += timedelta(days=1)
+    return Decimal(str(seconds)) / 3600, shifts
+
+
+def _auto_line(db, calc, kind, value, description, created_by_id):
+    """One automatic adjustment line of this type, replaced on every recount; none when the value is zero."""
+    db.flush()
+    removed = db.query(SalaryAdjustment).filter(SalaryAdjustment.salary_calculation_id == calc.id,
+                                                SalaryAdjustment.type == kind).delete(synchronize_session=False)
+    value = value.quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
+    if value:
+        db.add(SalaryAdjustment(salary_calculation_id=calc.id, type=kind, amount=float(value), amount_exact=value,
+                                currency=calc.currency, created_by_id=created_by_id or calc.calculated_by_id,
+                                description=description))
+        db.flush()
+    if removed or value:
+        _sync(db, calc)
+    return value
+
+
+def _attendance_and_minimum(db, calc, snapshot, business_id, user_id, period_start, period_end, created_by_id):
+    """F1.2c, from the scheme's default rule, in its currency: attendance pay by the schedule, then the top-up to
+    the guaranteed minimum of base + services + attendance (tips and manual lines are not part of it)."""
+    definition = (snapshot or {}).get('definition') or {}
+    applies = snapshot is not None and snapshot.get('currency') == calc.currency
+    attendance = Decimal(0)
+    if applies and definition.get('attendance'):
+        hours, shifts = _scheduled_time(db, business_id, user_id, period_start, period_end)
+        pay = Decimal(str(definition['attendance']['value']))
+        attendance = pay * (hours if definition['attendance']['kind'] == 'hour' else shifts)
+    attendance = _auto_line(db, calc, 'attendance', attendance, 'Attendance by the work schedule', created_by_id)
+    minimum = Decimal(str(definition.get('minimum') or 0)) if applies else Decimal(0)
+    top_up = max(minimum - amount(calc.total_salary_exact) - attendance, Decimal(0))
+    _auto_line(db, calc, 'minimum', top_up, 'Top-up to the guaranteed minimum', created_by_id)
+
+
 def _scheme_snapshot(db, employee_id, period_start, period_end):
     """The scheme in effect at the period's start and a snapshot of its rule (F1.2a); (None, None) - none.
     A scheme starting inside the period would split it: refuse instead of guessing."""
@@ -439,6 +503,11 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
     units = set(gross)
     if base:
         units.add(base_currency)
+    rule_definition = (snapshot or {}).get('definition') or {}
+    if snapshot and snapshot.get('currency') and (rule_definition.get('attendance')
+                                                          or Decimal(str(rule_definition.get('minimum') or 0)) > 0):
+        # attendance pay and the minimum are owed in the rule's currency even without visits
+        units.add(valid_currency(snapshot['currency']))
     elif not units and base_currency is not None:
         # A saved zero salary still proves its unit when there are no service amounts.
         units.add(valid_currency(base_currency))
@@ -491,7 +560,9 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
     found = flagged.get(currency, {})
     calc.warnings = {kind: sorted(found.get(kind, [])) for kind in PAYMENT_WARNINGS}
     calc.rule_applied = applied
-    # tips first: the materials deduction may only take what the pay with tips leaves
+    _attendance_and_minimum(db, calc, period.rule_snapshot, business_id, employee.employee_user_id,
+                            period_start, period_end, calculated_by_id)
+    # tips before materials: the materials deduction may only take what the pay with tips leaves
     _tips_line(db, calc, period.tips_share, counted.values(), calculated_by_id)
     _materials_line(db, calc, period.materials_mode, materials, commission_rate, calculated_by_id)
     calc.notes = notes

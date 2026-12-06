@@ -109,11 +109,13 @@ def list_schemes(db: Session = Depends(deps.get_db), current_user: User = Depend
 
 
 def _steps(db, business_id, payload: SchemeIn, locale):
-    """The criteria's rules must be this salon's and carry no base salary: the base comes from the scheme's
-    default rule (Altegio's example: "revenue above N - 40 %, else base + 35 %")."""
+    """The criteria's rules must be this salon's and carry no base salary, attendance pay or minimum: those come
+    from the scheme's default rule (Altegio's example: "revenue above N - 40 %, else base + 35 %")."""
     for step in payload.steps:
         rule = _rule(db, business_id, step.rule_id, locale)
-        if Decimal(str(rule.definition.get('base_salary') or 0)) > 0:
+        definition = rule.definition
+        if (Decimal(str(definition.get('base_salary') or 0)) > 0 or Decimal(str(definition.get('minimum') or 0)) > 0
+                or definition.get('attendance')):
             raise _invalid('payroll_step_rule_base_salary', locale)
     return [step.model_dump(mode='json') for step in payload.steps]
 
