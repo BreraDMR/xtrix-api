@@ -186,3 +186,12 @@ def test_a_start_link_of_another_salon_does_not_open_here(client, db, telegram, 
     # Jiny's link sent to Linie's bot: nobody gets linked
     _ok(_start(client, account_id, secret, start))
     assert db.query(ClientTelegramLink).count() == 0
+
+
+def test_the_booking_page_knows_whether_the_salon_has_a_bot(client, db, telegram, salon):
+    raw = _manage_token(db, salon)
+    page = _ok(client.get("/public/booking-management", headers={"X-Booking-Token": raw}))
+    assert page["telegram_available"] is False
+    _verified_bot(client, salon, telegram)
+    page = _ok(client.get("/public/booking-management", headers={"X-Booking-Token": raw}))
+    assert page["telegram_available"] is True
