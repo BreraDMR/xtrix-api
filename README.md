@@ -161,6 +161,10 @@ Once a client has linked their chat, every visit message (created, moved, cancel
 
 The Telegram reminder carries two buttons: "Confirm" (`confirm:<visit id>`) and "Manage booking" (the booking page link). A press confirms the visit only from the client's own linked chat, for their visit in this salon, and only while it can still be confirmed (same rule as the booking page); the bot's webhook gets `callback_query` updates for that.
 
+### Inbox
+
+Text messages to a salon's bot (anything that isn't a command) land in `conversations` / `conversation_messages`: one conversation per salon, channel and chat, attached to the client whose chat is linked, otherwise a lead titled with the sender's Telegram name until the chat gets linked. `GET /inbox/conversations` lists them newest first with the unread count, `GET /inbox/conversations/{id}/messages` returns the last 200 and marks the conversation read, `POST /inbox/conversations/{id}/messages` sends an answer right away through the salon's own bot and keeps it with its status (`sent`, `captured`, `skipped`, `failed`); without a working bot it is `skipped`, never sent by the Xtrix bot. Access is the same as the notification settings.
+
 ### Message templates
 
 The owner rewrites the four visit messages (`booking_created`, `booking_reminder`, `booking_changed`, `booking_cancelled`) per language with `PUT /businesses/me/message-templates` (`kind`, `language`, `subject`, `body`), resets them with `DELETE ?kind=&language=` and previews them with `POST /businesses/me/message-templates/preview`. Only `{name}`, `{when}`, `{service}`, `{team}`, `{link}` and `{sign}` are accepted, and they are filled by plain substitution. Every visit message ends with "Sent from Xtrix" in the client's language, added by the renderer after the salon's text.
