@@ -69,3 +69,19 @@ def test_allowlist_holds_for_gmail_too(live, monkeypatch):
     assert live.send(mail("client@example.com")).error == "email_recipient_not_allowed"
     assert called == []
     assert live.send(mail("tester@mail.test")).status == "sent"
+
+
+@pytest.mark.parametrize("address", ["load.client.1@example.com", "x@EXAMPLE.org", "a@example.net",
+                                     "b@salon.test", "c@nowhere.invalid", "d@box.localhost", "e@mail.example.com"])
+def test_reserved_domains_never_get_mail(live, monkeypatch, address):
+    # seeded demo and load salons use them; with the live switch on, Brevo would get thousands of bounces
+    monkeypatch.setattr(settings, "email_allowed_recipients", "")
+    result = live.send(mail(address))
+    assert (result.status, result.error) == ("skipped", "email_recipient_reserved_domain")
+    assert FakeSmtp.sent == []
+
+
+def test_lookalike_domains_still_get_mail(live, monkeypatch):
+    monkeypatch.setattr(settings, "email_allowed_recipients", "")
+    for address in ("a@example.cz", "b@myexample.com", "c@test.cz"):
+        assert live.send(mail(address)).status == "sent"
