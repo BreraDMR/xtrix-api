@@ -184,6 +184,9 @@ class LiveNotificationTransport:
         if settings.pilot_mode_enabled and message.channel != "email":
             return DeliveryResult("skipped", self.name, error="pilot_delivery_disabled")
         if message.channel == "email":
+            if not settings.email_recipient_allowed(message.recipient):
+                logger.info("Email to %s skipped: not in EMAIL_ALLOWED_RECIPIENTS", mask_email(message.recipient))
+                return DeliveryResult("skipped", self.name, error="email_recipient_not_allowed")
             return (self._gmail if settings.email_provider == "gmail" else self._smtp).send(message)
         if message.channel in ("sms", "whatsapp"):
             return self._twilio.send(message)
