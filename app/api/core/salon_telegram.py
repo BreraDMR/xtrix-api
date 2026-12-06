@@ -118,6 +118,12 @@ def start_link(db: Session, business_id: int, client_id: int) -> Optional[str]:
     return f"https://t.me/{bot.sender.lstrip('@')}?start={token}"
 
 
+def chat_of(db: Session, business_id: int, client_id: int) -> Optional[int]:
+    return db.execute(select(ClientTelegramLink.chat_id).where(
+        ClientTelegramLink.business_id == business_id, ClientTelegramLink.client_id == client_id,
+    )).scalar_one_or_none()
+
+
 def secret_matches(row: BusinessChannelAccount, given: str) -> bool:
     return bool(row.webhook_secret_hash) and hmac.compare_digest(_hash(given), row.webhook_secret_hash)
 

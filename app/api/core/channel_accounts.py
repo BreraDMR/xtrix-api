@@ -18,7 +18,7 @@ from app.api.core.config import settings
 from app.api.core.logger import logger
 from app.api.core.notification_transport import (
     CHANNEL_CAPABILITIES, ChannelCapabilities, NotificationTransport, SmtpConfig, SmtpEmailTransport,
-    TwilioConfig, TwilioTransport,
+    TelegramBotTransport, TwilioConfig, TwilioTransport,
 )
 from app.db.models.business_channel_account import BusinessChannelAccount
 
@@ -157,9 +157,9 @@ def credential_fields(row: BusinessChannelAccount) -> list[str]:
     return sorted(spec.credential_fields) if spec else []
 
 
-# channels whose client messages may leave through the salon's account; telegram rows in the
-# outbox are the service bot talking to staff, the salon's own bot comes with C2
-SALON_SENT_CHANNELS = ("email", "sms", "whatsapp")
+# channels whose client messages may leave through the salon's account; on telegram only salon
+# kinds do (see notification_templates), other telegram rows are the service bot talking to staff
+SALON_SENT_CHANNELS = ("email", "sms", "whatsapp", "telegram")
 
 
 def transport_of(row: BusinessChannelAccount, business_name: str) -> NotificationTransport | None:
@@ -173,6 +173,8 @@ def transport_of(row: BusinessChannelAccount, business_name: str) -> Notificatio
         return SmtpEmailTransport(SmtpConfig(credentials["host"], port, credentials["username"],
                                              credentials["password"], formataddr((business_name, row.sender))),
                                   name="salon_smtp")
+    if row.provider == "telegram_bot":
+        return TelegramBotTransport(credentials["bot_token"], name="salon_telegram")
     if row.provider == "twilio":
         return TwilioTransport(TwilioConfig(credentials["account_sid"], credentials["auth_token"],
                                             row.sender, f"whatsapp:{row.sender}"), name="salon_twilio")
@@ -190,7 +192,7 @@ def salon_transport(db: Session, business_id: int, channel: str) -> Notification
         BusinessChannelAccount.business_id == business_id, BusinessChannelAccount.channel == channel,
         BusinessChannelAccount.status == "verified",
     )).scalar_one_or_none()
-    if row is None:
+    if row is None or (channel == "telegram" and not row.webhook_secret_hash):
         return None
     from app.db.models.business import Business
     business = db.get(Business, business_id)

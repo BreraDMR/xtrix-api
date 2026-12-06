@@ -219,7 +219,7 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
         return notification_push.render(row)
     if row.channel == "telegram" and row.kind == telegram_bot.CODE_KIND:
         return telegram_bot.render_code(db, row)
-    if row.channel == "telegram":
+    if row.channel == "telegram" and row.kind not in _TEXTS:
         # service bot messages are written in the reader's language when queued
         payload = row.payload or {}
         buttons = payload.get("buttons")
@@ -255,6 +255,9 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
     subject, body = salon_template(db, row.business_id, row.kind, language)
     subject = fill(subject, values)
     body = with_footer(fill(body, values), language)
+    if row.channel == "telegram":
+        # a chat gets the subject as its first line and no HTML
+        return OutboundMessage(channel="telegram", recipient=row.recipient, subject=subject, text=f"{subject}\n\n{body}")
     return OutboundMessage(
         channel=row.channel,
         recipient=row.recipient,
@@ -268,12 +271,29 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
 SALON_KINDS = frozenset(_TEXTS) | {campaign_service.KIND, WAITLIST_OFFER_KIND, CLIENT_PORTAL_KIND}
 
 
+class _Skip:
+    """No sender for this row: a salon kind on Telegram must never fall back to the service bot."""
+
+    def __init__(self, name: str, error: str):
+        self.name, self._error = name, error
+
+    def send(self, message: OutboundMessage) -> DeliveryResult:
+        return DeliveryResult("skipped", self.name, error=self._error)
+
+
 def _transport_for(db: Session, row: NotificationOutbox):
     transport = get_notification_transport()
+    salon_chat = row.channel == "telegram" and row.kind in SALON_KINDS
     # capture and the pilot switch-off stay in front of any salon account
     if transport.name != "live" or row.business_id is None or row.kind not in SALON_KINDS:
         return transport
-    return channel_accounts.salon_transport(db, row.business_id, row.channel) or transport
+    salon = channel_accounts.salon_transport(db, row.business_id, row.channel)
+    if salon is not None:
+        return salon
+    if salon_chat:
+        # a Telegram user id is the same for every bot: the Xtrix bot would reach the same person
+        return _Skip(transport.name, "pilot_delivery_disabled" if settings.pilot_mode_enabled else "salon_bot_unavailable")
+    return transport
 
 
 def send_outbox_message(db: Session, row: NotificationOutbox) -> DeliveryResult:
