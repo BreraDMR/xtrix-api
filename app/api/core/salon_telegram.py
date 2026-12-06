@@ -194,7 +194,7 @@ def handle_update(db: Session, account: BusinessChannelAccount, update: Any) -> 
     client = _use_token(db, account.business_id, argument.strip())
     if client is None:
         return _reply(chat["id"], _TEXTS["bad_link"][language])
-    _link(db, account.business_id, client.id, chat["id"], sender.get("username"), language)
+    link_chat(db, account.business_id, client.id, chat["id"], sender.get("username"), language)
     business = db.get(Business, account.business_id)
     return _reply(chat["id"], _TEXTS["linked"][language].format(salon=business.name if business else ""))
 
@@ -217,7 +217,8 @@ def _use_token(db: Session, business_id: int, token: str) -> Optional[Client]:
     return client
 
 
-def _link(db: Session, business_id: int, client_id: int, chat_id: int, username: Any, language: str) -> None:
+def link_chat(db: Session, business_id: int, client_id: int, chat_id: int, username: Any = None,
+              language: Optional[str] = None) -> None:
     # one chat per client and one client per chat in a salon: the newest link wins on both sides
     db.query(ClientTelegramLink).filter(
         ClientTelegramLink.business_id == business_id,

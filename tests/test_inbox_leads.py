@@ -10,7 +10,7 @@ from tests.test_salon_telegram_messages import (  # noqa: F401 - fixtures
 )
 
 
-def _lead(client, salon, live, chat_id=888):
+def _lead(client, salon, live, chat_id=888):  # noqa: F811
     account_id = _bot(client, salon)
     _write(client, account_id, _secret(live), "Hi, do you do lashes?", chat_id=chat_id, name="Olga")
     return _ok(client.get("/inbox/conversations", headers=salon["headers"]))[0]["id"]

@@ -34,3 +34,7 @@ class InboxReplyIn(BaseModel):
         if not value.strip():
             raise ValueError("Must not be empty")
         return value.strip()
+
+
+class InboxAttachClientIn(BaseModel):
+    client_id: int

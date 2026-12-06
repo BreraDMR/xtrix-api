@@ -4,14 +4,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api import deps
-from app.api.core import inbox
+from app.api.core import inbox, salon_telegram
+from app.api.core.permissions import get_business_client_ids
 from app.api.core.i18n import _
 from app.api.core.notification_access import notification_business_id
 from app.api.middleware.rate_limit import SENSITIVE_LIMIT, limiter
 from app.db.models.client import Client
 from app.db.models.conversation import Conversation, ConversationMessage
 from app.db.models.user import User
-from app.schemas.inbox import InboxMessageOut, InboxConversationOut, InboxReplyIn
+from app.schemas.inbox import InboxAttachClientIn, InboxConversationOut, InboxMessageOut, InboxReplyIn
 
 router = APIRouter()
 
@@ -78,3 +79,30 @@ def answer_conversation(
     db.commit()
     return InboxMessageOut(id=message.id, direction=message.direction, text=message.text,
                                   status=message.status, error=message.error, created_at=message.created_at)
+
+
+@router.post("/conversations/{conversation_id}/client", response_model=InboxConversationOut)
+def attach_client(
+    conversation_id: int,
+    payload: InboxAttachClientIn,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    """Attach a lead (or move a conversation) to a client card of this salon; the chat gets linked too."""
+    business_id = notification_business_id(db, current_user, locale)
+    conversation = _own(db, business_id, conversation_id, locale, lock=True)
+    clients = get_business_client_ids(db, business_id)
+    person = db.get(Client, payload.client_id)
+    if person is None or getattr(person, "deleted_at", None) is not None or (
+            clients is not None and payload.client_id not in clients):
+        raise HTTPException(status_code=404, detail=_("client_not_found", locale))
+    conversation.client_id = person.id
+    if conversation.channel == "telegram" and conversation.external_chat_id.lstrip("-").isdigit():
+        # visit messages reach this chat from now on
+        salon_telegram.link_chat(db, business_id, person.id, int(conversation.external_chat_id))
+    db.commit()
+    return InboxConversationOut(id=conversation.id, channel=conversation.channel, client_id=person.id,
+                                client_name=person.full_name, title=conversation.title,
+                                last_text=conversation.last_text, last_message_at=conversation.last_message_at,
+                                unread=conversation.unread)
