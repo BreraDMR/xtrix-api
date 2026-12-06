@@ -144,3 +144,21 @@ class SalaryPaymentOut(SalaryPaymentBase):
 class SalaryCalculationDetail(SalaryCalculationOut):
     adjustments: list[SalaryAdjustmentOut] = Field(default_factory=list, description="Bonuses/penalties")
     payments: list[SalaryPaymentOut] = Field(default_factory=list, description="Payments")
+
+
+class SalaryLineOut(BaseModel):
+    """F2: one own service of a completed visit in a payroll calculation."""
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    visit_id: Optional[int] = None
+    visit_item_id: Optional[int] = None
+    service_id: Optional[int] = None
+    service_name: Optional[str] = None
+    visit_date: UtcDatetime
+    currency: str
+    price: float
+    base: float = Field(..., description="The service's part of what the visit was paid, or its price when marked")
+    kind: Literal['percent', 'fixed']
+    value: float = Field(..., description="The percent, or the fixed sum per service")
+    amount: float
+    marks: List[str] = Field(default_factory=list, description="payment_missing, payment_review, rule_currency")

@@ -12,7 +12,8 @@ from app.db.models.user import User
 from app.db.models.employee import Employee
 from app.schemas.employee import EmployeeCreate, EmployeeUpdate, EmployeeOut, EmployeeCreateWithUser, EmployeeCreateResponse
 from app.schemas.salary import (
-    SalaryCalculationOut, 
+    SalaryCalculationOut,
+    SalaryLineOut,
     SalaryCalculationUpdate,
     CalculateSalaryRequest,
     SalaryCalculationDetail,
@@ -946,6 +947,25 @@ def get_salary_adjustments(
         raise HTTPException(status_code=404, detail=_("salary_calculation_not_found", locale))
     adjustments = crud_salary.list_salary_adjustments(db, salary_id, adjustment_type)
     return adjustments
+@router.get("/{employee_id}/salary/{salary_id}/lines", response_model=List[SalaryLineOut],
+            summary="The lines of a salary calculation: one per own service of a counted visit (F2)")
+@_salary_operation
+def get_salary_lines(
+    employee_id: int,
+    salary_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    from app.db.models.salary_calculation_line import SalaryCalculationLine
+    _employee_for_viewer(db, current_user, employee_id, locale)
+    salary = crud_salary.get_salary_calculation(db=db, salary_id=salary_id, employee_id=employee_id)
+    if not salary:
+        raise HTTPException(status_code=404, detail=_("salary_calculation_not_found", locale))
+    return db.query(SalaryCalculationLine).filter(SalaryCalculationLine.salary_calculation_id == salary.id).order_by(
+        SalaryCalculationLine.visit_date, SalaryCalculationLine.id).all()
+
+
 @router.delete("/{employee_id}/salary/{salary_id}/adjustments/{adjustment_id}", summary="Delete salary adjustment")
 @_salary_operation
 def delete_salary_adjustment(

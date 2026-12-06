@@ -400,6 +400,39 @@ def _rule_commission(rules, unit, items, ratio, flags, visit_id):
     return total
 
 
+def _write_lines(db, calc, counted, rules, commission_rate, found):
+    """F2: one line per own service of each counted visit, written again on every recount. The commission stays
+    counted on the sum (rounded once), so the lines' amounts may differ from it by rounding cents."""
+    from app.db.models.salary_calculation_line import SalaryCalculationLine
+    from app.db.models.service import Service
+    db.flush()
+    db.query(SalaryCalculationLine).filter(SalaryCalculationLine.salary_calculation_id == calc.id).delete(
+        synchronize_session=False)
+    marks = {}
+    for kind in ('payment_missing', 'payment_review', 'rule_currency'):
+        for visit_id in found.get(kind, []):
+            marks.setdefault(visit_id, []).append(kind)
+    ids = {sid for visit in counted.values() for _, sid in visit['items'] if sid is not None}
+    names = {row.id: row.name for row in db.query(Service.id, Service.name).filter(Service.id.in_(ids))} if ids else {}
+    cent = Decimal('.01')
+    for visit_id in sorted(counted, key=lambda vid: (counted[vid]['date'], vid)):
+        visit = counted[visit_id]
+        for (price, service_id), item_id in zip(visit['items'], visit['item_ids']):
+            price = amount(price)
+            base = (price * visit.get('ratio', Decimal(1))).quantize(cent, rounding=ROUND_HALF_UP)
+            pay = rules.pay(service_id) if rules is not None else {'kind': 'percent', 'value': commission_rate}
+            value = Decimal(str(pay['value']))
+            if pay['kind'] == 'percent':
+                total = (base * value / 100).quantize(cent, rounding=ROUND_HALF_UP)
+            else:
+                total = value if rules.currency == calc.currency else Decimal(0)
+            db.add(SalaryCalculationLine(
+                salary_calculation_id=calc.id, visit_id=visit_id, visit_item_id=item_id, service_id=service_id,
+                service_name=names.get(service_id) or visit.get('name'), visit_date=visit['date'], currency=calc.currency,
+                price=price, base=base, kind=pay['kind'], value=value, amount=total, marks=marks.get(visit_id, [])))
+    db.flush()
+
+
 @_exact_context
 def calculate_salary(db: Session, employee_id: int, period_start: datetime,
                      period_end: datetime, calculated_by_id=None, notes=None, currency=None):
@@ -449,6 +482,7 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
     rows = db.query(Visit.id.label('visit_id'), Visit.status, Visit.currency_snapshot, Visit.client_id, Visit.tip_amount,
         Visit.specialist_id, Visit.price.label('parent_price'), VisitItem.id.label('item_id'),
         Visit.service_id.label('parent_service'), VisitItem.service_id.label('item_service'),
+        Visit.date_start, Visit.service_name,
         VisitItem.specialist_id.label('item_specialist'), VisitItem.price.label('item_price')).outerjoin(
         VisitItem, VisitItem.visit_id == Visit.id).filter(
         Visit.business_id == business_id, Visit.deleted_at.is_(None),
@@ -459,16 +493,19 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
     for row in rows:
         entry = visits.setdefault(row.visit_id, {'status': row.status, 'currency': row.currency_snapshot,
                                                  'client_id': row.client_id, 'specialist_id': row.specialist_id,
-                                                 'tip': row.tip_amount, 'prices': [], 'all': [], 'items': []})
+                                                 'tip': row.tip_amount, 'prices': [], 'all': [], 'items': [],
+                                                 'date': row.date_start, 'name': row.service_name, 'item_ids': []})
         if row.item_id is None:
             entry['prices'].append(row.parent_price)
             entry['all'].append(row.parent_price)
             entry['items'].append((row.parent_price, row.parent_service))
+            entry['item_ids'].append(None)
         else:
             entry['all'].append(row.item_price)
             if row.item_specialist == employee.employee_user_id:
                 entry['prices'].append(row.item_price)
                 entry['items'].append((row.item_price, row.item_service))
+                entry['item_ids'].append(row.item_id)
     rule_visits = []
     gross = {}; invalid = []; flagged = {}
     for visit_id, visit in visits.items():
@@ -485,8 +522,9 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
                 if flag:
                     flagged.setdefault(unit, {}).setdefault(flag, []).append(visit_id)
             gross[unit] = gross.get(unit, Decimal(0)) + value
+            visit['ratio'] = value / own if own else Decimal(0)
             if snapshot is not None:
-                rule_visits.append((visit_id, unit, visit['items'], value / own if own else Decimal(0)))
+                rule_visits.append((visit_id, unit, visit['items'], visit['ratio']))
         except PayrollError:
             invalid.append(visit_id)
     if invalid:
@@ -560,6 +598,7 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
     found = flagged.get(currency, {})
     calc.warnings = {kind: sorted(found.get(kind, [])) for kind in PAYMENT_WARNINGS}
     calc.rule_applied = applied
+    _write_lines(db, calc, counted, rules, commission_rate, found)
     _attendance_and_minimum(db, calc, period.rule_snapshot, business_id, employee.employee_user_id,
                             period_start, period_end, calculated_by_id)
     # tips before materials: the materials deduction may only take what the pay with tips leaves
