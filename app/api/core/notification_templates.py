@@ -138,6 +138,14 @@ def sign(language: str, team: str) -> str:
     return _SIGN[language].format(team=team)
 
 
+# under the reminder in the salon's bot (C2)
+_BUTTONS = {
+    "en": ("Confirm", "Manage booking"),
+    "ru": ("Подтвердить", "Управление записью"),
+    "cz": ("Potvrdit", "Spravovat rezervaci"),
+}
+
+
 _UNSUBSCRIBE = {
     "en": "You are receiving this because you agreed to marketing emails from {team}. Unsubscribe: {link}",
     "ru": "Вы получили это письмо, потому что согласились на маркетинговые рассылки {team}. Отписаться: {link}",
@@ -256,8 +264,13 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
     subject = fill(subject, values)
     body = with_footer(fill(body, values), language)
     if row.channel == "telegram":
-        # a chat gets the subject as its first line and no HTML
-        return OutboundMessage(channel="telegram", recipient=row.recipient, subject=subject, text=f"{subject}\n\n{body}")
+        # a chat gets the subject as its first line and no HTML; the reminder asks for a confirmation
+        buttons = None
+        if row.kind == "booking_reminder":
+            confirm, manage = _BUTTONS[language]
+            buttons = [[{"text": confirm, "data": f"confirm:{visit.id}"}, {"text": manage, "url": link}]]
+        return OutboundMessage(channel="telegram", recipient=row.recipient, subject=subject,
+                               text=f"{subject}\n\n{body}", data={"buttons": buttons} if buttons else None)
     return OutboundMessage(
         channel=row.channel,
         recipient=row.recipient,

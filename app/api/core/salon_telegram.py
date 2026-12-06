@@ -37,6 +37,16 @@ _TEXTS = {
         "ru": "Готово: {salon} будет присылать сюда сообщения о ваших записях.",
         "cz": "Hotovo: {salon} vám sem bude posílat zprávy o rezervacích.",
     },
+    "confirmed": {
+        "en": "Thank you, your visit is confirmed.",
+        "ru": "Спасибо, визит подтверждён.",
+        "cz": "Děkujeme, návštěva je potvrzena.",
+    },
+    "cannot_confirm": {
+        "en": "This visit can't be confirmed any more.",
+        "ru": "Этот визит уже нельзя подтвердить.",
+        "cz": "Tuto návštěvu už nelze potvrdit.",
+    },
     "bad_link": {
         "en": "This link no longer works. Open the bot again from your booking page.",
         "ru": "Эта ссылка больше не работает. Откройте бота заново со страницы записи.",
@@ -92,7 +102,7 @@ def verify(row: BusinessChannelAccount) -> DeliveryResult:
         return DeliveryResult("failed", PROVIDER, error="telegram_bot_mismatch")
     secret = secrets.token_urlsafe(32)
     hooked = _call(token, "setWebhook", {"url": webhook_url(row.id), "secret_token": secret,
-                                          "allowed_updates": ["message"], "drop_pending_updates": True})
+                                          "allowed_updates": ["message", "callback_query"], "drop_pending_updates": True})
     if hooked is None:
         return DeliveryResult("failed", PROVIDER, error="telegram_webhook_failed")
     row.webhook_secret_hash = _hash(secret)
@@ -144,6 +154,10 @@ def handle_update(db: Session, account: BusinessChannelAccount, update: Any) -> 
     """Act on one update of the salon's bot; the caller commits. Anything else is ignored for now."""
     if not isinstance(update, dict) or not isinstance(update.get("update_id"), int):
         return None
+    if isinstance(update.get("callback_query"), dict):
+        if not _first_time(db, account.id, update["update_id"]):
+            return None
+        return _on_button(db, account, update["callback_query"])
     message = update.get("message")
     if not isinstance(message, dict):
         return None
@@ -193,3 +207,28 @@ def _link(db: Session, business_id: int, client_id: int, chat_id: int, username:
     db.flush()
     db.add(ClientTelegramLink(business_id=business_id, client_id=client_id, chat_id=chat_id, language=language,
                               username=username[:64] if isinstance(username, str) else None))
+
+
+def _on_button(db: Session, account: BusinessChannelAccount, press: dict) -> Optional[dict]:
+    """"Confirm" under a reminder: only the client's own linked chat, only their visit in this salon."""
+    from app.api.core.booking_manage_policy import confirmation_block_reason
+    from app.db.models.visit import Visit
+
+    if not isinstance(press.get("id"), str):
+        return None
+    sender = press.get("from") if isinstance(press.get("from"), dict) else {}
+    language = _language(sender.get("language_code"))
+    answer = {"method": "answerCallbackQuery", "callback_query_id": press["id"]}
+    action, _, raw_id = str(press.get("data") or "").partition(":")
+    if action != "confirm" or not raw_id.isdigit() or not isinstance(sender.get("id"), int):
+        return answer
+    visit = db.execute(select(Visit).where(Visit.id == int(raw_id), Visit.business_id == account.business_id,
+                                           Visit.deleted_at.is_(None)).with_for_update()).scalar_one_or_none()
+    if visit is None or chat_of(db, account.business_id, visit.client_id) != sender["id"]:
+        # someone else's visit, or a chat that isn't this client's: say nothing about it
+        return {**answer, "text": _TEXTS["cannot_confirm"][language]}
+    if confirmation_block_reason(visit) is not None:
+        return {**answer, "text": _TEXTS["cannot_confirm"][language]}
+    if visit.client_confirmed_at is None:
+        visit.client_confirmed_at = utcnow()
+    return {**answer, "text": _TEXTS["confirmed"][language]}

@@ -31,7 +31,7 @@ def _deliver_reminder(db, visit_id):
                                  now=row.scheduled_at + timedelta(minutes=1))
 
 
-def test_the_reminder_has_confirm_and_manage_buttons(client, db, live, salon):
+def test_the_reminder_has_confirm_and_manage_buttons(client, db, live, salon):  # noqa: F811
     _bot(client, salon)
     visit = _visit(client, salon, _client(client, db, salon))
     _deliver_reminder(db, visit["id"])
@@ -41,7 +41,7 @@ def test_the_reminder_has_confirm_and_manage_buttons(client, db, live, salon):
     assert "/manage#token=" in buttons[1]["url"]
 
 
-def test_the_client_confirms_from_the_chat(client, db, live, salon):
+def test_the_client_confirms_from_the_chat(client, db, live, salon):  # noqa: F811
     account_id = _bot(client, salon)
     visit = _visit(client, salon, _client(client, db, salon))
     answer = _ok(_press(client, account_id, _secret(live), f"confirm:{visit['id']}"))
@@ -52,7 +52,7 @@ def test_the_client_confirms_from_the_chat(client, db, live, salon):
     assert _ok(_press(client, account_id, _secret(live), f"confirm:{visit['id']}")) == {"ok": True}
 
 
-def test_another_chat_can_not_confirm_someone_elses_visit(client, db, live, salon):
+def test_another_chat_can_not_confirm_someone_elses_visit(client, db, live, salon):  # noqa: F811
     account_id = _bot(client, salon)
     visit = _visit(client, salon, _client(client, db, salon))
     _client(client, db, salon, email="petra@seznam.cz", chat_id=777)
@@ -62,7 +62,7 @@ def test_another_chat_can_not_confirm_someone_elses_visit(client, db, live, salo
     assert db.get(Visit, visit["id"]).client_confirmed_at is None
 
 
-def test_a_started_visit_is_not_confirmed(client, db, live, salon):
+def test_a_started_visit_is_not_confirmed(client, db, live, salon):  # noqa: F811
     account_id = _bot(client, salon)
     visit = _visit(client, salon, _client(client, db, salon))
     row = db.get(Visit, visit["id"])
@@ -73,7 +73,7 @@ def test_a_started_visit_is_not_confirmed(client, db, live, salon):
     assert db.get(Visit, visit["id"]).client_confirmed_at is None
 
 
-def test_the_bot_listens_to_button_presses(client, db, live, salon):
+def test_the_bot_listens_to_button_presses(client, db, live, salon):  # noqa: F811
     _bot(client, salon)
     hook = [body for url, body in live if url.endswith("/setWebhook")][-1]
     assert hook["allowed_updates"] == ["message", "callback_query"]
