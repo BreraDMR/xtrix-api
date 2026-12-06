@@ -134,6 +134,21 @@ def chat_of(db: Session, business_id: int, client_id: int) -> Optional[int]:
     )).scalar_one_or_none()
 
 
+def client_of_chat(db: Session, business_id: int, chat_id: int) -> Optional[int]:
+    return db.execute(select(ClientTelegramLink.client_id).where(
+        ClientTelegramLink.business_id == business_id, ClientTelegramLink.chat_id == chat_id,
+    )).scalar_one_or_none()
+
+
+def _to_inbox(db: Session, business_id: int, chat_id: int, text: str, sender: dict) -> None:
+    from app.api.core import inbox
+
+    name = " ".join(str(sender.get(key) or "").strip() for key in ("first_name", "last_name")).strip()
+    title = name or (f"@{sender['username']}" if isinstance(sender.get("username"), str) else "")
+    inbox.record_inbound(db, business_id, "telegram", str(chat_id), text, title=title,
+                         client_id=client_of_chat(db, business_id, chat_id))
+
+
 def secret_matches(row: BusinessChannelAccount, given: str) -> bool:
     return bool(row.webhook_secret_hash) and hmac.compare_digest(_hash(given), row.webhook_secret_hash)
 
@@ -169,6 +184,10 @@ def handle_update(db: Session, account: BusinessChannelAccount, update: Any) -> 
         return None
     text = message.get("text") if isinstance(message.get("text"), str) else ""
     command, _, argument = text.strip().partition(" ")
+    if not text.strip().startswith("/"):
+        if text.strip():
+            _to_inbox(db, account.business_id, chat["id"], text.strip(), sender)
+        return None
     if command != "/start" or not argument.strip():
         return None
     language = _language(sender.get("language_code"))

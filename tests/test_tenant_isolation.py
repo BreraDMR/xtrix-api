@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from app.main import app
-from tests.tenant_world import MARKER, add_channel_account, add_invoice, add_message_template, build_tenant
+from tests.tenant_world import MARKER, add_channel_account, add_conversation, add_invoice, add_message_template, build_tenant
 
 SPEC = app.openapi()
 
@@ -46,6 +46,7 @@ def _ids(a):
         # only the isolation world has an invoice; other sweeps fall back to an unknown id
         **({"invoice_id": a["invoice"]["id"]} if "invoice" in a else {}),
         **({"channel_account_id": a["channel_account"]["id"]} if "channel_account" in a else {}),
+        **({"conversation_id": a["conversation"]["id"]} if "conversation" in a else {}),
     }
 
 
@@ -155,6 +156,7 @@ def world(client, db, make_user, headers_for):
     add_invoice(db, a)
     add_channel_account(db, a)
     add_message_template(db, a)
+    add_conversation(db, a)
     return a, b
 
 
@@ -190,7 +192,8 @@ def test_tenant_isolation_sweep(world, db, make_user, headers_for):
                 f"/products/{ids['product_id']}", f"/expenses/{ids['expense_id']}",
                 f"/employees/{ids['employee_id']}", f"/businesses/{ids['business_id']}",
                 # A's channel account must survive B's DELETE with A's id
-                "/channels/accounts", "/businesses/me/message-templates"]
+                "/channels/accounts", "/businesses/me/message-templates",
+                "/inbox/conversations"]
     r = client.get(f"/subscriptions/invoices/{ids['invoice_id']}/pdf", headers=a["headers"])
     assert r.status_code == 200 and r.content.startswith(b"%PDF"), f"control invoice: {r.status_code}"
     before = {}

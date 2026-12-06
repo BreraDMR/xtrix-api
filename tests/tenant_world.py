@@ -145,3 +145,15 @@ def add_message_template(db, tenant):
     db.add(MessageTemplate(business_id=tenant["business"]["id"], kind="booking_reminder", language="en",
                            subject=f"{MARKER} reminder", body=f"{MARKER} says hi, {{name}}"))
     db.commit()
+
+
+def add_conversation(db, tenant):
+    """A lead writing to A's salon; B must not read it or answer it."""
+    from app.db.models.conversation import Conversation, ConversationMessage
+    row = Conversation(business_id=tenant["business"]["id"], channel="telegram", external_chat_id="424242",
+                       title=f"{MARKER} lead", last_text=f"{MARKER} question", unread=1)
+    db.add(row)
+    db.flush()
+    db.add(ConversationMessage(conversation_id=row.id, direction="in", text=f"{MARKER} question", status="received"))
+    db.commit()
+    tenant["conversation"] = {"id": row.id}

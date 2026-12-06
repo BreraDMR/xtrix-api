@@ -15,7 +15,7 @@ from app.api.v1.endpoints import (
     questionnaire_answers, questionnaire_attachments, public_booking_manage, service_payments,
     notification_settings, notification_deliveries, business_features, password_reset, client_portal, waitlist, gifts,
     campaigns, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push, telegram, platform, payment_connect,
-    channel_accounts, message_templates, salon_telegram,
+    channel_accounts, message_templates, salon_telegram, inbox,
 )
 from app.api.core import error_handlers
 from app.api.core.features import require_feature
@@ -198,6 +198,7 @@ app.include_router(platform.router, prefix="/platform", tags=["platform"])
 app.include_router(payment_connect.router, prefix="/payments/connect", tags=["payments"])
 app.include_router(channel_accounts.router, prefix="/channels", tags=["channels"])
 app.include_router(salon_telegram.router, prefix="/public/telegram", tags=["channels"])
+app.include_router(inbox.router, prefix="/inbox", tags=["inbox"])
 app.include_router(analytics.router, prefix="/analytics", tags=["analytics"])
 app.include_router(audit.router, prefix="/audit", tags=["audit"])
 app.include_router(archiving.router, prefix="/archiving", tags=["archiving"])

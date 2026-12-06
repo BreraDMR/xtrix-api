@@ -4951,54 +4951,56 @@
         "title": "ConversationCreate",
         "type": "object"
       },
-      "ConversationOut": {
+      "ConversationMessageOut": {
         "properties": {
-          "archived_at": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "direction": {
+            "title": "Direction",
+            "type": "string"
+          },
+          "error": {
             "anyOf": [
               {
-                "format": "date-time",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Archived At"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
+            "title": "Error"
           },
           "id": {
-            "format": "uuid",
             "title": "Id",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
             "type": "string"
           },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "updated_at": {
-            "format": "date-time",
-            "title": "Updated At",
+          "text": {
+            "title": "Text",
             "type": "string"
           }
         },
         "required": [
           "id",
-          "title",
-          "created_at",
-          "updated_at"
+          "direction",
+          "text",
+          "status",
+          "created_at"
         ],
-        "title": "ConversationOut",
+        "title": "ConversationMessageOut",
         "type": "object"
       },
       "ConversationPage": {
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/ConversationOut"
+              "$ref": "#/components/schemas/app__schemas__assistant_conversation__ConversationOut"
             },
             "title": "Items",
             "type": "array"
@@ -5044,6 +5046,20 @@
           "title"
         ],
         "title": "ConversationRename",
+        "type": "object"
+      },
+      "ConversationReplyIn": {
+        "properties": {
+          "text": {
+            "maxLength": 4096,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "ConversationReplyIn",
         "type": "object"
       },
       "CreateClientPlanned": {
@@ -24647,6 +24663,110 @@
         },
         "title": "WorkScheduleUpdate",
         "type": "object"
+      },
+      "app__schemas__assistant_conversation__ConversationOut": {
+        "properties": {
+          "archived_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ConversationOut",
+        "type": "object"
+      },
+      "app__schemas__inbox__ConversationOut": {
+        "properties": {
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "client_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Name"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_message_at": {
+            "format": "date-time",
+            "title": "Last Message At",
+            "type": "string"
+          },
+          "last_text": {
+            "title": "Last Text",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unread": {
+            "title": "Unread",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "channel",
+          "title",
+          "last_text",
+          "last_message_at",
+          "unread"
+        ],
+        "title": "ConversationOut",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -26374,7 +26494,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConversationOut"
+                  "$ref": "#/components/schemas/app__schemas__assistant_conversation__ConversationOut"
                 }
               }
             },
@@ -26448,7 +26568,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConversationOut"
+                  "$ref": "#/components/schemas/app__schemas__assistant_conversation__ConversationOut"
                 }
               }
             },
@@ -26512,7 +26632,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConversationOut"
+                  "$ref": "#/components/schemas/app__schemas__assistant_conversation__ConversationOut"
                 }
               }
             },
@@ -36376,6 +36496,204 @@
         "summary": "Update Expense",
         "tags": [
           "expenses"
+        ]
+      }
+    },
+    "/inbox/conversations": {
+      "get": {
+        "operationId": "list_conversations_inbox_conversations_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/app__schemas__inbox__ConversationOut"
+                  },
+                  "title": "Response List Conversations Inbox Conversations Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Conversations",
+        "tags": [
+          "inbox"
+        ]
+      }
+    },
+    "/inbox/conversations/{conversation_id}/messages": {
+      "get": {
+        "description": "The last 200 messages, oldest first; reading them marks the conversation read.",
+        "operationId": "conversation_messages_inbox_conversations__conversation_id__messages_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConversationMessageOut"
+                  },
+                  "title": "Response Conversation Messages Inbox Conversations  Conversation Id  Messages Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Conversation Messages",
+        "tags": [
+          "inbox"
+        ]
+      },
+      "post": {
+        "description": "Send an answer through the salon's own account; what happened is kept with it.",
+        "operationId": "answer_conversation_inbox_conversations__conversation_id__messages_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationReplyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationMessageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Answer Conversation",
+        "tags": [
+          "inbox"
         ]
       }
     },
