@@ -16,8 +16,8 @@ depends_on = None
 def upgrade():
     op.add_column('salary_calculations', sa.Column('status', sa.String(10), nullable=False, server_default='draft'))
     op.add_column('salary_calculations', sa.Column('accrued_at', sa.DateTime(), nullable=True))
-    op.add_column('salary_calculations', sa.Column('accrued_by_id', sa.Integer(),
-                                                   sa.ForeignKey('users.id', ondelete='SET NULL'), nullable=True))
+    # no foreign key: dropping one on the rollback would wait on every open read of users
+    op.add_column('salary_calculations', sa.Column('accrued_by_id', sa.Integer(), nullable=True))
     op.add_column('salary_calculations', sa.Column('accrued_total', sa.Numeric(18, 2), nullable=True))
     op.add_column('salary_calculations', sa.Column('accrued_lines', postgresql.JSONB(), nullable=True))
     op.create_check_constraint('ck_salary_calculations_status', 'salary_calculations', "status IN ('draft', 'accrued')")

@@ -42,7 +42,7 @@ class SalaryCalculation(Base):
     # F3a: draft until accrued; the accrual keeps the total and the lines [{visit_id, visit_item_id, amount}]
     status = Column(String(10), nullable=False, default='draft', server_default='draft')
     accrued_at = Column(DateTime, nullable=True)
-    accrued_by_id = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    accrued_by_id = Column(Integer, nullable=True)  # the user id; no FK, see migration 0123
     accrued_total = Column(Numeric(18, 2), nullable=True)
     accrued_lines = Column(JSONB, nullable=True)
     calculated_at = Column(DateTime, default=utcnow, nullable=False, index=True)
