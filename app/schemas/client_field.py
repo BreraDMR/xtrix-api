@@ -1,0 +1,79 @@
+from typing import Any, Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+ClientFieldKind = Literal["text", "number", "select", "multiselect", "date", "datetime", "checkbox"]
+MAX_OPTIONS = 50
+
+
+def _label(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return value
+    value = " ".join(value.split())
+    if not value:
+        raise ValueError("Must not be empty")
+    return value
+
+
+def _options(value: Optional[list[str]]) -> Optional[list[str]]:
+    if value is None:
+        return value
+    cleaned = [" ".join(item.split()) for item in value]
+    if any(not item or len(item) > 80 for item in cleaned):
+        raise ValueError("Each choice: 1 to 80 characters")
+    if len({item.casefold() for item in cleaned}) != len(cleaned):
+        raise ValueError("Choices must differ")
+    return cleaned
+
+
+class ClientFieldCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    label: str = Field(max_length=80)
+    kind: ClientFieldKind
+    # choices of a select or multiselect field
+    options: Optional[list[str]] = Field(default=None, max_length=MAX_OPTIONS)
+    required: bool = False
+    in_card: bool = True
+
+    _label = field_validator("label")(_label)
+    _options = field_validator("options")(_options)
+
+
+class ClientFieldUpdate(BaseModel):
+    """The type stays: values already saved were checked against it."""
+    model_config = ConfigDict(extra="forbid")
+
+    label: Optional[str] = Field(default=None, max_length=80)
+    options: Optional[list[str]] = Field(default=None, max_length=MAX_OPTIONS)
+    required: Optional[bool] = None
+    in_card: Optional[bool] = None
+    position: Optional[int] = Field(default=None, ge=0, le=1000)
+
+    _label = field_validator("label")(_label)
+    _options = field_validator("options")(_options)
+
+
+class ClientFieldOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    label: str
+    kind: ClientFieldKind
+    options: Optional[list[str]] = None
+    required: bool
+    in_card: bool
+    position: int
+
+
+class ClientFieldValueOut(BaseModel):
+    field_id: int
+    # text, number, choice, list of choices, ISO date or date-time, or true/false - by the field's kind
+    value: Any
+
+
+class ClientFieldValuesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # field id -> value; null or empty clears the value
+    values: dict[str, Any] = Field(max_length=100)

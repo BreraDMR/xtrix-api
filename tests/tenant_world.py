@@ -84,6 +84,10 @@ def build_tenant(client, make_user, headers_for, name, phone_prefix):
     t["payment"] = _ok(client.post(f"{sal}/payments", json={
         "amount": 100, "payment_date": datetime.utcnow().isoformat(), "payment_method": "cash", "notes": f"{name} payment",
     }, headers=h), "salary payment")
+    t["client_field"] = _ok(client.post("/businesses/me/client-fields", json={
+        "label": f"{name} Allergy", "kind": "text"}, headers=h), "client field")
+    _ok(client.put(f"/clients/{t['client']['id']}/fields", json={
+        "values": {str(t["client_field"]["id"]): f"{name} latex"}}, headers=h), "client field value")
     return t
 
 

@@ -67,7 +67,7 @@ def test_a_required_field_cannot_be_cleared_and_empty_clears_others(client, make
     assert client.put(f"/clients/{cid}/fields", json={"values": {str(opt["id"]): None}},
                       headers=h).status_code == 200
     got = {v["field_id"] for v in client.get(f"/clients/{cid}/fields", headers=h).json()}
-    assert got == {req["id"]}
+    assert got & {req["id"], opt["id"]} == {req["id"]}
 
 
 def test_field_settings_are_the_owners_and_labels_are_unique(client, make_user, headers_for):
@@ -99,3 +99,13 @@ def test_another_salon_sees_nothing(client, make_user, headers_for):
     r = client.put(f"/clients/{b['client']['id']}/fields", json={"values": {str(field["id"]): "x"}},
                    headers=b["headers"])
     assert r.status_code in (404, 422)
+
+
+def test_staff_read_the_fields_but_do_not_configure_them(client, db, make_user, headers_for):
+    from app.db.models.user import User
+
+    a = build_tenant(client, make_user, headers_for, "Alpha", "+42070087")
+    staff = headers_for(db.get(User, a["employee_user_id"]))
+    assert client.get(BASE, headers=staff).status_code == 200
+    assert client.post(BASE, json={"label": "Mine", "kind": "text"}, headers=staff).status_code == 403
+    assert client.delete(f"{BASE}/{a['client_field']['id']}", headers=staff).status_code == 403

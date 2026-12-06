@@ -15,7 +15,7 @@ from app.api.v1.endpoints import (
     questionnaire_answers, questionnaire_attachments, public_booking_manage, service_payments,
     notification_settings, notification_deliveries, business_features, password_reset, client_portal, waitlist, gifts,
     campaigns, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push, telegram, platform, payment_connect,
-    channel_accounts, message_templates, salon_telegram, inbox, bulkgate_reports,
+    channel_accounts, message_templates, salon_telegram, inbox, bulkgate_reports, client_fields,
 )
 from app.api.core import error_handlers
 from app.api.core.features import require_feature
@@ -186,6 +186,7 @@ async def root():
 app.include_router(users.router, prefix="/users", tags=["users"])
 app.include_router(password_reset.router, prefix="/auth", tags=["auth"])
 app.include_router(clients.router, prefix="/clients", tags=["clients"])
+app.include_router(client_fields.values_router, prefix="/clients", tags=["clients"])
 app.include_router(client_notes.router, prefix="/clients", tags=["clients"])
 app.include_router(client_overview.router, prefix="/clients", tags=["clients"])
 app.include_router(services.router, prefix="/services", tags=["services"])
@@ -243,6 +244,7 @@ app.include_router(
     tags=["businesses"],
 )
 app.include_router(message_templates.router, prefix="/businesses/me/message-templates", tags=["businesses"])
+app.include_router(client_fields.router, prefix="/businesses/me/client-fields", tags=["businesses"])
 app.include_router(
     notification_deliveries.router,
     prefix="/businesses/me/notification-deliveries",
