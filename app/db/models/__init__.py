@@ -48,6 +48,7 @@ from app.db.models.business_payment_account import BusinessPaymentAccount
 from app.db.models.business_channel_account import BusinessChannelAccount
 from app.db.models.message_template import MessageTemplate
 from app.db.models.client_telegram_link import ClientTelegramLink, ClientTelegramLinkToken, SalonTelegramUpdate
+from app.db.models.conversation import Conversation, ConversationMessage
 from app.db.models.telegram_link import (
     TelegramJoinRequest, TelegramLink, TelegramLinkToken, TelegramLoginCode, TelegramUpdate,
 )

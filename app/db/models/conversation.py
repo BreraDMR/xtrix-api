@@ -1,0 +1,38 @@
+"""The salon's inbox (C5): one conversation per salon, channel and chat, and its messages."""
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+
+from app.api.core.clock import utcnow
+from app.db.base import Base
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+    __table_args__ = (UniqueConstraint("business_id", "channel", "external_chat_id", name="uq_conversations_chat"),)
+
+    id = Column(Integer, primary_key=True)
+    business_id = Column(Integer, ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True)
+    # no client yet: a lead from an unknown chat
+    client_id = Column(Integer, ForeignKey("clients.id", ondelete="SET NULL"), nullable=True, index=True)
+    channel = Column(String(16), nullable=False)
+    external_chat_id = Column(String(64), nullable=False)
+    # what the chat calls itself, for a lead without a client card
+    title = Column(String(120), nullable=False, default="")
+    last_text = Column(String(200), nullable=False, default="")
+    last_message_at = Column(DateTime, nullable=False, default=utcnow, index=True)
+    unread = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class ConversationMessage(Base):
+    __tablename__ = "conversation_messages"
+
+    id = Column(Integer, primary_key=True)
+    conversation_id = Column(Integer, ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False, index=True)
+    direction = Column(String(3), nullable=False)  # in | out
+    text = Column(Text, nullable=False)
+    # who answered from Xtrix; empty for the client's messages
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # outgoing: sent | captured | skipped | failed; incoming: received
+    status = Column(String(16), nullable=False)
+    error = Column(String(100), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)

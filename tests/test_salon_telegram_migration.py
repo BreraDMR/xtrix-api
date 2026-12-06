@@ -24,7 +24,7 @@ def test_downgrade_refuses_while_clients_have_linked_chats(db, client, make_user
         with pytest.raises(DBAPIError):
             command.downgrade(config, "0110_message_templates")
         with db.get_bind().connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0111_salon_telegram"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0112_conversations"
     finally:
         db.rollback()
         command.upgrade(config, "head")
@@ -32,6 +32,8 @@ def test_downgrade_refuses_while_clients_have_linked_chats(db, client, make_user
 
 def test_downgrade_without_links_goes_down_and_up(db, client, make_user, headers_for):
     _salon_and_client(client, make_user, headers_for)
+    # make_user's session still reads users; dropping a table with a key to users would wait on it
+    db.rollback()
     config = Config("alembic.ini")
     try:
         command.downgrade(config, "0110_message_templates")
