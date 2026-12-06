@@ -159,6 +159,8 @@ A salon plugs in its own bot (`telegram` / `telegram_bot` channel account). The 
 
 Once a client has linked their chat, every visit message (created, moved, cancelled, reminder) is also queued for that chat (`channel=telegram`, key `<email key>:tg`), and only there for a client without an email. It leaves through the salon's bot only; without a working bot the row is `skipped` with `salon_bot_unavailable`, never sent by the Xtrix service bot (a Telegram user id is the same for every bot). Capture and the pilot apply as for every channel.
 
+The Telegram reminder carries two buttons: "Confirm" (`confirm:<visit id>`) and "Manage booking" (the booking page link). A press confirms the visit only from the client's own linked chat, for their visit in this salon, and only while it can still be confirmed (same rule as the booking page); the bot's webhook gets `callback_query` updates for that.
+
 ### Message templates
 
 The owner rewrites the four visit messages (`booking_created`, `booking_reminder`, `booking_changed`, `booking_cancelled`) per language with `PUT /businesses/me/message-templates` (`kind`, `language`, `subject`, `body`), resets them with `DELETE ?kind=&language=` and previews them with `POST /businesses/me/message-templates/preview`. Only `{name}`, `{when}`, `{service}`, `{team}`, `{link}` and `{sign}` are accepted, and they are filled by plain substitution. Every visit message ends with "Sent from Xtrix" in the client's language, added by the renderer after the salon's text.
