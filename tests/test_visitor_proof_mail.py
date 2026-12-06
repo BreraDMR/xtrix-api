@@ -222,5 +222,5 @@ def test_worker_job_and_migration_guard(client, db, live, monkeypatch):
     db.close()
     with pytest.raises(DBAPIError, match='still queued'):
         command.downgrade(Config('alembic.ini'), '0090_visit_price_corrections')
-    assert db.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == '0121_payroll_planned'
+    assert db.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == '0122_payroll_lines'
     db.rollback()
