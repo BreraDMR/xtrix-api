@@ -32,7 +32,7 @@ def test_tips_are_off_by_default_and_the_field_is_refused(client, db, salon):
     visit = _paid_visit(client, db, salon, employee)
     refused = _tip(client, salon, visit, 20)
     assert refused.status_code == 409
-    assert refused.json()['detail']['code'] == 'tips_disabled'
+    assert refused.json()['error']['detail']['code'] == 'tips_disabled'
     assert db.get(Visit, visit['id']).tip_amount is None
 
 

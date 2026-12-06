@@ -29,6 +29,8 @@ class SalaryPeriodOut(BaseModel):
     commission_percentage: Decimal
     revenue_basis: Literal['paid', 'price'] = 'price'
     materials_mode: Literal['none', 'full', 'commission'] = 'none'
+    # the master's part of tips, %; null - tips were off when the period was first counted
+    tips_share: Optional[float] = None
     created_at: UtcDatetime
     created_by_id: Optional[int] = None
     model_config = ConfigDict(from_attributes=True)

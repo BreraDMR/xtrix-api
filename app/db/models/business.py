@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, DateTime, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, Integer, Numeric, String, Text
 from sqlalchemy.orm import relationship
 from app.db.base import Base
 from app.api.core.clock import utcnow
@@ -36,6 +36,9 @@ class Business(Base):
     noshow_rule_block_online = Column(Boolean, nullable=False, default=False, server_default="false")
     # payroll (F1.1): materials off the master's pay - none, the full cost, or cost x commission rate
     payroll_materials_mode = Column(String(12), nullable=False, default='none', server_default='none')
+    # tips (F1.1): the visit's tip field is off unless the salon switches it on; the master's part, %
+    tips_enabled = Column(Boolean, nullable=False, default=False, server_default='false')
+    payroll_tips_share = Column(Numeric(5, 2), nullable=False, default=100, server_default='100')
     # a demo / load-test salon (scripts/seed_load_salon.py); never set through the API
     is_demo = Column(Boolean, nullable=False, default=False, server_default="false")
     created_at = Column(DateTime, default=utcnow, index=True)

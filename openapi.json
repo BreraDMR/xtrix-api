@@ -12266,6 +12266,7 @@
         "type": "object"
       },
       "PayrollSettingsIn": {
+        "description": "Only the fields sent change. A field sent as null is refused (the defaults are not validated).",
         "properties": {
           "materials_mode": {
             "description": "none | full | commission",
@@ -12276,11 +12277,20 @@
             ],
             "title": "Materials Mode",
             "type": "string"
+          },
+          "tips_enabled": {
+            "description": "Show the tip field on visits and count tips in payroll",
+            "title": "Tips Enabled",
+            "type": "boolean"
+          },
+          "tips_share": {
+            "description": "The master's part of a tip, %",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Tips Share",
+            "type": "number"
           }
         },
-        "required": [
-          "materials_mode"
-        ],
         "title": "PayrollSettingsIn",
         "type": "object"
       },
@@ -12294,10 +12304,20 @@
             ],
             "title": "Materials Mode",
             "type": "string"
+          },
+          "tips_enabled": {
+            "title": "Tips Enabled",
+            "type": "boolean"
+          },
+          "tips_share": {
+            "title": "Tips Share",
+            "type": "number"
           }
         },
         "required": [
-          "materials_mode"
+          "materials_mode",
+          "tips_enabled",
+          "tips_share"
         ],
         "title": "PayrollSettingsOut",
         "type": "object"
@@ -16977,6 +16997,17 @@
             ],
             "title": "Revenue Basis",
             "type": "string"
+          },
+          "tips_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tips Share"
           }
         },
         "required": [
@@ -21993,6 +22024,64 @@
           "monthly_visits"
         ],
         "title": "VisitStatisticsResponse",
+        "type": "object"
+      },
+      "VisitTipIn": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tip in the visit's currency; null - no tip",
+            "title": "Amount"
+          }
+        },
+        "required": [
+          "amount"
+        ],
+        "title": "VisitTipIn",
+        "type": "object"
+      },
+      "VisitTipOut": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "visit_id": {
+            "title": "Visit Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "visit_id"
+        ],
+        "title": "VisitTipOut",
         "type": "object"
       },
       "VisitUpdate": {
@@ -29238,7 +29327,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Change the salon's payroll settings",
+        "summary": "Change the salon's payroll settings; only the fields sent",
         "tags": [
           "businesses"
         ]
@@ -47834,6 +47923,145 @@
           }
         ],
         "summary": "Record an explicit charge, or a manual receipt/refund with its exact amount",
+        "tags": [
+          "visits"
+        ]
+      }
+    },
+    "/visits/{visit_id}/tip": {
+      "get": {
+        "operationId": "read_visit_tip_visits__visit_id__tip_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "visit_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Visit Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitTipOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The visit's tip (F1.1)",
+        "tags": [
+          "visits"
+        ]
+      },
+      "put": {
+        "operationId": "write_visit_tip_visits__visit_id__tip_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "visit_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Visit Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitTipIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitTipOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "Tips are off in the salon's payroll settings, or the visit has no currency."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Record or remove the visit's tip (F1.1)",
         "tags": [
           "visits"
         ]

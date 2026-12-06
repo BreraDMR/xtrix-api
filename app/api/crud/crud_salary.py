@@ -159,6 +159,35 @@ def _salon_materials_mode(db, business_id):
     return db.query(Business.payroll_materials_mode).filter(Business.id == business_id).scalar() or 'none'
 
 
+def _salon_tips_share(db, business_id):
+    """The master's part of tips for a new period; None while the salon has tips off."""
+    from app.db.models.business import Business
+    row = db.query(Business.tips_enabled, Business.payroll_tips_share).filter(Business.id == business_id).first()
+    return row.payroll_tips_share if row and row.tips_enabled else None
+
+
+def _tips_line(db, calc, share, visits, created_by_id):
+    """The master's part of the tips on these visits: each tip split by the master's share of the visit's
+    services, times the period's tips part. One adjustment line of type "tips", replaced on every recount."""
+    db.flush()
+    removed = db.query(SalaryAdjustment).filter(SalaryAdjustment.salary_calculation_id == calc.id,
+                                                SalaryAdjustment.type == 'tips').delete(synchronize_session=False)
+    total = Decimal(0)
+    if share is not None:
+        for visit in visits:
+            own, whole = visit['share']
+            if visit['tip'] and whole:
+                total += (amount(visit['tip']) * own / whole * rate(share) / 100).quantize(
+                    Decimal('.01'), rounding=ROUND_HALF_UP)
+    if total > 0:
+        db.add(SalaryAdjustment(salary_calculation_id=calc.id, type='tips', amount=float(total), amount_exact=total,
+                                currency=calc.currency, created_by_id=created_by_id or calc.calculated_by_id,
+                                description='Tips on the visits'))
+        db.flush()
+    if removed or total > 0:
+        _sync(db, calc)
+
+
 def _materials_cost(db, business_id, currency, shares):
     """What the materials written off on these visits cost this master: each visit's cost in the visit's
     currency, split by the master's share of the services. Products priced in another currency can't be
@@ -247,7 +276,7 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
     commission_rate = rate(period.commission_percentage if period else employee.commission_percentage or 0)
     # One statement provides a coherent quote even if a reprice commits immediately afterwards.
     basis = period.revenue_basis if period else 'paid'
-    rows = db.query(Visit.id.label('visit_id'), Visit.status, Visit.currency_snapshot, Visit.client_id,
+    rows = db.query(Visit.id.label('visit_id'), Visit.status, Visit.currency_snapshot, Visit.client_id, Visit.tip_amount,
         Visit.specialist_id, Visit.price.label('parent_price'), VisitItem.id.label('item_id'),
         VisitItem.specialist_id.label('item_specialist'), VisitItem.price.label('item_price')).outerjoin(
         VisitItem, VisitItem.visit_id == Visit.id).filter(
@@ -259,7 +288,7 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
     for row in rows:
         entry = visits.setdefault(row.visit_id, {'status': row.status, 'currency': row.currency_snapshot,
                                                  'client_id': row.client_id, 'specialist_id': row.specialist_id,
-                                                 'prices': [], 'all': []})
+                                                 'tip': row.tip_amount, 'prices': [], 'all': []})
         if row.item_id is None:
             entry['prices'].append(row.parent_price)
             entry['all'].append(row.parent_price)
@@ -300,7 +329,7 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
         period = SalaryPeriod(business_id=business_id, employee_id=employee_id,
             period_start=period_start, period_end=period_end, base_salary_currency=base_currency,
             base_salary_exact=base, commission_percentage=commission_rate, created_by_id=calculated_by_id,
-            materials_mode=_salon_materials_mode(db, business_id))
+            materials_mode=_salon_materials_mode(db, business_id), tips_share=_salon_tips_share(db, business_id))
         db.add(period); db.flush()
     calc = db.query(SalaryCalculation).filter(SalaryCalculation.salary_period_id == period.id,
         SalaryCalculation.currency == currency).populate_existing().with_for_update().first()
@@ -312,9 +341,10 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
             calculated_by_id=calculated_by_id)
         db.add(calc)
     selected = [v for v in visits.values() if v['currency'] == currency]
-    materials, foreign = _materials_cost(db, business_id, currency, {
-        visit_id: visit['share'] for visit_id, visit in visits.items()
-        if visit['currency'] == currency and visit['status'] == 'completed' and 'share' in visit})
+    counted = {visit_id: visit for visit_id, visit in visits.items()
+               if visit['currency'] == currency and visit['status'] == 'completed' and 'share' in visit}
+    materials, foreign = _materials_cost(db, business_id, currency,
+                                         {visit_id: visit['share'] for visit_id, visit in counted.items()})
     if foreign:
         flagged.setdefault(currency, {})['materials_currency'] = foreign
     calc.total_visits = len(selected)
@@ -334,6 +364,8 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
         _sync(db, calc)
     found = flagged.get(currency, {})
     calc.warnings = {kind: sorted(found.get(kind, [])) for kind in PAYMENT_WARNINGS}
+    # tips first: the materials deduction may only take what the pay with tips leaves
+    _tips_line(db, calc, period.tips_share, counted.values(), calculated_by_id)
     _materials_line(db, calc, period.materials_mode, materials, commission_rate, calculated_by_id)
     calc.notes = notes
     db.commit(); db.refresh(calc)

@@ -1082,6 +1082,16 @@ messages: Dict[str, Dict[str, str]] = {
         "ru": "Заметка не найдена",
         "cz": "Poznámka nebyla nalezena",
     },
+    "tips_disabled": {
+        "en": "Tips are switched off in the salon's payroll settings",
+        "ru": "Чаевые выключены в настройках зарплаты салона",
+        "cz": "Spropitné je v nastavení mezd salonu vypnuté",
+    },
+    "tip_currency_unknown": {
+        "en": "The visit's currency is not known, a tip cannot be recorded",
+        "ru": "Валюта визита неизвестна, чаевые записать нельзя",
+        "cz": "Měna návštěvy není známa, spropitné nelze zapsat",
+    },
     "visit_not_found": {
         "en": "Visit not found",
         "ru": "Визит не найден",

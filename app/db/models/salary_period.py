@@ -13,6 +13,7 @@ class SalaryPeriod(Base):
         CheckConstraint('commission_percentage BETWEEN 0 AND 100', name='ck_salary_period_commission'),
         CheckConstraint("revenue_basis IN ('price', 'paid')", name='ck_salary_period_revenue_basis'),
         CheckConstraint("materials_mode IN ('none', 'full', 'commission')", name='ck_salary_period_materials_mode'),
+        CheckConstraint('tips_share BETWEEN 0 AND 100', name='ck_salary_period_tips_share'),
     )
     id = Column(Integer, primary_key=True)
     business_id = Column(Integer, ForeignKey('businesses.id', ondelete='RESTRICT'), nullable=False)
@@ -27,5 +28,7 @@ class SalaryPeriod(Base):
     revenue_basis = Column(String(8), nullable=False, default='paid', server_default='price')
     # the salon's materials rule when the period was first counted
     materials_mode = Column(String(12), nullable=False, default='none', server_default='none')
+    # the salon's tips part when the period was first counted; NULL - tips were off, none are counted
+    tips_share = Column(Numeric(5, 2), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     created_by_id = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'), nullable=True)

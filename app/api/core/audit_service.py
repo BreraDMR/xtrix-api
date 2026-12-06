@@ -92,6 +92,7 @@ EVENT_CATALOG: dict[str, EventSpec] = {
                                                           "correction_id", "prior_payment_action"}),
                                        frozenset({"price", "currency_snapshot", "items"})),
     "visit.settlement_entry_recorded": EventSpec("visit", frozenset({"entry_id", "kind", "amount", "currency"})),
+    "visit.tip_changed": EventSpec("visit", frozenset({"tip_amount", "currency"})),
     "visit.created": EventSpec("visit", VISIT_VALUE_KEYS, VISIT_NAME_KEYS),
     "visit.updated": EventSpec("visit", VISIT_VALUE_KEYS, VISIT_NAME_KEYS),
     "visit.moved": EventSpec("visit", VISIT_VALUE_KEYS, VISIT_NAME_KEYS),
