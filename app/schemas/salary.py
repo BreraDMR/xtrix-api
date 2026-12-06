@@ -20,6 +20,15 @@ class PayrollWarnings(BaseModel):
         return {} if value is None else value
 
 
+class RuleApplied(BaseModel):
+    """F1.2b: the rule a count took - step is the planned scheme's criterion met (0 = the first), null - the default;
+    metric is that criterion's value in the period."""
+    rule_id: int
+    rule_name: str
+    step: Optional[int] = None
+    metric: Optional[str] = None
+
+
 class SalaryPeriodOut(BaseModel):
     id: int
     business_id: int
@@ -64,6 +73,7 @@ class SalaryCalculationOut(SalaryCalculationBase):
     paid_amount_exact: Optional[Decimal] = None
     warnings: PayrollWarnings = Field(default_factory=lambda: PayrollWarnings(),
                                       description="Visits counted without a recorded payment or with one to review")
+    rule_applied: Optional[RuleApplied] = Field(None, description="The rule the last count took; null - the employee's percent")
     id: int
     total_visits: int = Field(default=0, description="Total visits")
     completed_visits: int = Field(default=0, description="Completed visits")

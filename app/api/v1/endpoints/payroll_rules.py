@@ -1,4 +1,6 @@
-"""Payroll rules, schemes and the employee's scheme from a date (F1.2a). Owner-level, like the payroll settings."""
+"""Payroll rules, schemes and the employee's scheme from a date (F1.2a, planned schemes F1.2b). Owner-level."""
+from decimal import Decimal
+
 from fastapi import APIRouter, Depends, HTTPException, Path, Response
 from sqlalchemy.orm import Session
 
@@ -89,7 +91,9 @@ def archive_rule(rule_id: int = Path(gt=0), db: Session = Depends(deps.get_db),
                  current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
     business_id = _salon(db, current_user, locale)
     rule = _rule(db, business_id, rule_id, locale)
-    if db.query(PayrollScheme.id).filter(PayrollScheme.rule_id == rule.id, PayrollScheme.archived_at.is_(None)).first():
+    live = db.query(PayrollScheme.rule_id, PayrollScheme.steps).filter(PayrollScheme.business_id == business_id,
+                                                                       PayrollScheme.archived_at.is_(None)).all()
+    if any(row.rule_id == rule.id or any(step['rule_id'] == rule.id for step in row.steps or []) for row in live):
         raise _conflict('payroll_rule_in_use', locale)
     rule.archived_at = utcnow()
     db.commit()
@@ -104,12 +108,23 @@ def list_schemes(db: Session = Depends(deps.get_db), current_user: User = Depend
                                           PayrollScheme.archived_at.is_(None)).order_by(PayrollScheme.id).all()
 
 
+def _steps(db, business_id, payload: SchemeIn, locale):
+    """The criteria's rules must be this salon's and carry no base salary: the base comes from the scheme's
+    default rule (Altegio's example: "revenue above N - 40 %, else base + 35 %")."""
+    for step in payload.steps:
+        rule = _rule(db, business_id, step.rule_id, locale)
+        if Decimal(str(rule.definition.get('base_salary') or 0)) > 0:
+            raise _invalid('payroll_step_rule_base_salary', locale)
+    return [step.model_dump(mode='json') for step in payload.steps]
+
+
 @router.post('/schemes', response_model=SchemeOut, status_code=201, summary='Create a payroll scheme')
 def create_scheme(payload: SchemeIn, db: Session = Depends(deps.get_db),
                   current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
     business_id = _salon(db, current_user, locale)
     rule = _rule(db, business_id, payload.rule_id, locale)
-    scheme = PayrollScheme(business_id=business_id, name=payload.name, kind=payload.kind, rule_id=rule.id)
+    scheme = PayrollScheme(business_id=business_id, name=payload.name, kind=payload.kind, rule_id=rule.id,
+                           steps=_steps(db, business_id, payload, locale))
     db.add(scheme)
     db.commit(); db.refresh(scheme)
     return scheme
@@ -129,6 +144,8 @@ def update_scheme(payload: SchemeIn, scheme_id: int = Path(gt=0), db: Session = 
     business_id = _salon(db, current_user, locale)
     scheme = _scheme(db, business_id, scheme_id, locale)
     scheme.rule_id = _rule(db, business_id, payload.rule_id, locale).id
+    scheme.steps = _steps(db, business_id, payload, locale)
+    scheme.kind = payload.kind
     scheme.name = payload.name
     db.commit(); db.refresh(scheme)
     return scheme

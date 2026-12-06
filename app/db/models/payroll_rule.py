@@ -1,6 +1,6 @@
 """Payroll rules and schemes, as in Altegio (F1.2a). The rule definition is validated by
 app.schemas.payroll_rules.RuleDefinition; a period keeps a snapshot of it."""
-from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, Integer, String, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 
 from app.api.core.clock import utcnow
@@ -32,6 +32,8 @@ class PayrollScheme(Base):
     kind = Column(String(10), nullable=False, default='normal', server_default='normal')
     # normal: the rule; planned (F1.2b): the rule when no criterion is met
     rule_id = Column(Integer, ForeignKey('payroll_rules.id', ondelete='RESTRICT'), nullable=False)
+    # planned (F1.2b): [{rule_id, criterion}] from the hardest to the easiest; [] for normal
+    steps = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
     archived_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
 

@@ -258,8 +258,39 @@ def _scheme_snapshot(db, employee_id, period_start, period_end):
         return None, None
     scheme = db.get(PayrollScheme, rows[-1].scheme_id)
     rule = db.get(PayrollRule, scheme.rule_id)
-    return scheme.id, {'scheme_id': scheme.id, 'scheme_name': scheme.name, 'rule_id': rule.id,
-                       'rule_name': rule.name, 'currency': rule.currency, 'definition': rule.definition}
+    snapshot = {'scheme_id': scheme.id, 'scheme_name': scheme.name, 'kind': scheme.kind, 'rule_id': rule.id,
+                'rule_name': rule.name, 'currency': rule.currency, 'definition': rule.definition, 'steps': []}
+    for step in scheme.steps or []:
+        step_rule = db.get(PayrollRule, step['rule_id'])
+        snapshot['steps'].append({'criterion': step['criterion'], 'rule_id': step_rule.id, 'rule_name': step_rule.name,
+                                  'currency': step_rule.currency, 'definition': step_rule.definition})
+    return scheme.id, snapshot
+
+
+def _metric(db, business_id, criterion, period_start, period_end, gross, own_services):
+    """A criterion's value over the period: the employee's base or number of own services, or the salon's
+    quoted revenue after discounts / number of services on completed visits."""
+    if criterion['scope'] == 'employee':
+        if criterion['metric'] == 'revenue':
+            return gross.get(criterion['currency'], Decimal(0))
+        return Decimal(own_services)
+    done = [Visit.business_id == business_id, Visit.deleted_at.is_(None), Visit.status == 'completed',
+            Visit.date_start >= period_start, Visit.date_start < period_end]
+    if criterion['metric'] == 'revenue':
+        prices = db.query(Visit.price).filter(*done, Visit.currency_snapshot == criterion['currency']).all()
+        return sum((amount(row.price) for row in prices if row.price is not None), Decimal(0))
+    with_items = db.query(func.count(VisitItem.id)).join(Visit, Visit.id == VisitItem.visit_id).filter(*done).scalar()
+    without = db.query(func.count(Visit.id)).filter(*done, ~Visit.items.any()).scalar()
+    return Decimal(with_items + without)
+
+
+def _choose_rule(db, business_id, snapshot, period_start, period_end, gross, own_services):
+    """The planned scheme's first criterion met, else the default rule (F1.2b). Returns (rule, applied)."""
+    for index, step in enumerate(snapshot.get('steps') or []):
+        value = _metric(db, business_id, step['criterion'], period_start, period_end, gross, own_services)
+        if value > Decimal(str(step['criterion']['above'])):
+            return step, {'rule_id': step['rule_id'], 'rule_name': step['rule_name'], 'step': index, 'metric': str(value)}
+    return snapshot, {'rule_id': snapshot['rule_id'], 'rule_name': snapshot['rule_name'], 'step': None, 'metric': None}
 
 
 class _RulePay:
@@ -374,8 +405,7 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
             if row.item_specialist == employee.employee_user_id:
                 entry['prices'].append(row.item_price)
                 entry['items'].append((row.item_price, row.item_service))
-    rules = _RulePay(db, snapshot, {sid for visit in visits.values() for _, sid in visit['items']}) if snapshot else None
-    paid_by_rule = {}
+    rule_visits = []
     gross = {}; invalid = []; flagged = {}
     for visit_id, visit in visits.items():
         if visit['status'] != 'completed':
@@ -391,14 +421,21 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
                 if flag:
                     flagged.setdefault(unit, {}).setdefault(flag, []).append(visit_id)
             gross[unit] = gross.get(unit, Decimal(0)) + value
-            if rules is not None:
-                ratio = value / own if own else Decimal(0)
-                paid_by_rule[unit] = paid_by_rule.get(unit, Decimal(0)) + _rule_commission(
-                    rules, unit, visit['items'], ratio, flagged, visit_id)
+            if snapshot is not None:
+                rule_visits.append((visit_id, unit, visit['items'], value / own if own else Decimal(0)))
         except PayrollError:
             invalid.append(visit_id)
     if invalid:
         raise PayrollError('payroll_visit_review', visit_ids=invalid)
+    rules = None; applied = None; paid_by_rule = {}
+    if snapshot is not None:
+        own_services = sum(len(items) for _, _, items, _ in rule_visits)
+        chosen, applied = _choose_rule(db, business_id, snapshot, period_start, period_end, gross, own_services)
+        rules = _RulePay(db, chosen, {sid for _, _, items, _ in rule_visits for _, sid in items})
+        commission_rate = _RulePay.default_rate(chosen)
+        for visit_id, unit, items, ratio in rule_visits:
+            paid_by_rule[unit] = paid_by_rule.get(unit, Decimal(0)) + _rule_commission(
+                rules, unit, items, ratio, flagged, visit_id)
     units = set(gross)
     if base:
         units.add(base_currency)
@@ -453,6 +490,7 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
         _sync(db, calc)
     found = flagged.get(currency, {})
     calc.warnings = {kind: sorted(found.get(kind, [])) for kind in PAYMENT_WARNINGS}
+    calc.rule_applied = applied
     # tips first: the materials deduction may only take what the pay with tips leaves
     _tips_line(db, calc, period.tips_share, counted.values(), calculated_by_id)
     _materials_line(db, calc, period.materials_mode, materials, commission_rate, calculated_by_id)

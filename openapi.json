@@ -4880,6 +4880,105 @@
         "title": "CreateVisitPlanned",
         "type": "object"
       },
+      "Criterion-Input": {
+        "additionalProperties": false,
+        "description": "Met when the period's metric is above the threshold. Revenue is the base the pay is counted from\n(the employee's) or the quoted price after discounts of the completed visits (the salon's), in one currency.",
+        "properties": {
+          "above": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Above"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "metric": {
+            "enum": [
+              "revenue",
+              "services"
+            ],
+            "title": "Metric",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "employee",
+              "salon"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric",
+          "scope",
+          "above"
+        ],
+        "title": "Criterion",
+        "type": "object"
+      },
+      "Criterion-Output": {
+        "additionalProperties": false,
+        "description": "Met when the period's metric is above the threshold. Revenue is the base the pay is counted from\n(the employee's) or the quoted price after discounts of the completed visits (the salon's), in one currency.",
+        "properties": {
+          "above": {
+            "title": "Above",
+            "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "metric": {
+            "enum": [
+              "revenue",
+              "services"
+            ],
+            "title": "Metric",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "employee",
+              "salon"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric",
+          "scope",
+          "above"
+        ],
+        "title": "Criterion",
+        "type": "object"
+      },
       "CrmUsageOut": {
         "properties": {
           "active_clients": {
@@ -16098,6 +16197,47 @@
         "title": "RetentionMetricsResponse",
         "type": "object"
       },
+      "RuleApplied": {
+        "description": "F1.2b: the rule a count took - step is the planned scheme's criterion met (0 = the first), null - the default;\nmetric is that criterion's value in the period.",
+        "properties": {
+          "metric": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metric"
+          },
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "integer"
+          },
+          "rule_name": {
+            "title": "Rule Name",
+            "type": "string"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          }
+        },
+        "required": [
+          "rule_id",
+          "rule_name"
+        ],
+        "title": "RuleApplied",
+        "type": "object"
+      },
       "RuleDefinition-Input": {
         "additionalProperties": false,
         "properties": {
@@ -16579,6 +16719,17 @@
             "title": "Period Start",
             "type": "string"
           },
+          "rule_applied": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RuleApplied"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The rule the last count took; null - the employee's percent"
+          },
           "salary_period": {
             "anyOf": [
               {
@@ -16875,6 +17026,17 @@
             "format": "date-time",
             "title": "Period Start",
             "type": "string"
+          },
+          "rule_applied": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RuleApplied"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The rule the last count took; null - the employee's percent"
           },
           "salary_period": {
             "anyOf": [
@@ -17617,8 +17779,11 @@
       "SchemeIn": {
         "properties": {
           "kind": {
-            "const": "normal",
             "default": "normal",
+            "enum": [
+              "normal",
+              "planned"
+            ],
             "title": "Kind",
             "type": "string"
           },
@@ -17632,6 +17797,14 @@
             "exclusiveMinimum": 0.0,
             "title": "Rule Id",
             "type": "integer"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/Step-Input"
+            },
+            "maxItems": 20,
+            "title": "Steps",
+            "type": "array"
           }
         },
         "required": [
@@ -17663,6 +17836,13 @@
           "rule_id": {
             "title": "Rule Id",
             "type": "integer"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/Step-Output"
+            },
+            "title": "Steps",
+            "type": "array"
           }
         },
         "required": [
@@ -19051,6 +19231,44 @@
         ],
         "title": "SpecialistType",
         "type": "string"
+      },
+      "Step-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "criterion": {
+            "$ref": "#/components/schemas/Criterion-Input"
+          },
+          "rule_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Rule Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rule_id",
+          "criterion"
+        ],
+        "title": "Step",
+        "type": "object"
+      },
+      "Step-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "criterion": {
+            "$ref": "#/components/schemas/Criterion-Output"
+          },
+          "rule_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Rule Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rule_id",
+          "criterion"
+        ],
+        "title": "Step",
+        "type": "object"
       },
       "SubscriptionAccessOut": {
         "properties": {

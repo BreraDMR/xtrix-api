@@ -78,10 +78,45 @@ class RuleOut(BaseModel):
     updated_at: UtcDatetime
 
 
+class Criterion(BaseModel):
+    """Met when the period's metric is above the threshold. Revenue is the base the pay is counted from
+    (the employee's) or the quoted price after discounts of the completed visits (the salon's), in one currency."""
+    model_config = ConfigDict(extra='forbid')
+    metric: Literal['revenue', 'services']
+    scope: Literal['employee', 'salon']
+    above: Decimal = Field(..., ge=0, le=MAX_MONEY, decimal_places=2)
+    currency: Optional[Currency] = None
+
+    @model_validator(mode='after')
+    def _currency_for_revenue(self):
+        if self.metric == 'revenue' and self.currency is None:
+            raise ValueError('A revenue criterion needs a currency')
+        if self.metric == 'services' and self.currency is not None:
+            raise ValueError('A number of services has no currency')
+        return self
+
+
+class Step(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    rule_id: int = Field(..., gt=0)
+    criterion: Criterion
+
+
 class SchemeIn(InputModel):
     name: str = Field(..., min_length=1, max_length=120)
-    kind: Literal['normal'] = 'normal'
+    kind: Literal['normal', 'planned'] = 'normal'
+    # normal: the rule; planned: the rule when no criterion is met
     rule_id: int = Field(..., gt=0)
+    # planned: from the hardest to the easiest, the first met decides
+    steps: List[Step] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode='after')
+    def _steps_by_kind(self):
+        if self.kind == 'normal' and self.steps:
+            raise ValueError('A normal scheme has no criteria')
+        if self.kind == 'planned' and not self.steps:
+            raise ValueError('A planned scheme needs at least one criterion')
+        return self
 
 
 class SchemeOut(BaseModel):
@@ -90,6 +125,7 @@ class SchemeOut(BaseModel):
     name: str
     kind: str
     rule_id: int
+    steps: List[Step] = Field(default_factory=list)
     created_at: UtcDatetime
 
 

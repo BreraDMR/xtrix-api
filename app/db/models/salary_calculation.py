@@ -37,6 +37,8 @@ class SalaryCalculation(Base):
     notes = Column(Text, nullable=True)  
     # visits counted without a recorded payment (price after discounts) or whose payment needs review
     warnings = Column(JSONB, nullable=True)
+    # F1.2b: the rule the last count took {rule_id, rule_name, step, metric}; NULL - the employee's percent
+    rule_applied = Column(JSONB, nullable=True)
     calculated_at = Column(DateTime, default=utcnow, nullable=False, index=True)
     calculated_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)  
     created_at = Column(DateTime, default=utcnow, nullable=False)

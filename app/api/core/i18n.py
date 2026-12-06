@@ -1127,6 +1127,11 @@ messages: Dict[str, Dict[str, str]] = {
         "ru": "Зарплата после этой даты уже посчитана — схему там менять нельзя",
         "cz": "Mzda po tomto datu je už spočítaná — schéma tam nelze měnit",
     },
+    "payroll_step_rule_base_salary": {
+        "en": "A rule in a criterion has no base salary - the base comes from the scheme's default rule",
+        "ru": "У правила в критерии не бывает оклада — оклад берётся из правила по умолчанию",
+        "cz": "Pravidlo v kritériu nemá základní mzdu — ta se bere z výchozího pravidla schématu",
+    },
     "visit_not_found": {
         "en": "Visit not found",
         "ru": "Визит не найден",
