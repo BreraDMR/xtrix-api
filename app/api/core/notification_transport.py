@@ -279,14 +279,19 @@ class ExpoPushTransport:
 
 
 class TelegramBotTransport:
-    """The Xtrix service bot: plain text to a linked staff chat."""
+    """The Xtrix service bot (plain text to a linked staff chat), or a salon's own bot with its token."""
 
     name = "telegram"
+
+    def __init__(self, token: str | None = None, name: str | None = None) -> None:
+        self._token = token
+        if name:
+            self.name = name
 
     def send(self, message: OutboundMessage) -> DeliveryResult:
         if message.channel != "telegram":
             return DeliveryResult("skipped", self.name, error="unsupported_channel")
-        token = settings.telegram_bot_token.get_secret_value()
+        token = self._token or settings.telegram_bot_token.get_secret_value()
         if not token:
             return DeliveryResult("skipped", self.name, error="telegram_not_configured")
         try:
