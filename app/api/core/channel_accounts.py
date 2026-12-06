@@ -17,8 +17,8 @@ from sqlalchemy.orm import Session
 from app.api.core.config import settings
 from app.api.core.logger import logger
 from app.api.core.notification_transport import (
-    CHANNEL_CAPABILITIES, ChannelCapabilities, NotificationTransport, SmtpConfig, SmtpEmailTransport,
-    TelegramBotTransport, TwilioConfig, TwilioTransport,
+    CHANNEL_CAPABILITIES, BulkGateConfig, BulkGateTransport, ChannelCapabilities, NotificationTransport, SmtpConfig,
+    SmtpEmailTransport, TelegramBotTransport, TwilioConfig, TwilioTransport,
 )
 from app.db.models.business_channel_account import BusinessChannelAccount
 
@@ -28,6 +28,7 @@ MAX_SECRET_LENGTH = 2048
 _EMAIL = re.compile(r"^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$")
 _PHONE = re.compile(r"^\+[1-9]\d{6,14}$")
 _BOT = re.compile(r"^@?[A-Za-z][A-Za-z0-9_]{3,31}$")
+_TEXT_SENDER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ]{2,10}$")
 
 
 class ChannelKeysUnavailable(RuntimeError):
@@ -49,6 +50,8 @@ class Provider:
 PROVIDERS: tuple[Provider, ...] = (
     Provider("email", "smtp", ("host", "port", "username", "password")),
     Provider("sms", "twilio", ("account_sid", "auth_token")),
+    # decision 22.11: SMS go through BulkGate
+    Provider("sms", "bulkgate", ("application_id", "application_token")),
     Provider("whatsapp", "twilio", ("account_sid", "auth_token")),
     Provider("telegram", "telegram_bot", ("bot_token",)),
 )
@@ -58,9 +61,12 @@ def provider_for(channel: str, provider: str) -> Provider | None:
     return next((p for p in PROVIDERS if p.channel == channel and p.provider == provider), None)
 
 
-def normalize_sender(channel: str, sender: str) -> str | None:
+def normalize_sender(channel: str, sender: str, provider: str | None = None) -> str | None:
     """The sender in one shape per channel, or None when it doesn't fit the channel."""
     sender = sender.strip()
+    if channel == "sms" and provider == "bulkgate" and not sender.startswith("+"):
+        # a registered text sender: 3 to 11 letters, digits or spaces, as operators take it
+        return sender if _TEXT_SENDER.match(sender) else None
     if channel == "email":
         return sender.lower() if _EMAIL.match(sender) else None
     if channel in ("sms", "whatsapp"):
@@ -173,6 +179,9 @@ def transport_of(row: BusinessChannelAccount, business_name: str) -> Notificatio
         return SmtpEmailTransport(SmtpConfig(credentials["host"], port, credentials["username"],
                                              credentials["password"], formataddr((business_name, row.sender))),
                                   name="salon_smtp")
+    if row.provider == "bulkgate":
+        return BulkGateTransport(BulkGateConfig(credentials["application_id"], credentials["application_token"],
+                                                row.sender), name="salon_bulkgate")
     if row.provider == "telegram_bot":
         return TelegramBotTransport(credentials["bot_token"], name="salon_telegram")
     if row.provider == "twilio":

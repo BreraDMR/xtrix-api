@@ -2555,6 +2555,7 @@
             "enum": [
               "smtp",
               "twilio",
+              "bulkgate",
               "telegram_bot"
             ],
             "title": "Provider",

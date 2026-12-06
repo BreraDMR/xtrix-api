@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.api.core import channel_accounts
 
 ChannelName = Literal["email", "sms", "whatsapp", "telegram"]
-ProviderName = Literal["smtp", "twilio", "telegram_bot"]
+ProviderName = Literal["smtp", "twilio", "bulkgate", "telegram_bot"]
 
 
 class ChannelAccountIn(BaseModel):
@@ -24,7 +24,7 @@ class ChannelAccountIn(BaseModel):
             raise ValueError(f"{self.provider} needs exactly: {', '.join(spec.credential_fields)}")
         if any(not value.strip() or len(value) > channel_accounts.MAX_SECRET_LENGTH for value in self.credentials.values()):
             raise ValueError("Every key must be filled in and at most 2048 characters long")
-        sender = channel_accounts.normalize_sender(self.channel, self.sender)
+        sender = channel_accounts.normalize_sender(self.channel, self.sender, self.provider)
         if sender is None:
             raise ValueError(f"The sender does not look like a {self.channel} sender")
         self.sender = sender
