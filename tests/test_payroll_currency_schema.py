@@ -60,7 +60,7 @@ def test_legacy_roundtrip_does_not_guess_units(db, payroll):
     tables = ('employees','salary_calculations','salary_adjustments','salary_payments','expenses')
     for table in tables:
         old_columns[table] = [c['name'] for c in inspect(db.get_bind()).get_columns(table)
-            if c['name'] not in {'base_salary_currency','business_id_snapshot','salary_period_id','salary_payment_id','warnings','rule_applied'}
+            if c['name'] not in {'base_salary_currency','business_id_snapshot','salary_period_id','salary_payment_id','warnings','rule_applied', 'status', 'accrued_at', 'accrued_by_id', 'accrued_total', 'accrued_lines'}
             and not c['name'].endswith('_exact') and not (table.startswith('salary_') and c['name']=='currency')]
     def snapshot():
         with db.get_bind().connect() as conn:
