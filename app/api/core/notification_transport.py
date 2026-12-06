@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 Channel = Literal["email", "sms", "whatsapp", "push", "telegram"]
 EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 TELEGRAM_API_URL = "https://api.telegram.org"
+BULKGATE_URL = "https://portal.bulkgate.com/api/1.0/simple/transactional"
 Status = Literal["sent", "captured", "skipped", "failed"]
 
 
@@ -239,6 +240,65 @@ class TwilioTransport:
                 "Twilio %s send exception for %s: %s", message.channel, mask_phone(to), exc
             )
             return DeliveryResult("failed", self.name, error=f"twilio_error:{type(exc).__name__}")
+
+
+@dataclass(frozen=True)
+class BulkGateConfig:
+    application_id: str
+    application_token: str
+    # the salon's registered name (gText) or its own verified number (gOwn)
+    sender: str
+
+
+class BulkGateTransport:
+    """Transactional SMS through a salon's own BulkGate application (decision 22.11)."""
+
+    name = "bulkgate"
+
+    def __init__(self, config: BulkGateConfig, name: str | None = None) -> None:
+        self._config = config
+        if name:
+            self.name = name
+
+    def send(self, message: OutboundMessage) -> DeliveryResult:
+        if message.channel != "sms":
+            return DeliveryResult("skipped", self.name, error="unsupported_channel")
+        blocked = blocked_test_contact(message, self.name)
+        if blocked:
+            return blocked
+        sender = self._config.sender
+        own_number = sender.startswith("+")
+        body = {
+            "application_id": self._config.application_id,
+            "application_token": self._config.application_token,
+            "number": message.recipient.lstrip("+"),
+            "text": message.text,
+            # 7-bit is cheaper; anything outside it (č, ř, Cyrillic) needs Unicode
+            "unicode": not message.text.isascii(),
+            "sender_id": "gOwn" if own_number else "gText",
+            "sender_id_value": sender.lstrip("+") if own_number else sender,
+        }
+        try:
+            resp = requests.post(BULKGATE_URL, json=body, timeout=10)
+        except Exception as exc:
+            # the token travels in the body; the exception text is never logged
+            logger.error("BulkGate send exception: %s", type(exc).__name__)
+            return DeliveryResult("failed", self.name, error=f"bulkgate_error:{type(exc).__name__}")
+        try:
+            answer = resp.json()
+        except ValueError:
+            answer = {}
+        data = answer.get("data") if isinstance(answer, dict) else None
+        if 200 <= resp.status_code < 300 and isinstance(data, dict) and data.get("status") == "accepted":
+            return DeliveryResult("sent", self.name, provider_message_id=str(data.get("sms_id") or "") or None)
+        kind = answer.get("type") if isinstance(answer, dict) else None
+        if isinstance(kind, str) and kind:
+            logger.error("BulkGate refused an SMS to %s: %s", mask_phone(message.recipient), kind)
+            # a number BulkGate calls invalid never gets right by retrying
+            status = "skipped" if kind == "invalid_phone_number" else "failed"
+            return DeliveryResult(status, self.name, error=f"bulkgate:{kind}"[:100])
+        logger.error("BulkGate send failed: %s", resp.status_code)
+        return DeliveryResult("failed", self.name, error=f"bulkgate_http:{resp.status_code}")
 
 
 class ExpoPushTransport:
