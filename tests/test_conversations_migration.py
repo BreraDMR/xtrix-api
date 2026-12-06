@@ -24,7 +24,7 @@ def test_downgrade_refuses_while_the_inbox_has_messages(db, client, make_user, h
         with pytest.raises(DBAPIError):
             command.downgrade(config, "0111_salon_telegram")
         with db.get_bind().connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0115_client_fields"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0116_client_field_flags"
     finally:
         db.rollback()
         command.upgrade(config, "head")
