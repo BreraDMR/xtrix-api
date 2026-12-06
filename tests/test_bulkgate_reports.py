@@ -11,7 +11,7 @@ from tests.test_bulkgate import ACCOUNT, _save, bulkgate, owner  # noqa: F401 - 
 from app.api.core.config import settings
 
 
-def _hook(client, owner, monkeypatch):
+def _hook(client, owner, monkeypatch):  # noqa: F811
     monkeypatch.setattr(settings, "public_api_url", "https://api.xtrix.example")
     account_id = _save(client, owner)
     listing = client.get("/channels/accounts", headers=owner["headers"]).json()["accounts"][0]

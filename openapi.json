@@ -2590,6 +2590,17 @@
             "title": "Credential Fields",
             "type": "array"
           },
+          "delivery_report_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Report Url"
+          },
           "id": {
             "title": "Id",
             "type": "integer"

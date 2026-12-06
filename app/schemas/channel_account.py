@@ -40,6 +40,8 @@ class ChannelAccountOut(BaseModel):
     # which keys are stored; their values are never returned
     credential_fields: list[str]
     last_error: str | None = None
+    # BulkGate: paste this into the application's "URL delivery reports"; empty without PUBLIC_API_URL
+    delivery_report_url: str | None = None
 
 
 class ChannelAccountsOut(BaseModel):

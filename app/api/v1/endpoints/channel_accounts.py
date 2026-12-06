@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api import deps
-from app.api.core import channel_accounts, salon_telegram
+from app.api.core import bulkgate_reports, channel_accounts, salon_telegram
 from app.api.core.config import settings
 from app.api.core.i18n import _
 from app.api.core.permissions import require_business_id
@@ -34,7 +34,7 @@ def _owned_business_id(db: Session, user: User, locale: str) -> int:
 def _out(row: BusinessChannelAccount) -> ChannelAccountOut:
     return ChannelAccountOut(id=row.id, channel=row.channel, provider=row.provider, sender=row.sender,
                              status=row.status, credential_fields=channel_accounts.credential_fields(row),
-                             last_error=row.last_error)
+                             last_error=row.last_error, delivery_report_url=bulkgate_reports.report_url(row))
 
 
 @router.get("/providers", response_model=list[ChannelProviderOut])
