@@ -179,3 +179,24 @@ def test_staff_and_other_salons_cannot_touch_rules(client, db, salon, make_user,
     assert client.post('/payroll/schemes', headers=other_headers, json={
         'name': 'Stolen', 'kind': 'normal', 'rule_id': rule['id']}).status_code == 404
     assert client.get('/payroll/rules', headers=other_headers).json() == []
+
+
+def test_the_rollback_refuses_while_a_period_is_counted_by_a_rule(client, db, salon):
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+    employee = _employee(client, salon, '12')
+    _on_rule(client, salon, employee)
+    _paid_visit(client, db, salon, employee)
+    _calculate(client, salon, employee['id'])
+    db.rollback()  # end the session's read, or the rollback's DDL waits on its lock
+    config = Config('alembic.ini')
+    try:
+        with pytest.raises(DBAPIError):
+            command.downgrade(config, '0119_payroll_tips')
+        with db.get_bind().connect() as conn:
+            assert conn.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == '0120_payroll_rules'
+    finally:
+        db.rollback()
+        command.upgrade(config, 'head')
