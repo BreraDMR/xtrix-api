@@ -153,6 +153,10 @@ In `live` mode the request stores the challenge and a `visitor_proof_mail_jobs` 
 
 In production the transport refuses (`skipped`, `test_contact`) any message to a known fake contact, for the platform sender and salon keys alike: reserved domains (`example.com/.org/.net`, `*.example`, `*.test`, `*.invalid`, `*.localhost`), the demo seed's `+420700900…` and Twilio's `+1500555…` numbers, plus `TEST_CONTACT_DOMAINS` and `TEST_CONTACT_PHONE_PREFIXES` (comma-separated). Other environments send to them as before.
 
+### Salon Telegram bot
+
+A salon plugs in its own bot (`telegram` / `telegram_bot` channel account). The owner's test calls `getMe` (the username must match the sender) and `setWebhook` to `PUBLIC_API_URL/public/telegram/salons/{id}/webhook` with a fresh secret; only its sha256 is stored, and without `PUBLIC_API_URL` the bot stays unchecked. Capture mode and the pilot make no Telegram call. `POST /public/booking-management/telegram` (`X-Booking-Token`) gives the guest a one-time `t.me/<bot>?start=<token>` link (7 days); `/start <token>` in that bot ties the chat to the client of that salon only, and the reply goes back in the webhook answer.
+
 ### Message templates
 
 The owner rewrites the four visit messages (`booking_created`, `booking_reminder`, `booking_changed`, `booking_cancelled`) per language with `PUT /businesses/me/message-templates` (`kind`, `language`, `subject`, `body`), resets them with `DELETE ?kind=&language=` and previews them with `POST /businesses/me/message-templates/preview`. Only `{name}`, `{when}`, `{service}`, `{team}`, `{link}` and `{sign}` are accepted, and they are filled by plain substitution. Every visit message ends with "Sent from Xtrix" in the client's language, added by the renderer after the salon's text.
