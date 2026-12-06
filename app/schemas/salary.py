@@ -74,6 +74,9 @@ class SalaryCalculationOut(SalaryCalculationBase):
     warnings: PayrollWarnings = Field(default_factory=lambda: PayrollWarnings(),
                                       description="Visits counted without a recorded payment or with one to review")
     rule_applied: Optional[RuleApplied] = Field(None, description="The rule the last count took; null - the employee's percent")
+    status: Literal['draft', 'accrued'] = 'draft'
+    accrued_at: Optional[UtcDatetime] = None
+    accrued_total: Optional[float] = Field(None, description="The total with adjustments when it was accrued")
     id: int
     total_visits: int = Field(default=0, description="Total visits")
     completed_visits: int = Field(default=0, description="Completed visits")
@@ -101,6 +104,8 @@ class CalculateSalaryRequest(InputModel):
     period_start: UtcDatetime = Field(..., description="Period start")
     period_end: UtcDatetime = Field(..., description="Period end")
     notes: Optional[LongText] = Field(None, description="Calculation notes")
+    # F3a: an accrued calculation is recounted only when asked; it becomes a draft again
+    recount_accrued: bool = Field(False, description="Recount an accrued calculation; it becomes a draft again")
 class SalaryAdjustmentBase(BaseModel):
     type: str = Field(..., description="bonus, penalty, overtime, allowance, deduction")
     amount: float = Field(..., ge=-MAX_MONEY, le=MAX_MONEY, description="Can be negative (penalty)")
@@ -162,3 +167,18 @@ class SalaryLineOut(BaseModel):
     value: float = Field(..., description="The percent, or the fixed sum per service")
     amount: float
     marks: List[str] = Field(default_factory=list, description="payment_missing, payment_review, rule_currency")
+
+
+class DiscrepancyVisit(BaseModel):
+    visit_id: int
+    change: Literal['added', 'removed', 'changed']
+    accrued: float
+    now: float
+
+
+class SalaryDiscrepancies(BaseModel):
+    """F3a: what a recount would change against the accrual - per visit, and the total with adjustments."""
+    changed: bool
+    accrued_total: float
+    total_now: float
+    visits: List[DiscrepancyVisit] = Field(default_factory=list)

@@ -435,7 +435,10 @@ def _write_lines(db, calc, counted, rules, commission_rate, found):
 
 @_exact_context
 def calculate_salary(db: Session, employee_id: int, period_start: datetime,
-                     period_end: datetime, calculated_by_id=None, notes=None, currency=None):
+                     period_end: datetime, calculated_by_id=None, notes=None, currency=None,
+                     recount_accrued=False, dry_run=False):
+    """dry_run (F3a): count, read the would-be total and lines, roll everything back; returns
+    {'total': Decimal, 'lines': {visit_id: Decimal}} instead of the calculation."""
     employee = _lock_employee(db, employee_id)
     if not employee.is_active:
         raise PayrollError('payroll_employee_inactive')
@@ -563,8 +566,14 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
         db.add(period); db.flush()
     calc = db.query(SalaryCalculation).filter(SalaryCalculation.salary_period_id == period.id,
         SalaryCalculation.currency == currency).populate_existing().with_for_update().first()
-    if calc is not None and _completed(db, calc):
+    if calc is not None and calc.status == 'accrued' and not (recount_accrued or dry_run):
+        raise PayrollError('payroll_accrued')
+    if calc is not None and not dry_run and _completed(db, calc):
         raise PayrollError('payroll_correction_required')
+    if calc is not None and calc.status == 'accrued' and not dry_run:
+        # recounted on purpose: a draft again, to be accrued anew
+        calc.status = 'draft'; calc.accrued_at = None; calc.accrued_by_id = None
+        calc.accrued_total = None; calc.accrued_lines = None
     if calc is None:
         calc = SalaryCalculation(employee_id=employee_id, period_start=period_start, period_end=period_end,
             salary_period_id=period.id, currency=currency, business_id_snapshot=business_id,
@@ -604,9 +613,65 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
     # tips before materials: the materials deduction may only take what the pay with tips leaves
     _tips_line(db, calc, period.tips_share, counted.values(), calculated_by_id)
     _materials_line(db, calc, period.materials_mode, materials, commission_rate, calculated_by_id)
+    if dry_run:
+        from app.db.models.salary_calculation_line import SalaryCalculationLine
+        db.flush()
+        lines = {}
+        for line in db.query(SalaryCalculationLine).filter(SalaryCalculationLine.salary_calculation_id == calc.id):
+            lines[line.visit_id] = lines.get(line.visit_id, Decimal(0)) + amount(line.amount)
+        result = {'total': amount(calc.total_with_adjustments_exact, signed=True), 'lines': lines}
+        db.rollback()
+        return result
     calc.notes = notes
     db.commit(); db.refresh(calc)
     return calc
+
+
+@_exact_context
+def accrue_salary(db: Session, salary_id: int, accrued_by_id=None):
+    """F3a: keep the calculation's total and lines as accrued."""
+    from app.db.models.salary_calculation_line import SalaryCalculationLine
+    calc = _lock_calc(db, salary_id)
+    if calc.status == 'accrued':
+        raise PayrollError('payroll_already_accrued')
+    lines = db.query(SalaryCalculationLine).filter(SalaryCalculationLine.salary_calculation_id == calc.id).order_by(
+        SalaryCalculationLine.id).all()
+    calc.accrued_lines = [{'visit_id': line.visit_id, 'visit_item_id': line.visit_item_id, 'amount': str(line.amount)}
+                          for line in lines]
+    calc.accrued_total = amount(calc.total_with_adjustments_exact, signed=True)
+    calc.status = 'accrued'; calc.accrued_at = utcnow(); calc.accrued_by_id = accrued_by_id
+    db.commit(); db.refresh(calc)
+    return calc
+
+
+@_exact_context
+def salary_discrepancies(db: Session, salary_id: int):
+    """F3a: a dry recount against the accrual, per visit (the sum of its lines) and in total."""
+    calc = db.query(SalaryCalculation).filter(SalaryCalculation.id == salary_id).first()
+    if calc is None:
+        raise PayrollError('payroll_calculation_missing')
+    if calc.status != 'accrued':
+        raise PayrollError('payroll_not_accrued')
+    before = {}
+    for line in calc.accrued_lines or []:
+        before[line['visit_id']] = before.get(line['visit_id'], Decimal(0)) + Decimal(line['amount'])
+    accrued_total = amount(calc.accrued_total if calc.accrued_total is not None else calc.total_with_adjustments_exact,
+                           signed=True)
+    employee_id, start, end, currency = calc.employee_id, calc.period_start, calc.period_end, calc.currency
+    db.rollback()
+    now = calculate_salary(db, employee_id, start, end, currency=currency, dry_run=True)
+    visits = []
+    # a line whose visit was hard-deleted has no visit id - the total still shows it
+    for visit_id in sorted((set(before) | set(now['lines'])) - {None}):
+        old, new = before.get(visit_id), now['lines'].get(visit_id)
+        if old is None:
+            visits.append({'visit_id': visit_id, 'change': 'added', 'accrued': 0.0, 'now': float(new)})
+        elif new is None:
+            visits.append({'visit_id': visit_id, 'change': 'removed', 'accrued': float(old), 'now': 0.0})
+        elif old != new:
+            visits.append({'visit_id': visit_id, 'change': 'changed', 'accrued': float(old), 'now': float(new)})
+    return {'changed': bool(visits) or now['total'] != accrued_total, 'accrued_total': float(accrued_total),
+            'total_now': float(now['total']), 'visits': visits}
 def get_salary_calculation(
     db: Session,
     salary_id: int,
