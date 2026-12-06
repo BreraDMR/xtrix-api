@@ -25,5 +25,7 @@ class BusinessChannelAccount(Base):
     # unverified until a test message went through (C1 next step), failed with last_error after that
     status = Column(String(16), nullable=False, default="unverified")
     last_error = Column(String(255), nullable=True)
+    # a bot's webhook secret (C2), as sha256: Telegram sends the secret back with every update
+    webhook_secret_hash = Column(String(64), nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
