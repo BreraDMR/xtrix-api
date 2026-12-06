@@ -24,6 +24,7 @@ import logging
 logger = logging.getLogger(__name__)
 from app.api.core.payroll_money import PayrollError, amount, rate, currency as valid_currency
 from app.db.models.salary_period import SalaryPeriod
+from app.api.core.visit_settlement_projection import SettlementScope, read_settlement
 
 
 def _exact_context(fn):
@@ -119,6 +120,40 @@ def _sync(db, calc):
     calc.paid_at = (calc.paid_at or utcnow()) if calc.is_paid else None
 
 
+PAYMENT_WARNINGS = ('payment_missing', 'payment_review')
+# reasons that only say "a cash or card mark without an amount" - the amounts that are there still hold
+_PAYROLL_SOFT_REASONS = {'manual_amount_unknown', 'mixed_settlement_history'}
+
+
+def _paid_share(db, business_id, visit_id, visit, own, whole):
+    """This master's part of what the visit was paid (Damir 06.12): the recorded payment, capped at the
+    price after discounts; nothing recorded - the price after discounts and a warning. The master gets
+    their services' part of it: own prices x paid / the visit's quoted price."""
+    if not own:
+        return Decimal(0), None
+    try:
+        facts = read_settlement(db, SettlementScope(visit_id, business_id, visit['client_id'], visit['specialist_id']))
+    except ValueError:
+        facts = None
+    gross = amount(facts.gross_quote) if facts is not None and facts.gross_quote is not None else Decimal(0)
+    if not gross:
+        return own, 'payment_review'
+    price_after = amount(facts.price_after_loyalty) if facts.price_after_loyalty is not None else gross
+    price_after = min(price_after, gross)
+    if any(reason not in _PAYROLL_SOFT_REASONS for reason in facts.reasons):
+        paid, flag = price_after, 'payment_review'
+    else:
+        received = sum((amount(value, signed=True) for value in (
+            facts.provider_net, facts.manual_received, facts.gift_money_coverage, facts.gift_package_coverage)
+            if value is not None), Decimal(0))
+        received -= amount(facts.manual_refunded) if facts.manual_refunded is not None else Decimal(0)
+        if received > 0:
+            paid, flag = min(received, price_after), None
+        else:
+            paid, flag = price_after, 'payment_missing'
+    return (own * paid / gross).quantize(Decimal('.01'), rounding=ROUND_HALF_UP), flag
+
+
 @_exact_context
 def calculate_salary(db: Session, employee_id: int, period_start: datetime,
                      period_end: datetime, calculated_by_id=None, notes=None, currency=None):
@@ -153,8 +188,9 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
         valid_currency(base_currency)
     commission_rate = rate(period.commission_percentage if period else employee.commission_percentage or 0)
     # One statement provides a coherent quote even if a reprice commits immediately afterwards.
-    rows = db.query(Visit.id.label('visit_id'), Visit.status, Visit.currency_snapshot,
-        Visit.price.label('parent_price'), VisitItem.id.label('item_id'),
+    basis = period.revenue_basis if period else 'paid'
+    rows = db.query(Visit.id.label('visit_id'), Visit.status, Visit.currency_snapshot, Visit.client_id,
+        Visit.specialist_id, Visit.price.label('parent_price'), VisitItem.id.label('item_id'),
         VisitItem.specialist_id.label('item_specialist'), VisitItem.price.label('item_price')).outerjoin(
         VisitItem, VisitItem.visit_id == Visit.id).filter(
         Visit.business_id == business_id, Visit.deleted_at.is_(None),
@@ -163,18 +199,28 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
             and_(~Visit.items.any(), Visit.specialist_id == employee.employee_user_id))).order_by(Visit.id, VisitItem.id).all()
     visits = {}
     for row in rows:
-        entry = visits.setdefault(row.visit_id, {'status': row.status, 'currency': row.currency_snapshot, 'prices': []})
+        entry = visits.setdefault(row.visit_id, {'status': row.status, 'currency': row.currency_snapshot,
+                                                 'client_id': row.client_id, 'specialist_id': row.specialist_id,
+                                                 'prices': [], 'all': []})
         if row.item_id is None:
             entry['prices'].append(row.parent_price)
-        elif row.item_specialist == employee.employee_user_id:
-            entry['prices'].append(row.item_price)
-    gross = {}; invalid = []
+            entry['all'].append(row.parent_price)
+        else:
+            entry['all'].append(row.item_price)
+            if row.item_specialist == employee.employee_user_id:
+                entry['prices'].append(row.item_price)
+    gross = {}; invalid = []; flagged = {}
     for visit_id, visit in visits.items():
         if visit['status'] != 'completed':
             continue
         try:
             unit = valid_currency(visit['currency'])
             value = sum((amount(price) for price in visit['prices']), Decimal(0))
+            if basis == 'paid':
+                whole = sum((amount(price) for price in visit['all']), Decimal(0))
+                value, flag = _paid_share(db, business_id, visit_id, visit, value, whole)
+                if flag:
+                    flagged.setdefault(unit, {}).setdefault(flag, []).append(visit_id)
             gross[unit] = gross.get(unit, Decimal(0)) + value
         except PayrollError:
             invalid.append(visit_id)
@@ -221,6 +267,8 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
         calc.payment_status = 'unpaid'; calc.is_paid = False
     else:
         _sync(db, calc)
+    found = flagged.get(currency, {})
+    calc.warnings = {kind: sorted(found.get(kind, [])) for kind in PAYMENT_WARNINGS}
     calc.notes = notes
     db.commit(); db.refresh(calc)
     return calc

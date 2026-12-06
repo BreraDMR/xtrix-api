@@ -1,5 +1,6 @@
 from sqlalchemy import CheckConstraint, Numeric, UniqueConstraint, Column, DateTime, Integer, Float, ForeignKey, Boolean, Text, String
 from sqlalchemy.orm import relationship
+from sqlalchemy.dialects.postgresql import JSONB
 from app.db.base import Base
 from app.api.core.clock import utcnow
 class SalaryCalculation(Base):
@@ -34,6 +35,8 @@ class SalaryCalculation(Base):
     is_paid = Column(Boolean, default=False, nullable=False, index=True)  
     paid_at = Column(DateTime, nullable=True, index=True)  
     notes = Column(Text, nullable=True)  
+    # visits counted without a recorded payment (price after discounts) or whose payment needs review
+    warnings = Column(JSONB, nullable=True)
     calculated_at = Column(DateTime, default=utcnow, nullable=False, index=True)
     calculated_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)  
     created_at = Column(DateTime, default=utcnow, nullable=False)
