@@ -83,7 +83,9 @@ _FIELD_ALIASES: dict[str, tuple[str, ...]] = {
     "phone": ("phone", "phone number", "telephone", "tel", "тел", "телефон", "telefon"),
     "email": ("email", "e mail", "mail", "почта", "imejl", "e mailova adresa"),
     **{
+        # Altegio's export calls the second number "Additional phone"
         f"phone{n}": (f"phone {n}", f"phone{n}", f"tel {n}", f"телефон {n}", f"telefon {n}")
+        + (("additional phone",) if n == 2 else ())
         for n in range(2, 6)
     },
     "birth_date": (
@@ -118,6 +120,10 @@ _FIELD_ALIASES: dict[str, tuple[str, ...]] = {
     ),
 }
 _HEADER_SPACES = re.compile(r"\s+")
+_DAY_MONTH_ONLY = re.compile(r"\d{1,2}[-./]\d{1,2}[-./]?")
+_PHONE_SEPARATORS = re.compile(r"[\s\-()./]")
+# Altegio writes sex as M/F or 1/2 (0 = not set)
+_GENDER_CODES = {"m": "male", "f": "female", "1": "male", "2": "female", "0": None}
 _NON_DIGITS = re.compile(r"\D")
 
 
@@ -264,6 +270,9 @@ def _text(value: Any) -> Optional[str]:
         return value.isoformat()
     if isinstance(value, bool):
         return "true" if value else "false"
+    if isinstance(value, float) and value.is_integer():
+        # Excel keeps long digit strings such as phones as numbers: 420777100201.0
+        return str(int(value))
     text = str(value).strip()
     return text or None
 
@@ -714,7 +723,10 @@ def _parse_birth_date(text: Optional[str]) -> Optional[date]:
         return None
     value = text.strip()
     parsed = None
-    for pattern in ("%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y"):
+    if _DAY_MONTH_ONLY.fullmatch(value):
+        # Altegio keeps birthdays without the year; a date needs one, the client still comes in
+        return None
+    for pattern in ("%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y", "%d-%m-%Y"):
         try:
             parsed = datetime.strptime(value, pattern).date()
             break
@@ -810,6 +822,28 @@ def _row_value(values: list[Optional[str]], mapping: dict[str, str], headers: li
     return values[index]
 
 
+def _import_phone(value: Optional[str]) -> Optional[str]:
+    """International numbers written without the plus (Altegio: 420777123456, or 00420…) get it back.
+
+    Shorter numbers stay as they are: a local ten-digit number would turn into another country.
+    """
+    if not value or not value.strip():
+        return value
+    text = value.strip()
+    digits = _PHONE_SEPARATORS.sub("", text)
+    if digits.startswith("00") and digits[2:].isdigit():
+        return "+" + digits[2:]
+    if digits.isdigit() and len(digits) >= 11:
+        return "+" + digits
+    return text
+
+
+def _parse_gender(text: Optional[str]) -> Optional[str]:
+    if text and text.strip().lower() in _GENDER_CODES:
+        return _GENDER_CODES[text.strip().lower()]
+    return _parse_choice(text, GENDERS, "gender")
+
+
 def parse_client_values(values: list[Optional[str]], mapping: dict[str, str], headers: list[str]) -> dict[str, Any]:
     full_name = (_row_value(values, mapping, headers, "full_name") or "").strip()
     if not full_name:
@@ -818,7 +852,7 @@ def parse_client_values(values: list[Optional[str]], mapping: dict[str, str], he
         raise ImportRowError("too_long", "full_name")
     data: dict[str, Any] = {"full_name": full_name}
 
-    phone = _row_value(values, mapping, headers, "phone")
+    phone = _import_phone(_row_value(values, mapping, headers, "phone"))
     if phone:
         valid, _error = validate_phone(phone)
         if not valid:
@@ -827,7 +861,7 @@ def parse_client_values(values: list[Optional[str]], mapping: dict[str, str], he
 
     extra_phones = []
     for n in range(2, 6):
-        extra = _row_value(values, mapping, headers, f"phone{n}")
+        extra = _import_phone(_row_value(values, mapping, headers, f"phone{n}"))
         if extra and extra.strip():
             valid, _error = validate_phone(extra)
             if not valid:
@@ -847,7 +881,7 @@ def parse_client_values(values: list[Optional[str]], mapping: dict[str, str], he
     if birth_date is not None:
         data["birth_date"] = birth_date.isoformat()
 
-    gender = _parse_choice(_row_value(values, mapping, headers, "gender"), GENDERS, "gender")
+    gender = _parse_gender(_row_value(values, mapping, headers, "gender"))
     if gender:
         data["gender"] = gender
     language = _parse_choice(_row_value(values, mapping, headers, "language"), LANGUAGES, "language")
