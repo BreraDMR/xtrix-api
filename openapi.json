@@ -9115,7 +9115,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "maxProperties": 16,
+            "maxProperties": 66,
             "title": "Mapping",
             "type": "object"
           }
