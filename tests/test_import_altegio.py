@@ -89,12 +89,12 @@ VISIT_HEADERS = ["Date", "Team member ID", "Client phone number", "Client name",
                  "Service ID", "Service name", "Service price", "Discount on service", "Comment",
                  "Appointment status", "Cash register ID", "Paid amount"]
 VISIT_ROWS = [
-    ["04.01.2026 10:30", 11, 420777100301, "Eva Malá", "Specialist Alpha", 3600, 5, "Manikúra", 800, 0, None, 1, 1, 800],
-    ["05.01.2026 09:00", 11, 420777100302, "Iva Velká", "Specialist Alpha", 5400, "5##6", "Manikúra##Lakování",
+    ["04.01.2026 10:30", 11, 420777100301, "Eva Malá", "Alpha Owner", 3600, 5, "Manikúra", 800, 0, None, 1, 1, 800],
+    ["05.01.2026 09:00", 11, 420777100302, "Iva Velká", "Alpha Owner", 5400, "5##6", "Manikúra##Lakování",
      "800##300", 0, None, -1, None, None],
-    ["06.01.2026 12:15", 11, 420777100303, "Ola Nová", "Specialist Alpha", 3600, 5, "Manikúra", 800, 0, None,
+    ["06.01.2026 12:15", 11, 420777100303, "Ola Nová", "Alpha Owner", 3600, 5, "Manikúra", 800, 0, None,
      "Confirmed", None, None],
-    ["07.01.2026 12:15", 11, 420777100304, "Lea Stará", "Specialist Alpha", 3600, 5, "Manikúra", 800, 0, None, 0,
+    ["07.01.2026 12:15", 11, 420777100304, "Lea Stará", "Alpha Owner", 3600, 5, "Manikúra", 800, 0, None, 0,
      None, None],
 ]
 
