@@ -81,3 +81,54 @@ def test_an_altegio_client_export_imports_without_row_errors(client, db, make_us
     assert by_name["Olga Ivanova"].gender == "female"
     assert by_name["Tomáš Dvořák"].gender == "male"
     assert by_name["Unknown Gender"].gender is None
+
+
+# Appointments, from the items of Altegio's "Appointments" import (knowledge base): date as
+# 04.01.2022 10:30, staff by ID and name, several services joined by ##, status as -1/0/1/2 or text.
+VISIT_HEADERS = ["Date", "Team member ID", "Client phone number", "Client name", "Team member name", "Duration",
+                 "Service ID", "Service name", "Service price", "Discount on service", "Comment",
+                 "Appointment status", "Cash register ID", "Paid amount"]
+VISIT_ROWS = [
+    ["04.01.2026 10:30", 11, 420777100301, "Eva Malá", "Specialist Alpha", 3600, 5, "Manikúra", 800, 0, None, 1, 1, 800],
+    ["05.01.2026 09:00", 11, 420777100302, "Iva Velká", "Specialist Alpha", 5400, "5##6", "Manikúra##Lakování",
+     "800##300", 0, None, -1, None, None],
+    ["06.01.2026 12:15", 11, 420777100303, "Ola Nová", "Specialist Alpha", 3600, 5, "Manikúra", 800, 0, None,
+     "Confirmed", None, None],
+    ["07.01.2026 12:15", 11, 420777100304, "Lea Stará", "Specialist Alpha", 3600, 5, "Manikúra", 800, 0, None, 0,
+     None, None],
+]
+
+
+def test_altegio_appointments_come_in_as_visits(client, db, make_user, headers_for):
+    from app.db.models.visit import Visit
+
+    world = build_tenant(client, make_user, headers_for, "Alpha", "+42070073")
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(VISIT_HEADERS)
+    for row in VISIT_ROWS:
+        sheet.append(row)
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    body = _upload(client, world["headers"], buffer.getvalue()).json()
+    mapping = body["suggested_mapping"]
+    assert mapping == {"full_name": "Client name", "phone": "Client phone number", "visit_date": "Date",
+                       "visit_service": "Service name", "visit_specialist": "Team member name",
+                       "visit_price": "Service price", "visit_status": "Appointment status"}
+    assert client.put(f"/businesses/me/imports/{body['id']}/mapping", json={"mapping": mapping},
+                      headers=world["headers"]).status_code == 200
+    batch = client.post(f"/businesses/me/imports/{body['id']}/preview", json={"duplicate_policy": "skip"},
+                        headers=world["headers"]).json()
+    rows = client.get(f"/businesses/me/imports/{body['id']}/rows", headers=world["headers"]).json()
+    assert batch["error_count"] == 0, rows
+    assert _confirm(client, world["headers"], batch).status_code == 200
+
+    db.expire_all()
+    visits = {v.client.full_name: v for v in db.query(Visit).filter(Visit.business_id == world["business"]["id"])
+              if v.client and v.client.full_name in {r[3] for r in VISIT_ROWS}}
+    assert visits["Eva Malá"].status == "completed" and float(visits["Eva Malá"].price) == 800
+    # several services: the first one names the visit, the price is the whole visit
+    assert visits["Iva Velká"].service_name == "Manikúra" and float(visits["Iva Velká"].price) == 1100
+    assert visits["Iva Velká"].status == "no_show"
+    assert visits["Ola Nová"].status == "planned"
+    assert visits["Lea Stará"].status == "planned"
