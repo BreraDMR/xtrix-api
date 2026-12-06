@@ -303,8 +303,11 @@ class TelegramBotTransport:
             outgoing: dict = {"chat_id": chat_id, "text": message.text}
             buttons = (message.data or {}).get("buttons")
             if buttons:
+                # a button either opens a link or comes back to the bot as a press
                 outgoing["reply_markup"] = {"inline_keyboard": [
-                    [{"text": button["text"], "callback_data": button["data"]} for button in line] for line in buttons]}
+                    [{"text": button["text"], **({"url": button["url"]} if "url" in button
+                                                 else {"callback_data": button["data"]})} for button in line]
+                    for line in buttons]}
             resp = requests.post(f"{TELEGRAM_API_URL}/bot{token}/sendMessage", json=outgoing, timeout=10)
         except Exception as exc:
             logger.error("Telegram send exception: %s", type(exc).__name__)
