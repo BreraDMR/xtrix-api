@@ -12265,6 +12265,26 @@
         "title": "PaymentStatisticsResponse",
         "type": "object"
       },
+      "PayrollWarnings": {
+        "properties": {
+          "payment_missing": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Payment Missing",
+            "type": "array"
+          },
+          "payment_review": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Payment Review",
+            "type": "array"
+          }
+        },
+        "title": "PayrollWarnings",
+        "type": "object"
+      },
       "PlanOut": {
         "properties": {
           "actions": {
@@ -16188,6 +16208,10 @@
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "warnings": {
+            "$ref": "#/components/schemas/PayrollWarnings",
+            "description": "Visits counted without a recorded payment or with one to review"
           }
         },
         "required": [
@@ -16481,6 +16505,10 @@
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "warnings": {
+            "$ref": "#/components/schemas/PayrollWarnings",
+            "description": "Visits counted without a recorded payment or with one to review"
           }
         },
         "required": [
@@ -16855,6 +16883,15 @@
           "period_start": {
             "format": "date-time",
             "title": "Period Start",
+            "type": "string"
+          },
+          "revenue_basis": {
+            "default": "price",
+            "enum": [
+              "paid",
+              "price"
+            ],
+            "title": "Revenue Basis",
             "type": "string"
           }
         },

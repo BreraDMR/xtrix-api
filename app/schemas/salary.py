@@ -1,9 +1,21 @@
 from decimal import Decimal
-from typing import Optional
+from typing import List, Literal, Optional
 from app.schemas.limits import MAX_MONEY, Currency, LongText, PaymentMethod, PaymentStatus, PositiveMoney
-from pydantic import ConfigDict, BaseModel, Field
+from pydantic import ConfigDict, BaseModel, Field, model_validator
 from app.schemas.datetimes import UtcDatetime
 from app.schemas.base import InputModel
+class PayrollWarnings(BaseModel):
+    # counted at the price after discounts: no payment amount is recorded on these visits yet
+    payment_missing: List[int] = Field(default_factory=list)
+    # the recorded payment needs a look (provider history, pending checkout...); counted at the price too
+    payment_review: List[int] = Field(default_factory=list)
+
+    @model_validator(mode='before')
+    @classmethod
+    def _none_is_empty(cls, value):
+        return {} if value is None else value
+
+
 class SalaryPeriodOut(BaseModel):
     id: int
     business_id: int
@@ -13,6 +25,7 @@ class SalaryPeriodOut(BaseModel):
     base_salary_currency: Optional[str] = None
     base_salary_exact: Decimal
     commission_percentage: Decimal
+    revenue_basis: Literal['paid', 'price'] = 'price'
     created_at: UtcDatetime
     created_by_id: Optional[int] = None
     model_config = ConfigDict(from_attributes=True)
@@ -39,6 +52,8 @@ class SalaryCalculationOut(SalaryCalculationBase):
     adjustments_total_exact: Optional[Decimal] = None
     total_with_adjustments_exact: Optional[Decimal] = None
     paid_amount_exact: Optional[Decimal] = None
+    warnings: PayrollWarnings = Field(default_factory=lambda: PayrollWarnings(),
+                                      description="Visits counted without a recorded payment or with one to review")
     id: int
     total_visits: int = Field(default=0, description="Total visits")
     completed_visits: int = Field(default=0, description="Completed visits")
