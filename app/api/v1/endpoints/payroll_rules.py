@@ -1,0 +1,202 @@
+"""Payroll rules, schemes and the employee's scheme from a date (F1.2a). Owner-level, like the payroll settings."""
+from fastapi import APIRouter, Depends, HTTPException, Path, Response
+from sqlalchemy.orm import Session
+
+from app.api import deps
+from app.api.core.clock import utcnow
+from app.api.core.i18n import _
+from app.api.core.notification_access import notification_business_id
+from app.db.models.employee import Employee
+from app.db.models.payroll_rule import EmployeePayrollScheme, PayrollRule, PayrollScheme
+from app.db.models.salary_period import SalaryPeriod
+from app.db.models.service import Service
+from app.db.models.user import User
+from app.schemas.payroll_rules import AssignmentIn, AssignmentOut, RuleIn, RuleOut, SchemeIn, SchemeOut
+
+router = APIRouter()
+employee_router = APIRouter()
+
+
+def _salon(db, current_user, locale):
+    return notification_business_id(db, current_user, locale)
+
+
+def _conflict(code, locale):
+    return HTTPException(409, detail={'code': code, 'message': _(code, locale)})
+
+
+def _invalid(code, locale):
+    return HTTPException(422, detail={'code': code, 'message': _(code, locale)})
+
+
+def _rule(db, business_id, rule_id, locale):
+    rule = db.query(PayrollRule).filter(PayrollRule.id == rule_id, PayrollRule.business_id == business_id,
+                                        PayrollRule.archived_at.is_(None)).first()
+    if rule is None:
+        raise HTTPException(404, detail=_('payroll_rule_not_found', locale))
+    return rule
+
+
+def _check_services(db, business_id, payload: RuleIn, locale):
+    wanted = {item.service_id for item in payload.definition.overrides if item.service_id}
+    if wanted:
+        found = {row.id for row in db.query(Service.id).filter(Service.id.in_(wanted), Service.business_id == business_id)}
+        if found != wanted:
+            raise _invalid('payroll_rule_service_unknown', locale)
+
+
+def _store(rule: PayrollRule, payload: RuleIn):
+    rule.name = payload.name
+    rule.currency = payload.currency
+    rule.definition = payload.definition.model_dump(mode='json')
+
+
+@router.get('/rules', response_model=list[RuleOut], summary="The salon's payroll rules")
+def list_rules(db: Session = Depends(deps.get_db), current_user: User = Depends(deps.get_current_user),
+               locale: str = Depends(deps.get_locale)):
+    business_id = _salon(db, current_user, locale)
+    return db.query(PayrollRule).filter(PayrollRule.business_id == business_id,
+                                        PayrollRule.archived_at.is_(None)).order_by(PayrollRule.id).all()
+
+
+@router.post('/rules', response_model=RuleOut, status_code=201, summary='Create a payroll rule')
+def create_rule(payload: RuleIn, db: Session = Depends(deps.get_db),
+                current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
+    business_id = _salon(db, current_user, locale)
+    _check_services(db, business_id, payload, locale)
+    rule = PayrollRule(business_id=business_id)
+    _store(rule, payload)
+    db.add(rule)
+    db.commit(); db.refresh(rule)
+    return rule
+
+
+@router.put('/rules/{rule_id}', response_model=RuleOut,
+            summary='Change a payroll rule; periods already counted keep their snapshot')
+def update_rule(payload: RuleIn, rule_id: int = Path(gt=0), db: Session = Depends(deps.get_db),
+                current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
+    business_id = _salon(db, current_user, locale)
+    rule = _rule(db, business_id, rule_id, locale)
+    _check_services(db, business_id, payload, locale)
+    _store(rule, payload)
+    rule.updated_at = utcnow()
+    db.commit(); db.refresh(rule)
+    return rule
+
+
+@router.delete('/rules/{rule_id}', status_code=204, summary='Archive a payroll rule no scheme uses')
+def archive_rule(rule_id: int = Path(gt=0), db: Session = Depends(deps.get_db),
+                 current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
+    business_id = _salon(db, current_user, locale)
+    rule = _rule(db, business_id, rule_id, locale)
+    if db.query(PayrollScheme.id).filter(PayrollScheme.rule_id == rule.id, PayrollScheme.archived_at.is_(None)).first():
+        raise _conflict('payroll_rule_in_use', locale)
+    rule.archived_at = utcnow()
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.get('/schemes', response_model=list[SchemeOut], summary="The salon's payroll schemes")
+def list_schemes(db: Session = Depends(deps.get_db), current_user: User = Depends(deps.get_current_user),
+                 locale: str = Depends(deps.get_locale)):
+    business_id = _salon(db, current_user, locale)
+    return db.query(PayrollScheme).filter(PayrollScheme.business_id == business_id,
+                                          PayrollScheme.archived_at.is_(None)).order_by(PayrollScheme.id).all()
+
+
+@router.post('/schemes', response_model=SchemeOut, status_code=201, summary='Create a payroll scheme')
+def create_scheme(payload: SchemeIn, db: Session = Depends(deps.get_db),
+                  current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
+    business_id = _salon(db, current_user, locale)
+    rule = _rule(db, business_id, payload.rule_id, locale)
+    scheme = PayrollScheme(business_id=business_id, name=payload.name, kind=payload.kind, rule_id=rule.id)
+    db.add(scheme)
+    db.commit(); db.refresh(scheme)
+    return scheme
+
+
+def _scheme(db, business_id, scheme_id, locale):
+    scheme = db.query(PayrollScheme).filter(PayrollScheme.id == scheme_id, PayrollScheme.business_id == business_id,
+                                            PayrollScheme.archived_at.is_(None)).first()
+    if scheme is None:
+        raise HTTPException(404, detail=_('payroll_scheme_not_found', locale))
+    return scheme
+
+
+@router.put('/schemes/{scheme_id}', response_model=SchemeOut, summary='Change a payroll scheme')
+def update_scheme(payload: SchemeIn, scheme_id: int = Path(gt=0), db: Session = Depends(deps.get_db),
+                  current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
+    business_id = _salon(db, current_user, locale)
+    scheme = _scheme(db, business_id, scheme_id, locale)
+    scheme.rule_id = _rule(db, business_id, payload.rule_id, locale).id
+    scheme.name = payload.name
+    db.commit(); db.refresh(scheme)
+    return scheme
+
+
+@router.delete('/schemes/{scheme_id}', status_code=204, summary='Archive a payroll scheme nobody is on')
+def archive_scheme(scheme_id: int = Path(gt=0), db: Session = Depends(deps.get_db),
+                   current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
+    business_id = _salon(db, current_user, locale)
+    scheme = _scheme(db, business_id, scheme_id, locale)
+    if db.query(EmployeePayrollScheme.id).filter(EmployeePayrollScheme.scheme_id == scheme.id).first():
+        raise _conflict('payroll_scheme_in_use', locale)
+    scheme.archived_at = utcnow()
+    db.commit()
+    return Response(status_code=204)
+
+
+def _employee(db, business_id, employee_id, locale):
+    employee = db.query(Employee).join(User, User.id == Employee.business_owner_id).filter(
+        Employee.id == employee_id, User.business_id == business_id).first()
+    if employee is None:
+        raise HTTPException(404, detail=_('employee_not_found', locale))
+    return employee
+
+
+@employee_router.get('/{employee_id}/payroll-schemes', response_model=list[AssignmentOut],
+                     summary="The employee's payroll schemes by date")
+def list_assignments(employee_id: int = Path(gt=0), db: Session = Depends(deps.get_db),
+                     current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
+    employee = _employee(db, _salon(db, current_user, locale), employee_id, locale)
+    return db.query(EmployeePayrollScheme).filter(EmployeePayrollScheme.employee_id == employee.id).order_by(
+        EmployeePayrollScheme.valid_from).all()
+
+
+@employee_router.post('/{employee_id}/payroll-schemes', response_model=AssignmentOut, status_code=201,
+                      summary='Put the employee on a payroll scheme from a date')
+def create_assignment(payload: AssignmentIn, employee_id: int = Path(gt=0), db: Session = Depends(deps.get_db),
+                      current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
+    business_id = _salon(db, current_user, locale)
+    employee = _employee(db, business_id, employee_id, locale)
+    scheme = _scheme(db, business_id, payload.scheme_id, locale)
+    if db.query(EmployeePayrollScheme.id).filter(EmployeePayrollScheme.employee_id == employee.id,
+                                                 EmployeePayrollScheme.valid_from == payload.valid_from).first():
+        raise _conflict('payroll_scheme_date_taken', locale)
+    # a period already counted after this date would no longer match its scheme
+    if db.query(SalaryPeriod.id).filter(SalaryPeriod.employee_id == employee.id,
+                                        SalaryPeriod.period_end > payload.valid_from).first():
+        raise _conflict('payroll_scheme_after_counted', locale)
+    assignment = EmployeePayrollScheme(employee_id=employee.id, scheme_id=scheme.id, valid_from=payload.valid_from,
+                                       created_by_id=current_user.id)
+    db.add(assignment)
+    db.commit(); db.refresh(assignment)
+    return assignment
+
+
+@employee_router.delete('/{employee_id}/payroll-schemes/{assignment_id}', status_code=204,
+                        summary='Remove a scheme assignment no counted period depends on')
+def delete_assignment(employee_id: int = Path(gt=0), assignment_id: int = Path(gt=0),
+                      db: Session = Depends(deps.get_db), current_user: User = Depends(deps.get_current_user),
+                      locale: str = Depends(deps.get_locale)):
+    employee = _employee(db, _salon(db, current_user, locale), employee_id, locale)
+    assignment = db.query(EmployeePayrollScheme).filter(EmployeePayrollScheme.id == assignment_id,
+                                                        EmployeePayrollScheme.employee_id == employee.id).first()
+    if assignment is None:
+        raise HTTPException(404, detail=_('payroll_scheme_not_found', locale))
+    if db.query(SalaryPeriod.id).filter(SalaryPeriod.employee_id == employee.id,
+                                        SalaryPeriod.period_end > assignment.valid_from).first():
+        raise _conflict('payroll_scheme_after_counted', locale)
+    db.delete(assignment)
+    db.commit()
+    return Response(status_code=204)

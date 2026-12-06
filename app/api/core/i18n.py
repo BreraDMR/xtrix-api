@@ -1092,6 +1092,41 @@ messages: Dict[str, Dict[str, str]] = {
         "ru": "Валюта визита неизвестна, чаевые записать нельзя",
         "cz": "Měna návštěvy není známa, spropitné nelze zapsat",
     },
+    "payroll_rule_not_found": {
+        "en": "Payroll rule not found",
+        "ru": "Правило зарплаты не найдено",
+        "cz": "Mzdové pravidlo nebylo nalezeno",
+    },
+    "payroll_rule_service_unknown": {
+        "en": "An own value names a service that is not in this salon",
+        "ru": "Своё значение указано для услуги не из этого салона",
+        "cz": "Vlastní hodnota je pro službu, která v tomto salonu není",
+    },
+    "payroll_rule_in_use": {
+        "en": "A scheme uses this rule - change the scheme first",
+        "ru": "Правило используется в схеме — сначала измените схему",
+        "cz": "Pravidlo používá schéma — nejprve změňte schéma",
+    },
+    "payroll_scheme_not_found": {
+        "en": "Payroll scheme not found",
+        "ru": "Схема зарплаты не найдена",
+        "cz": "Mzdové schéma nebylo nalezeno",
+    },
+    "payroll_scheme_in_use": {
+        "en": "Employees are on this scheme",
+        "ru": "На этой схеме есть сотрудники",
+        "cz": "Na tomto schématu jsou zaměstnanci",
+    },
+    "payroll_scheme_date_taken": {
+        "en": "The employee already has a scheme from this date",
+        "ru": "У сотрудника уже есть схема с этой даты",
+        "cz": "Zaměstnanec už má schéma od tohoto data",
+    },
+    "payroll_scheme_after_counted": {
+        "en": "Salary is already counted after this date - the scheme cannot change there",
+        "ru": "Зарплата после этой даты уже посчитана — схему там менять нельзя",
+        "cz": "Mzda po tomto datu je už spočítaná — schéma tam nelze měnit",
+    },
     "visit_not_found": {
         "en": "Visit not found",
         "ru": "Визит не найден",

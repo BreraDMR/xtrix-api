@@ -11,6 +11,8 @@ class PayrollWarnings(BaseModel):
     payment_review: List[int] = Field(default_factory=list)
     # materials of these visits are priced in another currency and were left out of the deduction
     materials_currency: List[int] = Field(default_factory=list)
+    # a fixed sum of the rule is in another currency than these visits and was left out (F1.2a)
+    rule_currency: List[int] = Field(default_factory=list)
 
     @model_validator(mode='before')
     @classmethod
@@ -31,6 +33,9 @@ class SalaryPeriodOut(BaseModel):
     materials_mode: Literal['none', 'full', 'commission'] = 'none'
     # the master's part of tips, %; null - tips were off when the period was first counted
     tips_share: Optional[float] = None
+    # F1.2a: the scheme and the snapshot of its rule the period is counted by; null - the employee's percent
+    scheme_id: Optional[int] = None
+    rule_snapshot: Optional[dict] = None
     created_at: UtcDatetime
     created_by_id: Optional[int] = None
     model_config = ConfigDict(from_attributes=True)

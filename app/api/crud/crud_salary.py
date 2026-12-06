@@ -87,7 +87,11 @@ def _validate_calc(db, calc):
     if period.base_salary_currency is not None or base:
         valid_currency(period.base_salary_currency)
     expected_base = base if calc.currency == period.base_salary_currency else Decimal(0)
-    expected_commission = _commission(calc.total_revenue_exact, period.commission_percentage)
+    if period.rule_snapshot is not None:
+        # a rule pays by service, category and fixed sums - no single rate to check against
+        expected_commission = amount(calc.commission_amount_exact)
+    else:
+        expected_commission = _commission(calc.total_revenue_exact, period.commission_percentage)
     if amount(calc.base_salary_exact) != expected_base or amount(calc.commission_amount_exact) != expected_commission:
         raise PayrollError('payroll_snapshot_review')
     if amount(calc.total_salary_exact) != expected_base + expected_commission:
@@ -120,7 +124,7 @@ def _sync(db, calc):
     calc.paid_at = (calc.paid_at or utcnow()) if calc.is_paid else None
 
 
-PAYMENT_WARNINGS = ('payment_missing', 'payment_review', 'materials_currency')
+PAYMENT_WARNINGS = ('payment_missing', 'payment_review', 'materials_currency', 'rule_currency')
 # reasons that only say "a cash or card mark without an amount" - the amounts that are there still hold
 _PAYROLL_SOFT_REASONS = {'manual_amount_unknown', 'mixed_settlement_history'}
 
@@ -241,6 +245,66 @@ def _materials_line(db, calc, mode, cost, commission_rate, created_by_id):
         _sync(db, calc)
 
 
+def _scheme_snapshot(db, employee_id, period_start, period_end):
+    """The scheme in effect at the period's start and a snapshot of its rule (F1.2a); (None, None) - none.
+    A scheme starting inside the period would split it: refuse instead of guessing."""
+    from app.db.models.payroll_rule import EmployeePayrollScheme, PayrollRule, PayrollScheme
+    rows = db.query(EmployeePayrollScheme).filter(EmployeePayrollScheme.employee_id == employee_id,
+                                                  EmployeePayrollScheme.valid_from < period_end).order_by(
+        EmployeePayrollScheme.valid_from).all()
+    if any(row.valid_from > period_start for row in rows):
+        raise PayrollError('payroll_scheme_changed_in_period')
+    if not rows:
+        return None, None
+    scheme = db.get(PayrollScheme, rows[-1].scheme_id)
+    rule = db.get(PayrollRule, scheme.rule_id)
+    return scheme.id, {'scheme_id': scheme.id, 'scheme_name': scheme.name, 'rule_id': rule.id,
+                       'rule_name': rule.name, 'currency': rule.currency, 'definition': rule.definition}
+
+
+class _RulePay:
+    """How a rule snapshot pays one service: its own value, else its category's, else the default."""
+
+    def __init__(self, db, snapshot, service_ids):
+        definition = snapshot['definition']
+        self.currency = snapshot.get('currency')
+        self.default = definition['services']
+        self.by_service = {item['service_id']: item for item in definition.get('overrides', []) if item.get('service_id')}
+        self.by_category = {item['category'].casefold(): item for item in definition.get('overrides', [])
+                            if item.get('category')}
+        self.categories = {}
+        ids = [sid for sid in service_ids if sid is not None]
+        if ids and self.by_category:
+            from app.db.models.service import Service
+            self.categories = {row.id: (row.category or '').casefold()
+                               for row in db.query(Service.id, Service.category).filter(Service.id.in_(ids))}
+
+    def pay(self, service_id):
+        if service_id in self.by_service:
+            return self.by_service[service_id]
+        return self.by_category.get(self.categories.get(service_id), self.default)
+
+    @staticmethod
+    def default_rate(snapshot):
+        services = snapshot['definition']['services']
+        return rate(services['value']) if services['kind'] == 'percent' else Decimal(0)
+
+
+def _rule_commission(rules, unit, items, ratio, flags, visit_id):
+    """Pay for one visit's own services: percent of each service's part of the base, or the fixed sum."""
+    total = Decimal(0)
+    for price, service_id in items:
+        pay = rules.pay(service_id)
+        value = Decimal(str(pay['value']))
+        if pay['kind'] == 'percent':
+            total += amount(price) * ratio * rate(value) / 100
+        elif rules.currency == unit:
+            total += value
+        else:
+            flags.setdefault(unit, {}).setdefault('rule_currency', []).append(visit_id)
+    return total
+
+
 @_exact_context
 def calculate_salary(db: Session, employee_id: int, period_start: datetime,
                      period_end: datetime, calculated_by_id=None, notes=None, currency=None):
@@ -267,17 +331,29 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
         if anchor.business_id != business_id or anchor.period_start != period_start or anchor.period_end != period_end:
             raise PayrollError('payroll_period_overlap')
         period = anchor
-    if period is None and employee.base_salary_exact is None:
+    if period is not None:
+        scheme_id, snapshot = period.scheme_id, period.rule_snapshot
+    else:
+        scheme_id, snapshot = _scheme_snapshot(db, employee_id, period_start, period_end)
+    if period is None and snapshot is None and employee.base_salary_exact is None:
         raise PayrollError('payroll_legacy_review')
-    base = amount(period.base_salary_exact if period else employee.base_salary_exact)
-    base_currency = period.base_salary_currency if period else employee.base_salary_currency
+    if period is None and snapshot is not None:
+        base = amount(snapshot['definition'].get('base_salary') or 0)
+        base_currency = snapshot['currency'] if base else None
+    else:
+        base = amount(period.base_salary_exact if period else employee.base_salary_exact)
+        base_currency = period.base_salary_currency if period else employee.base_salary_currency
     if base or base_currency is not None:
         valid_currency(base_currency)
-    commission_rate = rate(period.commission_percentage if period else employee.commission_percentage or 0)
+    if period is None and snapshot is not None:
+        commission_rate = _RulePay.default_rate(snapshot)
+    else:
+        commission_rate = rate(period.commission_percentage if period else employee.commission_percentage or 0)
     # One statement provides a coherent quote even if a reprice commits immediately afterwards.
     basis = period.revenue_basis if period else 'paid'
     rows = db.query(Visit.id.label('visit_id'), Visit.status, Visit.currency_snapshot, Visit.client_id, Visit.tip_amount,
         Visit.specialist_id, Visit.price.label('parent_price'), VisitItem.id.label('item_id'),
+        Visit.service_id.label('parent_service'), VisitItem.service_id.label('item_service'),
         VisitItem.specialist_id.label('item_specialist'), VisitItem.price.label('item_price')).outerjoin(
         VisitItem, VisitItem.visit_id == Visit.id).filter(
         Visit.business_id == business_id, Visit.deleted_at.is_(None),
@@ -288,14 +364,18 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
     for row in rows:
         entry = visits.setdefault(row.visit_id, {'status': row.status, 'currency': row.currency_snapshot,
                                                  'client_id': row.client_id, 'specialist_id': row.specialist_id,
-                                                 'tip': row.tip_amount, 'prices': [], 'all': []})
+                                                 'tip': row.tip_amount, 'prices': [], 'all': [], 'items': []})
         if row.item_id is None:
             entry['prices'].append(row.parent_price)
             entry['all'].append(row.parent_price)
+            entry['items'].append((row.parent_price, row.parent_service))
         else:
             entry['all'].append(row.item_price)
             if row.item_specialist == employee.employee_user_id:
                 entry['prices'].append(row.item_price)
+                entry['items'].append((row.item_price, row.item_service))
+    rules = _RulePay(db, snapshot, {sid for visit in visits.values() for _, sid in visit['items']}) if snapshot else None
+    paid_by_rule = {}
     gross = {}; invalid = []; flagged = {}
     for visit_id, visit in visits.items():
         if visit['status'] != 'completed':
@@ -305,11 +385,16 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
             value = sum((amount(price) for price in visit['prices']), Decimal(0))
             whole = sum((amount(price) for price in visit['all']), Decimal(0))
             visit['share'] = (value, whole)
+            own = value
             if basis == 'paid':
                 value, flag = _paid_share(db, business_id, visit_id, visit, value, whole)
                 if flag:
                     flagged.setdefault(unit, {}).setdefault(flag, []).append(visit_id)
             gross[unit] = gross.get(unit, Decimal(0)) + value
+            if rules is not None:
+                ratio = value / own if own else Decimal(0)
+                paid_by_rule[unit] = paid_by_rule.get(unit, Decimal(0)) + _rule_commission(
+                    rules, unit, visit['items'], ratio, flagged, visit_id)
         except PayrollError:
             invalid.append(visit_id)
     if invalid:
@@ -329,7 +414,8 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
         period = SalaryPeriod(business_id=business_id, employee_id=employee_id,
             period_start=period_start, period_end=period_end, base_salary_currency=base_currency,
             base_salary_exact=base, commission_percentage=commission_rate, created_by_id=calculated_by_id,
-            materials_mode=_salon_materials_mode(db, business_id), tips_share=_salon_tips_share(db, business_id))
+            materials_mode=_salon_materials_mode(db, business_id), tips_share=_salon_tips_share(db, business_id),
+            scheme_id=scheme_id, rule_snapshot=snapshot)
         db.add(period); db.flush()
     calc = db.query(SalaryCalculation).filter(SalaryCalculation.salary_period_id == period.id,
         SalaryCalculation.currency == currency).populate_existing().with_for_update().first()
@@ -351,7 +437,10 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
     calc.completed_visits = sum(v['status'] == 'completed' for v in selected)
     calc.cancelled_visits = sum(v['status'] == 'cancelled' for v in selected)
     revenue = amount(gross.get(currency, Decimal(0)))
-    commission = _commission(revenue, commission_rate)
+    if rules is not None:
+        commission = amount(paid_by_rule.get(currency, Decimal(0)).quantize(Decimal('.01'), rounding=ROUND_HALF_UP))
+    else:
+        commission = _commission(revenue, commission_rate)
     _mirror(calc, 'total_revenue', revenue)
     _mirror(calc, 'commission_amount', commission)
     _mirror(calc, 'base_salary', base if currency == base_currency else Decimal(0))

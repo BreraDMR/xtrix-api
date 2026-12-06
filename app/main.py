@@ -13,7 +13,7 @@ from app.api.v1.endpoints import (
     analytics, audit, archiving, specialist_profiles, client_relations, employees, businesses, products, expenses, loyalty, user_preferences,
     assistant, assistant_conversations, offers, onboarding, public_booking, questionnaires,
     questionnaire_answers, questionnaire_attachments, public_booking_manage, service_payments,
-    notification_settings, notification_deliveries, business_features, payroll_settings, password_reset, client_portal, waitlist, gifts,
+    notification_settings, notification_deliveries, business_features, payroll_settings, payroll_rules, password_reset, client_portal, waitlist, gifts,
     campaigns, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push,
 )
 from app.api.core import error_handlers
@@ -230,6 +230,8 @@ app.include_router(
 app.include_router(public_booking.settings_router, prefix="/businesses/me/public-booking", tags=["businesses"])
 app.include_router(business_features.router, prefix="/businesses/me/features", tags=["businesses"])
 app.include_router(payroll_settings.router, prefix="/businesses/me/payroll-settings", tags=["businesses"])
+app.include_router(payroll_rules.router, prefix="/payroll", tags=["payroll"])
+app.include_router(payroll_rules.employee_router, prefix="/employees", tags=["payroll"])
 app.include_router(
     notification_settings.router,
     prefix="/businesses/me/notification-settings",

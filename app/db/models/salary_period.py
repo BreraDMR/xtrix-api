@@ -1,5 +1,6 @@
 """One immutable salary policy snapshot shared by all currency calculations."""
 from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from app.api.core.clock import utcnow
 from app.db.base import Base
 
@@ -30,5 +31,9 @@ class SalaryPeriod(Base):
     materials_mode = Column(String(12), nullable=False, default='none', server_default='none')
     # the salon's tips part when the period was first counted; NULL - tips were off, none are counted
     tips_share = Column(Numeric(5, 2), nullable=True)
+    # F1.2a: the scheme and a snapshot of its rule when the period was first counted;
+    # NULL - counted by the employee's percent + base, as before
+    scheme_id = Column(Integer, ForeignKey('payroll_schemes.id', ondelete='RESTRICT'), nullable=True)
+    rule_snapshot = Column(JSONB, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     created_by_id = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
