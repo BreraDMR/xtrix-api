@@ -60,7 +60,7 @@ def test_legacy_roundtrip_does_not_guess_units(db, payroll):
     tables = ('employees','salary_calculations','salary_adjustments','salary_payments','expenses')
     for table in tables:
         old_columns[table] = [c['name'] for c in inspect(db.get_bind()).get_columns(table)
-            if c['name'] not in {'base_salary_currency','business_id_snapshot','salary_period_id','salary_payment_id'}
+            if c['name'] not in {'base_salary_currency','business_id_snapshot','salary_period_id','salary_payment_id','warnings'}
             and not c['name'].endswith('_exact') and not (table.startswith('salary_') and c['name']=='currency')]
     def snapshot():
         with db.get_bind().connect() as conn:
@@ -257,6 +257,7 @@ def test_one_policy_per_business_employee_period_and_lossy_rollback_is_refused(d
     with pytest.raises(IntegrityError):period_row(db,payroll)
     db.rollback()
     assert db.query(SalaryCalculation).one().salary_period_id is None
+    db.rollback()  # the read above must not hold a lock the rollback's DDL waits for
     with pytest.raises(DBAPIError,match='Payroll currency data exists'):
         command.downgrade(Config('alembic.ini'),'0085_loyalty_discount_snapshot')
     db.expire_all()
