@@ -52,7 +52,7 @@ _TEXTS = {
         ),
         "Команда Xtrix",
     ),
-    "cz": (
+    "cs": (
         "Uvolnil se čas v {team}",
         (
             "Dobrý den, {name},\n\n"

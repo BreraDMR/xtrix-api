@@ -24,6 +24,7 @@ from app.db.models.visit_item import VisitItem
 from app.db.models.work_schedule import WorkSchedule
 from app.schemas.public_booking import PublicBookingCreate, PublicBookingSettingsUpdate
 from app.api.core.permissions import salon_owner_clause, salon_staff_clause
+from app.api.core.i18n import language_code
 
 
 class PublicSlugConflict(Exception):
@@ -497,7 +498,7 @@ def find_or_create_client(
         full_name=payload.full_name,
         contact_phone=payload.phone or secondary_phone,
         contact_email=payload.email,
-        language=language if language in ("en", "ru", "cz") else "en",
+        language=language_code(language),
     )
     db.add(client)
     db.flush()

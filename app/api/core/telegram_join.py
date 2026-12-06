@@ -22,6 +22,7 @@ from app.db.models.telegram_link import JOIN_OPEN, TelegramJoinRequest, Telegram
 from app.db.models.user import User
 from app.db.models.user_preferences import UserPreferences
 from app.api.core.permissions import salon_owner_clause
+from app.api.core.i18n import language_code
 
 EMAIL_KIND = "telegram_join_request"
 PER_DAY = 3
@@ -114,7 +115,7 @@ _TEXTS = {
     },
 }
 
-# owner emails use the staff UI language codes (cz, not cs)
+# owner emails use the staff UI language codes
 _EMAIL_TEXTS = {
     "en": ("{name} asks to join {salon} on Xtrix",
            "Hello,\n\n{name} ({email}) wrote to the Xtrix bot that they work at {salon}, and Xtrix confirmed the "
@@ -124,7 +125,7 @@ _EMAIL_TEXTS = {
            "Здравствуйте!\n\n{name} ({email}) написал(а) боту Xtrix, что работает в {salon}, и Xtrix подтвердил "
            "заявку.\n\nВ салоне пока ничего не изменилось. Если всё верно, добавьте сотрудника в разделе «Сотрудники» "
            "и выберите роль: {link}\nЕсли вы не знаете этого человека, просто не отвечайте на письмо.\n\nКоманда Xtrix"),
-    "cz": ("{name} žádá o přidání do {salon} na Xtrix",
+    "cs": ("{name} žádá o přidání do {salon} na Xtrix",
            "Dobrý den,\n\n{name} ({email}) napsal(a) botovi Xtrix, že pracuje v {salon}, a Xtrix žádost potvrdil.\n\n"
            "Ve vašem salonu se zatím nic nezměnilo. Pokud to sedí, přidejte ho v sekci Zaměstnanci a vyberte roli: "
            "{link}\nPokud tohoto člověka neznáte, e-mail ignorujte.\n\nTým Xtrix"),
@@ -214,7 +215,7 @@ def _alert_admins(db: Session, request: TelegramJoinRequest) -> None:
     admins = (db.query(TelegramLink).join(User, User.id == TelegramLink.user_id)
               .filter(User.role == "admin", User.deleted_at.is_(None)).all())
     for admin in admins:
-        language = admin.language if admin.language in ("en", "ru", "cs") else "en"
+        language = language_code(admin.language)
         text = _t("admin_request", language, id=request.id, name=request.full_name, email=request.email,
                   username=f", @{request.username}" if request.username else "", salon=request.salon_name,
                   matches=_t("admin_found" if salons else "admin_none", language))
@@ -255,13 +256,13 @@ def on_button(db: Session, callback: dict) -> Optional[dict]:
     if admin is None:
         return answer
     link = db.query(TelegramLink).filter(TelegramLink.user_id == admin.id).one()
-    language = link.language if link.language in ("en", "ru", "cs") else "en"
+    language = language_code(link.language)
     action, request_id, business_id = parsed
     request = (db.query(TelegramJoinRequest).filter(TelegramJoinRequest.id == request_id)
                .with_for_update().first())
     if request is None or request.status != "pending":
         return {**answer, "text": _t("done_already", language)}
-    asker = request.language if request.language in ("en", "ru", "cs") else "en"
+    asker = language_code(request.language)
     if action == "no":
         _decide(request, "declined", admin, None)
         queue_message(db, request.chat_id, _t("declined", asker), key=f"join:{request.id}:declined", language=asker)
@@ -296,7 +297,7 @@ def _tell_owners(db: Session, request: TelegramJoinRequest, salon: Business) -> 
                                  payload=payload)
         link = db.query(TelegramLink).filter(TelegramLink.user_id == owner.id).first()
         if link is not None:
-            language = link.language if link.language in ("en", "ru", "cs") else "en"
+            language = language_code(link.language)
             queue_message(db, link.chat_id, _t("owner_bot", language, name=request.full_name, email=request.email,
                                                 salon=salon.name),
                           key=f"join:{request.id}:owner:{owner.id}", user_id=owner.id, language=language)

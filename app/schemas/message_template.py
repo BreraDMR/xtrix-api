@@ -3,12 +3,13 @@ from typing import Literal, get_args
 from pydantic import BaseModel, Field, field_validator
 
 from app.api.core import notification_templates
+from app.schemas.limits import Language
 
 TemplateKind = Literal["booking_created", "booking_reminder", "booking_changed", "booking_cancelled"]
-TemplateLanguage = Literal["en", "ru", "cz"]
+TemplateLanguage = Language
 # the literals are what openapi shows; they must be the renderer's lists
 assert set(get_args(TemplateKind)) == set(notification_templates.TEMPLATE_KINDS)
-assert set(get_args(TemplateLanguage)) == set(notification_templates.TEMPLATE_LANGUAGES)
+assert set(get_args(get_args(TemplateLanguage)[0])) == set(notification_templates.TEMPLATE_LANGUAGES)
 
 
 def _checked(value: str) -> str:

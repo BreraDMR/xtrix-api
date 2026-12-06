@@ -62,7 +62,7 @@ DEFAULT_DURATION_MINUTES = 60
 VISIT_STATUSES = ("planned", "completed", "cancelled", "in_progress")
 PAYMENT_METHODS = ("card", "cash", "other")
 GENDERS = ("male", "female", "other")
-LANGUAGES = ("en", "ru", "cz")
+LANGUAGES = ("en", "ru", "cs")
 SAMPLE_COLUMNS = [
     "Name",
     "Phone",
@@ -850,7 +850,11 @@ def parse_client_values(values: list[Optional[str]], mapping: dict[str, str], he
     gender = _parse_choice(_row_value(values, mapping, headers, "gender"), GENDERS, "gender")
     if gender:
         data["gender"] = gender
-    language = _parse_choice(_row_value(values, mapping, headers, "language"), LANGUAGES, "language")
+    raw_language = _row_value(values, mapping, headers, "language")
+    # files exported before J1 say "cz" for Czech
+    if isinstance(raw_language, str) and raw_language.strip().lower() == "cz":
+        raw_language = "cs"
+    language = _parse_choice(raw_language, LANGUAGES, "language")
     if language:
         data["language"] = language
     return data

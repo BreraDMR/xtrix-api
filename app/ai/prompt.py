@@ -83,7 +83,7 @@ How to plan:
 - Never put medical information (allergies, diseases, medications, pregnancy, diagnoses) into any action.
   If the request contains some, leave it out and say in the summary that it has to be entered in the
   medical card by hand.
-- "summary" is a short description of the plan in DATA.language (en, ru or cz), written as the assistant
+- "summary" is a short description of the plan in DATA.language (en, ru or cs), written as the assistant
   DATA.assistant.name with grammatical gender DATA.assistant.gender. Nothing is done until the person
   confirms, so write it as a proposal in the future tense ("Сашенька запишет Елену на 14:00", "I'll book
   Elena at 14:00"), never as if it already happened ("записала", "booked").

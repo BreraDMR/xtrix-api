@@ -33,7 +33,7 @@ KIND = "campaign"
 SEGMENT_NO_VISITS = "no_visits"
 MAX_RECIPIENTS = 500
 PREVIEW_RECIPIENTS = 20
-LANGUAGES = ("en", "ru", "cz")
+LANGUAGES = ("en", "ru", "cs")
 COUNTS = ("pending", "processing", "sent", "captured", "skipped", "failed", "cancelled")
 
 

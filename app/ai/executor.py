@@ -89,27 +89,27 @@ _DIALOGUE_ERRORS = {
     'client_not_found': {
         'ru': 'Клиент не найден. Уточните имя или телефон клиента.',
         'en': 'Client not found. Please specify their name or phone number.',
-        'cz': 'Klient nebyl nalezen. Upřesněte jméno nebo telefon klienta.',
+        'cs': 'Klient nebyl nalezen. Upřesněte jméno nebo telefon klienta.',
     },
     'ambiguous': {
         'ru': 'Найдено несколько клиентов. Уточните, кого нужно выбрать.',
         'en': 'Several clients match. Please specify which client to choose.',
-        'cz': 'Bylo nalezeno více klientů. Upřesněte, kterého vybrat.',
+        'cs': 'Bylo nalezeno více klientů. Upřesněte, kterého vybrat.',
     },
     'no_slot': {
         'ru': 'В указанном диапазоне нет свободного времени. Выберите другое время или мастера.',
         'en': 'No free time was found in the requested range. Choose another time or specialist.',
-        'cz': 'V požadovaném období není volný termín. Vyberte jiný čas nebo pracovníka.',
+        'cs': 'V požadovaném období není volný termín. Vyberte jiný čas nebo pracovníka.',
     },
     'conflict': {
         'ru': 'Данные изменились. Обновите запрос и подтвердите новый вариант.',
         'en': 'The details have changed. Update the request and confirm the new proposal.',
-        'cz': 'Údaje se změnily. Upravte požadavek a potvrďte nový návrh.',
+        'cs': 'Údaje se změnily. Upravte požadavek a potvrďte nový návrh.',
     },
     'fallback': {
         'ru': 'Не удалось выполнить действие. Уточните запрос и попробуйте ещё раз.',
         'en': 'The action could not be completed. Clarify your request and try again.',
-        'cz': 'Akci se nepodařilo dokončit. Upřesněte požadavek a zkuste to znovu.',
+        'cs': 'Akci se nepodařilo dokončit. Upřesněte požadavek a zkuste to znovu.',
     },
 }
 

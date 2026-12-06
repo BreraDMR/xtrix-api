@@ -57,102 +57,102 @@ _TEXT = {
         "note": {
             "en": "I couldn't find some of the records in the request, so that step is not in the plan.",
             "ru": "Часть записей из запроса не нашлась, поэтому этого шага нет в плане.",
-            "cz": "Některé záznamy z požadavku se nenašly, proto tento krok v plánu není.",
+            "cs": "Některé záznamy z požadavku se nenašly, proto tento krok v plánu není.",
         },
         "question": {
             "en": "Which client or visit did you mean? A name and date help me find it.",
             "ru": "Уточните, какого клиента или какой визит вы имели в виду? Подойдут имя и дата.",
-            "cz": "Upřesněte, kterého klienta nebo kterou návštěvu jste měli na mysli? Stačí jméno a datum.",
+            "cs": "Upřesněte, kterého klienta nebo kterou návštěvu jste měli na mysli? Stačí jméno a datum.",
         },
     },
     "past": {
         "note": {
             "en": "The requested time has already passed, so the booking is not in the plan.",
             "ru": "Указанное время уже прошло, поэтому записи нет в плане.",
-            "cz": "Požadovaný čas už uplynul, proto rezervace v plánu není.",
+            "cs": "Požadovaný čas už uplynul, proto rezervace v plánu není.",
         },
         "question": {
             "en": "That time has already passed. Which day and time should I use instead?",
             "ru": "Это время уже прошло. На какой день и время записать?",
-            "cz": "Tento čas už uplynul. Na jaký den a čas to mám zapsat?",
+            "cs": "Tento čas už uplynul. Na jaký den a čas to mám zapsat?",
         },
     },
     "no_client": {
         "note": {
             "en": "That client isn't in your list, so the step is not in the plan.",
             "ru": "Такого клиента в вашей базе нет, поэтому этого шага нет в плане.",
-            "cz": "Takový klient ve vašem seznamu není, proto tento krok v plánu není.",
+            "cs": "Takový klient ve vašem seznamu není, proto tento krok v plánu není.",
         },
         "question": {
             "en": "No client called \u201c{who}\u201d was found. Could you check the name or give a phone "
                   "number - or should a new client be added?",
             "ru": "Клиента \u00ab{who}\u00bb не нашлось. Уточните имя или телефон - или добавить нового клиента?",
-            "cz": "Klient \u201e{who}\u201c se nenašel. Upřesněte jméno nebo telefon - nebo mám přidat nového klienta?",
+            "cs": "Klient \u201e{who}\u201c se nenašel. Upřesněte jméno nebo telefon - nebo mám přidat nového klienta?",
         },
     },
     "many_clients": {
         "note": {
             "en": "Several clients fit the name, so the step is not in the plan yet.",
             "ru": "Под это имя подходят несколько клиентов, поэтому шага пока нет в плане.",
-            "cz": "Jménu odpovídá víc klientů, proto krok zatím v plánu není.",
+            "cs": "Jménu odpovídá víc klientů, proto krok zatím v plánu není.",
         },
         "question": {
             "en": "Several clients match \u201c{who}\u201d: {names}. Which one did you mean?",
             "ru": "Под \u00ab{who}\u00bb подходят несколько клиентов: {names}. Кого именно вы имели в виду?",
-            "cz": "Na \u201e{who}\u201c sedí víc klientů: {names}. Kterého jste měli na mysli?",
+            "cs": "Na \u201e{who}\u201c sedí víc klientů: {names}. Kterého jste měli na mysli?",
         },
     },
     "busy": {
         "note": {
             "en": "The master already has a booking at that time, so it is not in the plan.",
             "ru": "У мастера на это время уже есть запись, поэтому её нет в плане.",
-            "cz": "Pracovník má na tento čas už jinou rezervaci, proto v plánu není.",
+            "cs": "Pracovník má na tento čas už jinou rezervaci, proto v plánu není.",
         },
         "question": {
             "en": "{who} is already booked on {day} at {time}.{free} Which time should I use?",
             "ru": "{who} {day} в {time} уже занят(а).{free} На какое время записать?",
-            "cz": "{who} je {day} v {time} už obsazen(a).{free} Na jaký čas to mám dát?",
+            "cs": "{who} je {day} v {time} už obsazen(a).{free} Na jaký čas to mám dát?",
         },
         "free": {
             "en": " Free: {times}.",
             "ru": " Свободно: {times}.",
-            "cz": " Volno: {times}.",
+            "cs": " Volno: {times}.",
         },
     },
     "move_not_new": {
         "note": {
             "en": "You asked to move a visit, but the plan made a new booking, so it is not in the plan.",
             "ru": "Вы просили перенести визит, а в плане была новая запись, поэтому её нет в плане.",
-            "cz": "Chtěli jste návštěvu přesunout, ale plán zapisoval novou, proto v plánu není.",
+            "cs": "Chtěli jste návštěvu přesunout, ale plán zapisoval novou, proto v plánu není.",
         },
         "question": {
             "en": "{who} already has {what}. Should I move that visit, or book one more?",
             "ru": "У клиента {who} уже есть запись: {what}. Перенести её или записать ещё одну?",
-            "cz": "{who} už má rezervaci: {what}. Mám ji přesunout, nebo zapsat další?",
+            "cs": "{who} už má rezervaci: {what}. Mám ji přesunout, nebo zapsat další?",
         },
     },
     "no_service": {
         "note": {
             "en": "The service isn't clear yet, so the booking is not in the plan.",
             "ru": "Услуга пока не ясна, поэтому записи нет в плане.",
-            "cz": "Služba zatím není jasná, proto rezervace v plánu není.",
+            "cs": "Služba zatím není jasná, proto rezervace v plánu není.",
         },
         "question": {
             "en": "Which service should I book, and with which master?",
             "ru": "На какую услугу и к какому мастеру записать?",
-            "cz": "Na jakou službu a ke kterému pracovníkovi to mám zapsat?",
+            "cs": "Na jakou službu a ke kterému pracovníkovi to mám zapsat?",
         },
     },
     "dup_client": {
         "note": {
             "en": "A client with that name is already in your list, so no new card is in the plan yet.",
             "ru": "Клиент с таким именем уже есть в базе, поэтому новой карточки пока нет в плане.",
-            "cz": "Klient s tímto jménem už v seznamu je, proto nová karta zatím v plánu není.",
+            "cs": "Klient s tímto jménem už v seznamu je, proto nová karta zatím v plánu není.",
         },
         "question": {
             "en": "You already have {names}. Is it them, or another person? For a new card, add a phone number.",
             "ru": "В базе уже есть {names}. Это она/он, или другой человек? Для новой карточки укажите телефон.",
-            "cz": "V seznamu už je {names}. Je to on/ona, nebo jiný člověk? Pro novou kartu přidejte telefon.",
+            "cs": "V seznamu už je {names}. Je to on/ona, nebo jiný člověk? Pro novou kartu přidejte telefon.",
         },
     },
 }
@@ -271,7 +271,7 @@ def _existing_visit(db: Session, user: User, client_id: int, now_utc: datetime, 
     if visit is None:
         return None
     when = _local(visit.date_start, zone)
-    joint = {"en": " at ", "ru": " в ", "cz": " v "}.get(locale, " at ")
+    joint = {"en": " at ", "ru": " в ", "cs": " v "}.get(locale, " at ")
     what = f"{visit.service_name or '?'}, {when.strftime('%d.%m')}{joint}{when.strftime('%H:%M')}"
     client = db.get(Client, client_id)
     return {"who": (client.full_name if client and client.full_name else "?")[:60], "what": what[:120]}

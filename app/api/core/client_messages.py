@@ -18,7 +18,7 @@ class Message(NamedTuple):
 _SIGN = {
     "en": "Best regards,\nthe {team} team",
     "ru": "С уважением,\nкоманда {team}",
-    "cz": "S pozdravem,\ntým {team}",
+    "cs": "S pozdravem,\ntým {team}",
 }
 
 _TEXTS = {
@@ -29,7 +29,7 @@ _TEXTS = {
         "ru": ("Напоминание о визите",
                "Здравствуйте, {name}!\n\nНапоминаем о вашем визите {when}.\nУслуга: {service}\n\n{sign}",
                "Напоминание: визит {when}, {service}. {team}"),
-        "cz": ("Připomínka návštěvy",
+        "cs": ("Připomínka návštěvy",
                "Dobrý den, {name},\n\npřipomínáme Vaši návštěvu {when}.\nSlužba: {service}\n\n{sign}",
                "Připomínka: návštěva {when}, {service}. {team}"),
     },
@@ -40,7 +40,7 @@ _TEXTS = {
         "ru": ("🎉 С днём рождения!",
                "Дорогая(ой) {name}!\n\nПоздравляем Вас с днём рождения! 🎂🎁\nЖелаем крепкого здоровья, счастья и всего самого наилучшего!\n\n{sign}",
                "🎉 Дорогая(ой) {name}! Поздравляем с днём рождения! Желаем здоровья и счастья. {team}"),
-        "cz": ("🎉 Všechno nejlepší k narozeninám!",
+        "cs": ("🎉 Všechno nejlepší k narozeninám!",
                "Milá/milý {name},\n\nvšechno nejlepší k narozeninám! 🎂🎁\nPřejeme Vám hodně zdraví, štěstí a pohody!\n\n{sign}",
                "🎉 {name}, všechno nejlepší k narozeninám! Hodně zdraví a štěstí. {team}"),
     },
@@ -51,19 +51,19 @@ _TEXTS = {
         "ru": ("Спасибо за визит!",
                "Дорогая(ой) {name}!\n\nСпасибо, что посетили нас {when}!\nНадеемся, что услуга «{service}» Вам понравилась. Будем рады видеть Вас снова!\n\n{sign}",
                "Спасибо за визит {when}! Надеемся, услуга «{service}» Вам понравилась. {team}"),
-        "cz": ("Děkujeme za návštěvu!",
+        "cs": ("Děkujeme za návštěvu!",
                "Milá/milý {name},\n\nděkujeme, že jste nás {when} navštívil(a)!\nDoufáme, že jste byl(a) se službou „{service}“ spokojen(a). Těšíme se na další návštěvu!\n\n{sign}",
                "Děkujeme za návštěvu {when}! Doufáme, že jste byl(a) se službou {service} spokojen(a). {team}"),
     },
     "loyalty": {
         "en": ("Loyalty programme", "Dear {name},\n\n{text}\n\n{sign}", "{name}, {text} {team}"),
         "ru": ("Программа лояльности", "Дорогая(ой) {name}!\n\n{text}\n\n{sign}", "{name}, {text} {team}"),
-        "cz": ("Věrnostní program", "Milá/milý {name},\n\n{text}\n\n{sign}", "{name}, {text} {team}"),
+        "cs": ("Věrnostní program", "Milá/milý {name},\n\n{text}\n\n{sign}", "{name}, {text} {team}"),
     },
     "verification": {
         "en": ("Verification code", "Your verification code: {text}", "Your verification code: {text}"),
         "ru": ("Код подтверждения", "Ваш код подтверждения: {text}", "Ваш код подтверждения: {text}"),
-        "cz": ("Ověřovací kód", "Váš ověřovací kód: {text}", "Váš ověřovací kód: {text}"),
+        "cs": ("Ověřovací kód", "Váš ověřovací kód: {text}", "Váš ověřovací kód: {text}"),
     },
 }
 

@@ -77,7 +77,7 @@ def test_the_salon_wall_clock_wins_over_a_wrong_dst_offset(db, ab, given, fixed)
     assert plan.questions == []
 
 
-@pytest.mark.parametrize("locale, word", [("en", "already passed"), ("ru", "уже прошло"), ("cz", "už uplynul")])
+@pytest.mark.parametrize("locale, word", [("en", "already passed"), ("ru", "уже прошло"), ("cs", "už uplynul")])
 def test_a_booking_in_the_past_becomes_a_question(db, ab, locale, word):
     _, b = ab
     plan = plan_for(db, b, {"action": "create_visit", "client_id": b["client"]["id"],
@@ -110,7 +110,7 @@ def test_questions_stay_within_the_limit(db, ab):
 def test_a_question_written_only_in_the_summary_becomes_a_question(db, ab, summary, asked):
     # slot8 13.11: the model asked in the summary and left questions empty, so the UI had nothing to answer
     _, b = ab
-    plan = plan_for(db, b, summary=summary, locale="cz")
+    plan = plan_for(db, b, summary=summary, locale="cs")
     assert plan.questions == ([summary] if asked else [])
     assert plan.summary == summary
 
@@ -173,7 +173,7 @@ def _taken(b):
     return datetime.fromisoformat(b["visit"]["date_start"].replace("Z", "")).isoformat() + "Z"
 
 
-@pytest.mark.parametrize("locale, word", [("ru", "занят"), ("en", "already booked"), ("cz", "obsazen")])
+@pytest.mark.parametrize("locale, word", [("ru", "занят"), ("en", "already booked"), ("cs", "obsazen")])
 def test_a_booking_on_a_taken_time_becomes_a_question(db, ab, locale, word):
     _, b = ab
     plan = plan_for(db, b, {"action": "create_visit", "client_id": b["client"]["id"],
@@ -271,7 +271,7 @@ def booking_plan(db, who, text, locale="ru", **extra):
 
 @pytest.mark.parametrize("text,locale", [
     ("Перенеси массаж Beta Klientka на пятницу в 12", "ru"),
-    ("Přesuň masáž Beta Klientka na pátek ve 12", "cz"),
+    ("Přesuň masáž Beta Klientka na pátek ve 12", "cs"),
     ("Move Beta Klientka's massage to Friday at 12", "en"),
 ])
 def test_a_move_request_does_not_turn_into_a_second_booking(db, ab, text, locale):

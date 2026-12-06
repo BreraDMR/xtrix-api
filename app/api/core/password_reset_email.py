@@ -37,7 +37,7 @@ _TEXTS = {
         "Если вы не запрашивали сброс, просто проигнорируйте письмо; пароль останется прежним.\n\n{sign}",
         "Команда Xtrix",
     ),
-    "cz": (
+    "cs": (
         "Obnovení hesla Xtrix",
         "Dobrý den, {name},\n\nobdrželi jsme žádost o obnovení hesla. "
         "Odkaz je platný 30 minut a lze jej použít pouze jednou:\n\n{link}\n\n"
@@ -65,7 +65,7 @@ _SETUP_TEXTS = {
         "Если вы этого не запрашивали, просто проигнорируйте письмо; ничего не изменится.\n\n{sign}",
         "Команда Xtrix",
     ),
-    "cz": (
+    "cs": (
         "Nastavení hesla pro Xtrix",
         "Dobrý den, {name},\n\npožádali jste o přidání hesla k účtu Xtrix. "
         "Poté se budete moci přihlásit e-mailem a heslem i přes Google. "

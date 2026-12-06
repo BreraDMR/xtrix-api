@@ -23,7 +23,7 @@ router = APIRouter()
 _SAMPLE = {
     "en": ("Anna Smith", "Manicure"),
     "ru": ("Анна Иванова", "Маникюр"),
-    "cz": ("Jana Nováková", "Manikúra"),
+    "cs": ("Jana Nováková", "Manikúra"),
 }
 
 

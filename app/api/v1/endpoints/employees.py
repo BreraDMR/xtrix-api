@@ -30,7 +30,7 @@ def _employee_payroll_error(db, exc, locale):
     local = {
         'en': {'payroll_invalid_amount': 'Enter a finite amount with at most two decimal places.', 'payroll_invalid_rate': 'Commission must be between 0 and 100.', 'payroll_currency_review': 'Choose a supported ISO 4217 currency.', 'payroll_currency_required': 'Choose a payroll currency.'},
         'ru': {'payroll_invalid_amount': 'Укажите конечную сумму с точностью до копейки.', 'payroll_invalid_rate': 'Процент комиссии должен быть от 0 до 100.', 'payroll_currency_review': 'Укажите поддерживаемую валюту ISO 4217.', 'payroll_currency_required': 'Выберите валюту расчёта зарплаты.'},
-        'cz': {'payroll_invalid_amount': 'Zadejte konečnou částku s nejvýše dvěma desetinnými místy.', 'payroll_invalid_rate': 'Provize musí být od 0 do 100.', 'payroll_currency_review': 'Vyberte podporovanou měnu ISO 4217.', 'payroll_currency_required': 'Vyberte měnu výpočtu mzdy.'},
+        'cs': {'payroll_invalid_amount': 'Zadejte konečnou částku s nejvýše dvěma desetinnými místy.', 'payroll_invalid_rate': 'Provize musí být od 0 do 100.', 'payroll_currency_review': 'Vyberte podporovanou měnu ISO 4217.', 'payroll_currency_required': 'Vyberte měnu výpočtu mzdy.'},
     }
     messages = {**globals().get('_SALARY_MESSAGES', {}).get(locale, {}), **local.get(locale, local['en'])}
     return HTTPException(status_code=400, detail={'reason': exc.reason, 'message': messages.get(exc.reason, _(exc.reason, locale)), **exc.context})
@@ -691,7 +691,7 @@ _SALARY_MESSAGES = {
         'payroll_currency_mismatch': 'Валюта должна совпадать с валютой расчёта зарплаты.',
         'payroll_transaction_failed': 'Не удалось сохранить зарплату и связанный расход. Изменения отменены.',
     },
-    'cz': {
+    'cs': {
         'payroll_invalid_amount': 'Zadejte konečnou částku s nejvýše dvěma desetinnými místy.',
         'payroll_invalid_rate': 'Provize musí být od 0 do 100.',
         'payroll_currency_review': 'Vyberte podporovanou měnu ISO 4217.',

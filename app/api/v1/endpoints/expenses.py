@@ -19,7 +19,7 @@ router = APIRouter(route_class=NoStoreRoute)
 
 _SALARY_EXPENSE_CORRECTION_MESSAGES = {
     'ru': 'Расход связан с завершённой выплатой зарплаты. Используйте отдельную финансовую корректировку.',
-    'cz': 'Výdaj je spojen s dokončenou výplatou mzdy. Použijte samostatnou finanční opravu.',
+    'cs': 'Výdaj je spojen s dokončenou výplatou mzdy. Použijte samostatnou finanční opravu.',
     'en': 'This expense belongs to a completed salary payment. Use a separate financial correction.',
 }
 

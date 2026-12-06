@@ -45,7 +45,7 @@ _TEXTS = {
         ),
         "Команда Xtrix",
     ),
-    "cz": (
+    "cs": (
         "Přihlášení do klientského portálu Xtrix",
         (
             "Dobrý den, {name},\n\ntento odkaz otevře váš klientský portál v {team}. "

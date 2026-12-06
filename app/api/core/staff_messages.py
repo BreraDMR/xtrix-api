@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.api.core.client_messages import Message
 
 FALLBACK = "ru"
-LANGS = ("en", "ru", "cz")
+LANGS = ("en", "ru", "cs")
 
 
 class StaffContact(NamedTuple):
@@ -34,10 +34,10 @@ def contact_for(db: Session, user) -> StaffContact:
 
 def _when_text(days: int, lang: str) -> str:
     if days == 0:
-        return {"en": "today", "ru": "сегодня", "cz": "dnes"}[lang]
+        return {"en": "today", "ru": "сегодня", "cs": "dnes"}[lang]
     if days == 1:
-        return {"en": "tomorrow", "ru": "завтра", "cz": "zítra"}[lang]
-    return {"en": f"in {days} days", "ru": f"через {days} дн.", "cz": f"za {days} dní"}[lang]
+        return {"en": "tomorrow", "ru": "завтра", "cs": "zítra"}[lang]
+    return {"en": f"in {days} days", "ru": f"через {days} дн.", "cs": f"za {days} dní"}[lang]
 
 
 def subscription_expiry(lang: str, name: str, expiry: datetime, days: int) -> Message:
@@ -49,7 +49,7 @@ def subscription_expiry(lang: str, name: str, expiry: datetime, days: int) -> Me
                 "To keep using the service, open \"Subscription\" in your account and renew the plan.\n\n"
                 "Questions? Just reply to this e-mail.\n\nBest regards,\nthe Xtrix team")
         short = f"Xtrix: your subscription expires {when} ({date}). Renew it in your account."
-    elif lang == "cz":
+    elif lang == "cs":
         subject = f"Vaše předplatné končí {when}"
         body = (f"Dobrý den, {name},\n\nVaše předplatné Xtrix končí {when} ({date}).\n"
                 "Pro další používání služby otevřete v účtu sekci „Předplatné“ a tarif obnovte.\n\n"
@@ -66,14 +66,14 @@ def subscription_expiry(lang: str, name: str, expiry: datetime, days: int) -> Me
 
 def low_stock(lang: str, name: str, business_name: str, products) -> Message:
     lang = lang if lang in LANGS else FALLBACK
-    minimum = {"en": "minimum", "ru": "минимум", "cz": "minimum"}[lang]
+    minimum = {"en": "minimum", "ru": "минимум", "cs": "minimum"}[lang]
     lines = "\n".join(f"- {p.name}: {p.quantity} {p.unit} ({minimum}: {p.min_quantity} {p.unit})" for p in products)
     count = len(products)
     if lang == "en":
         subject = f"⚠️ Low stock: {count} product(s)"
         body = (f"Hello {name},\n\nthese products are running low at \"{business_name}\":\n{lines}\n\n"
                 "Please restock in time. Details are in \"Inventory\" in your account.\n\nBest regards,\nthe Xtrix team")
-    elif lang == "cz":
+    elif lang == "cs":
         subject = f"⚠️ Docházející zásoby: {count} položek"
         body = (f"Dobrý den, {name},\n\nv „{business_name}“ docházejí tyto položky:\n{lines}\n\n"
                 "Prosíme, doplňte je včas. Podrobnosti najdete v sekci „Sklad“ ve svém účtu.\n\nS pozdravem,\ntým Xtrix")

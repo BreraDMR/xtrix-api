@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.api.core.clock import utcnow
 from app.api.core.config import settings
+from app.api.core.i18n import language_code
 from app.api.core.notification_outbox import enqueue_notification
 from app.api.core.notification_transport import OutboundMessage
 from app.db.models.notification_outbox import NotificationOutbox
@@ -250,7 +251,7 @@ def render_code(db: Session, row: NotificationOutbox) -> OutboundMessage:
     code = f"{secrets.randbelow(10**6):06d}"
     db.add(TelegramLoginCode(user_id=row.user_id, purpose=purpose, code_hash=_code_hash(row.user_id, purpose, code),
                              expires_at=now + CODE_TTL))
-    language = row.language if row.language in ("en", "ru", "cs") else "en"
+    language = language_code(row.language)
     text = _TEXTS[f"code_{purpose}"][language].format(code=code)
     return OutboundMessage(channel=CHANNEL, recipient=row.recipient, text=text)
 

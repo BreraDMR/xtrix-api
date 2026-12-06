@@ -172,7 +172,7 @@ def test_test_button_only_captures(client, make_user, headers_for, capture, no_n
 # MSG-02/03/06/11/12: the whole guest journey through the real job
 
 @pytest.mark.parametrize("language,subject", [
-    ("en", "Booking received"), ("ru", "Запись создана"), ("cz", "Rezervace vytvořena"),
+    ("en", "Booking received"), ("ru", "Запись создана"), ("cs", "Rezervace vytvořena"),
 ])
 def test_booking_mail_is_captured_in_the_guest_language_with_a_working_link(
     client, db, make_user, headers_for, capture, no_network, language, subject

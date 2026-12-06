@@ -31,7 +31,7 @@ FALLBACK = "ru"
 _SIGN = {
     "en": "Best regards,\nthe {team} team",
     "ru": "С уважением,\nкоманда {team}",
-    "cz": "S pozdravem,\ntým {team}",
+    "cs": "S pozdravem,\ntým {team}",
 }
 
 _TEXTS = {
@@ -44,7 +44,7 @@ _TEXTS = {
             "Запись создана",
             "Здравствуйте, {name}!\n\nВаша запись создана на {when}.\nУслуга: {service}\nСалон: {team}\n\nУправление записью: {link}\n\n{sign}",
         ),
-        "cz": (
+        "cs": (
             "Rezervace vytvořena",
             "Dobrý den, {name},\n\nvaše rezervace je vytvořena na {when}.\nSlužba: {service}\nSalon: {team}\n\nSpráva rezervace: {link}\n\n{sign}",
         ),
@@ -58,7 +58,7 @@ _TEXTS = {
             "Напоминание о визите",
             "Здравствуйте, {name}!\n\nНапоминаем о вашем визите {when}.\nУслуга: {service}\nСалон: {team}\n\nУправление записью: {link}\n\n{sign}",
         ),
-        "cz": (
+        "cs": (
             "Připomínka návštěvy",
             "Dobrý den, {name},\n\npřipomínáme vaši návštěvu {when}.\nSlužba: {service}\nSalon: {team}\n\nSpráva rezervace: {link}\n\n{sign}",
         ),
@@ -72,7 +72,7 @@ _TEXTS = {
             "Запись перенесена",
             "Здравствуйте, {name}!\n\nВаша запись перенесена на {when}.\nУслуга: {service}\nСалон: {team}\n\nУправление записью: {link}\n\n{sign}",
         ),
-        "cz": (
+        "cs": (
             "Rezervace byla přeložena",
             "Dobrý den, {name},\n\nvaše rezervace byla přeložena na {when}.\nSlužba: {service}\nSalon: {team}\n\nSpráva rezervace: {link}\n\n{sign}",
         ),
@@ -86,7 +86,7 @@ _TEXTS = {
             "Запись отменена",
             "Здравствуйте, {name}!\n\nВаша запись на {when} отменена.\nУслуга: {service}\nСалон: {team}\n\nДетали записи остаются на странице: {link}\n\n{sign}",
         ),
-        "cz": (
+        "cs": (
             "Rezervace byla zrušena",
             "Dobrý den, {name},\n\nvaše rezervace na {when} byla zrušena.\nSlužba: {service}\nSalon: {team}\n\nPodrobnosti rezervace zůstávají na stránce: {link}\n\n{sign}",
         ),
@@ -96,10 +96,10 @@ _TEXTS = {
 
 # what an owner may rewrite (C3), the languages and placeholders a template may use
 TEMPLATE_KINDS = tuple(_TEXTS)
-TEMPLATE_LANGUAGES = ("en", "ru", "cz")
+TEMPLATE_LANGUAGES = ("en", "ru", "cs")
 TEMPLATE_VARIABLES = ("name", "when", "service", "team", "link", "sign")
 # added by the renderer under every automatic message (decision 22.11); the salon text can't drop it
-FOOTER = {"en": "Sent from Xtrix", "ru": "Отправлено из Xtrix", "cz": "Odesláno z Xtrix"}
+FOOTER = {"en": "Sent from Xtrix", "ru": "Отправлено из Xtrix", "cs": "Odesláno z Xtrix"}
 _PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
 
 
@@ -142,14 +142,14 @@ def sign(language: str, team: str) -> str:
 _BUTTONS = {
     "en": ("Confirm", "Manage booking"),
     "ru": ("Подтвердить", "Управление записью"),
-    "cz": ("Potvrdit", "Spravovat rezervaci"),
+    "cs": ("Potvrdit", "Spravovat rezervaci"),
 }
 
 
 _UNSUBSCRIBE = {
     "en": "You are receiving this because you agreed to marketing emails from {team}. Unsubscribe: {link}",
     "ru": "Вы получили это письмо, потому что согласились на маркетинговые рассылки {team}. Отписаться: {link}",
-    "cz": "Tento e-mail dostáváte, protože jste souhlasili s marketingovými e-maily od {team}. Odhlásit odběr: {link}",
+    "cs": "Tento e-mail dostáváte, protože jste souhlasili s marketingovými e-maily od {team}. Odhlásit odběr: {link}",
 }
 
 

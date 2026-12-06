@@ -27,7 +27,7 @@ def switched(client, db, make_user, headers_for):
     body = _ok(client.post("/employees/create-with-user", json={"full_name": "A Staff", "email": "a.staff@example.com"},
                            headers=headers))
     employee = body.get("employee", body)
-    db.add(UserPreferences(user_id=owner.id, language="cz"))
+    db.add(UserPreferences(user_id=owner.id, language="cs"))
     salon_b = Business(name="Salon B", business_type="salon", owner_user_id=owner.id)
     db.add(salon_b)
     db.flush()
@@ -47,7 +47,7 @@ def test_salon_a_keeps_its_owners_subscription(db, switched):
 
 
 def test_salon_a_speaks_its_owners_language(db, switched):
-    assert salon_language(db, switched["a"]) == "cz"
+    assert salon_language(db, switched["a"]) == "cs"
 
 
 def test_the_owner_sees_only_the_staff_of_the_salon_they_work_in(client, db, switched):

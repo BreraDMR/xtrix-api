@@ -30,8 +30,8 @@ STT_PROVIDERS = ("pool", "fake")
 # what the browser recorders send; the x-wav/wave spellings are the same thing
 AUDIO_TYPES = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "mp4", "audio/mpeg": "mp3",
                "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav"}
-# ISO 639-1 hint for the recogniser; our "cz" is "cs" there
-LANGUAGE_HINTS = {"ru": "ru", "cz": "cs", "en": "en"}
+# ISO 639-1 hint for the recogniser; our "cs" is "cs" there
+LANGUAGE_HINTS = {"ru": "ru", "cs": "cs", "en": "en"}
 
 
 class AudioRejected(ValueError):

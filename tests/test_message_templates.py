@@ -11,7 +11,7 @@ import pytest
 from app.api.core import notification_templates
 from app.db.models.notification_outbox import NotificationOutbox
 
-FOOTER = {"en": "Sent from Xtrix", "ru": "Отправлено из Xtrix", "cz": "Odesláno z Xtrix"}
+FOOTER = {"en": "Sent from Xtrix", "ru": "Отправлено из Xtrix", "cs": "Odesláno z Xtrix"}
 
 
 def _ok(r):
@@ -48,7 +48,7 @@ def _render(db, salon, language="en", kind="booking_reminder"):
     return notification_templates.render_outbox_notification(db, row)
 
 
-@pytest.mark.parametrize("language", ["en", "ru", "cz"])
+@pytest.mark.parametrize("language", ["en", "ru", "cs"])
 def test_default_messages_carry_the_xtrix_line_after_the_salons_text(db, salon, language):
     message = _render(db, salon, language)
     assert message.text.rstrip().endswith(FOOTER[language])
@@ -78,13 +78,13 @@ def test_only_known_placeholders_are_accepted(client, salon, body):
 
 def test_the_list_shows_defaults_and_what_the_salon_changed(client, salon):
     client.put("/businesses/me/message-templates", headers=salon["headers"],
-                   json={"kind": "booking_created", "language": "cz", "subject": "Máme vás", "body": "Dobrý den, {name}. {link}"})
+                   json={"kind": "booking_created", "language": "cs", "subject": "Máme vás", "body": "Dobrý den, {name}. {link}"})
     body = _ok(client.get("/businesses/me/message-templates", headers=salon["headers"]))
     assert body["variables"] == ["name", "when", "service", "team", "link", "sign"]
     assert body["footer"] == FOOTER
     items = {(t["kind"], t["language"]): t for t in body["templates"]}
     assert len(items) == 4 * 3
-    changed = items[("booking_created", "cz")]
+    changed = items[("booking_created", "cs")]
     assert changed["customized"] is True and changed["subject"] == "Máme vás"
     assert changed["default_subject"] != "Máme vás"
     assert items[("booking_reminder", "en")]["customized"] is False

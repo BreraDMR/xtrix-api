@@ -35,22 +35,22 @@ _TEXTS = {
     "linked": {
         "en": "Done: {salon} will send your booking messages here.",
         "ru": "Готово: {salon} будет присылать сюда сообщения о ваших записях.",
-        "cz": "Hotovo: {salon} vám sem bude posílat zprávy o rezervacích.",
+        "cs": "Hotovo: {salon} vám sem bude posílat zprávy o rezervacích.",
     },
     "confirmed": {
         "en": "Thank you, your visit is confirmed.",
         "ru": "Спасибо, визит подтверждён.",
-        "cz": "Děkujeme, návštěva je potvrzena.",
+        "cs": "Děkujeme, návštěva je potvrzena.",
     },
     "cannot_confirm": {
         "en": "This visit can't be confirmed any more.",
         "ru": "Этот визит уже нельзя подтвердить.",
-        "cz": "Tuto návštěvu už nelze potvrdit.",
+        "cs": "Tuto návštěvu už nelze potvrdit.",
     },
     "bad_link": {
         "en": "This link no longer works. Open the bot again from your booking page.",
         "ru": "Эта ссылка больше не работает. Откройте бота заново со страницы записи.",
-        "cz": "Tento odkaz už nefunguje. Otevřete bota znovu ze stránky rezervace.",
+        "cs": "Tento odkaz už nefunguje. Otevřete bota znovu ze stránky rezervace.",
     },
 }
 
@@ -64,7 +64,7 @@ def _language(code: Any) -> str:
     if code.startswith("ru"):
         return "ru"
     if code.startswith(("cs", "sk")):
-        return "cz"
+        return "cs"
     return "en"
 
 
