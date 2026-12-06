@@ -35,6 +35,9 @@ class ClientFieldCreate(BaseModel):
     options: Optional[list[str]] = Field(default=None, max_length=MAX_OPTIONS)
     required: bool = False
     in_card: bool = True
+    in_visit: bool = False
+    # asked in the public booking form; the guest sees the label and the choices
+    in_booking: bool = False
 
     _label = field_validator("label")(_label)
     _options = field_validator("options")(_options)
@@ -48,6 +51,8 @@ class ClientFieldUpdate(BaseModel):
     options: Optional[list[str]] = Field(default=None, max_length=MAX_OPTIONS)
     required: Optional[bool] = None
     in_card: Optional[bool] = None
+    in_visit: Optional[bool] = None
+    in_booking: Optional[bool] = None
     position: Optional[int] = Field(default=None, ge=0, le=1000)
 
     _label = field_validator("label")(_label)
@@ -63,7 +68,20 @@ class ClientFieldOut(BaseModel):
     options: Optional[list[str]] = None
     required: bool
     in_card: bool
+    in_visit: bool
+    in_booking: bool
     position: int
+
+
+class PublicClientFieldOut(BaseModel):
+    """What a guest sees of a booking field: no salon id, no position, no other flags."""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    label: str
+    kind: ClientFieldKind
+    options: Optional[list[str]] = None
+    required: bool
 
 
 class ClientFieldValueOut(BaseModel):

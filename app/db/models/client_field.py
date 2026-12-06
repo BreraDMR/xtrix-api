@@ -21,6 +21,9 @@ class ClientField(Base):
     options = Column(JSON, nullable=True)
     required = Column(Boolean, nullable=False, default=False, server_default="false")
     in_card = Column(Boolean, nullable=False, default=True, server_default="true")
+    # D1.4: shown in the visit window; asked in the public booking form
+    in_visit = Column(Boolean, nullable=False, default=False, server_default="false")
+    in_booking = Column(Boolean, nullable=False, default=False, server_default="false")
     position = Column(Integer, nullable=False, default=0, server_default="0")
     archived_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)

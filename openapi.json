@@ -3047,9 +3047,19 @@
       "ClientFieldCreate": {
         "additionalProperties": false,
         "properties": {
+          "in_booking": {
+            "default": false,
+            "title": "In Booking",
+            "type": "boolean"
+          },
           "in_card": {
             "default": true,
             "title": "In Card",
+            "type": "boolean"
+          },
+          "in_visit": {
+            "default": false,
+            "title": "In Visit",
             "type": "boolean"
           },
           "kind": {
@@ -3104,8 +3114,16 @@
             "title": "Id",
             "type": "integer"
           },
+          "in_booking": {
+            "title": "In Booking",
+            "type": "boolean"
+          },
           "in_card": {
             "title": "In Card",
+            "type": "boolean"
+          },
+          "in_visit": {
+            "title": "In Visit",
             "type": "boolean"
           },
           "kind": {
@@ -3154,6 +3172,8 @@
           "kind",
           "required",
           "in_card",
+          "in_visit",
+          "in_booking",
           "position"
         ],
         "title": "ClientFieldOut",
@@ -3163,6 +3183,17 @@
         "additionalProperties": false,
         "description": "The type stays: values already saved were checked against it.",
         "properties": {
+          "in_booking": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Booking"
+          },
           "in_card": {
             "anyOf": [
               {
@@ -3173,6 +3204,17 @@
               }
             ],
             "title": "In Card"
+          },
+          "in_visit": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Visit"
           },
           "label": {
             "anyOf": [
@@ -15130,6 +15172,20 @@
             ],
             "title": "Email"
           },
+          "fields": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "maxProperties": 50,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Answers to the salon's booking fields: field id -> value",
+            "title": "Fields"
+          },
           "full_name": {
             "maxLength": 255,
             "minLength": 1,
@@ -15696,6 +15752,14 @@
             ],
             "title": "Email"
           },
+          "fields": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PublicClientFieldOut"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -15729,6 +15793,58 @@
           "timezone"
         ],
         "title": "PublicBusinessOut",
+        "type": "object"
+      },
+      "PublicClientFieldOut": {
+        "description": "What a guest sees of a booking field: no salon id, no position, no other flags.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "text",
+              "number",
+              "select",
+              "multiselect",
+              "date",
+              "datetime",
+              "checkbox"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "required"
+        ],
+        "title": "PublicClientFieldOut",
         "type": "object"
       },
       "PublicDaySlotsOut": {

@@ -74,7 +74,8 @@ def create_field(
     field = ClientField(
         business_id=business_id, label=payload.label, kind=payload.kind,
         options=payload.options if payload.kind in fields_core.LIST_KINDS else None,
-        required=payload.required, in_card=payload.in_card, position=(last + 1) if last is not None else 0,
+        required=payload.required, in_card=payload.in_card, in_visit=payload.in_visit,
+        in_booking=payload.in_booking, position=(last + 1) if last is not None else 0,
     )
     db.add(field)
     db.commit()
@@ -97,7 +98,7 @@ def update_field(
         _label_free(db, business_id, changes["label"], locale, field.id)
     if "options" in changes:
         _check_shape(field.kind, changes["options"], locale)
-    for name in ("label", "options", "required", "in_card", "position"):
+    for name in ("label", "options", "required", "in_card", "in_visit", "in_booking", "position"):
         if changes.get(name) is not None:
             setattr(field, name, changes[name])
     db.commit()

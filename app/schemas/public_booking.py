@@ -5,7 +5,7 @@ explicit allowlist entry. Internal ids, staff contacts, buffers and billing stay
 """
 import re
 from datetime import date
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 
 from pydantic import (
     AfterValidator,
@@ -20,6 +20,7 @@ from pydantic import (
 
 from app.api.core.booking_slug import normalize_slug
 from app.schemas.base import InputModel
+from app.schemas.client_field import PublicClientFieldOut
 from app.schemas.datetimes import UtcDatetime
 from app.schemas.errors import invalid
 from app.schemas.limits import LongText, ShortText
@@ -52,6 +53,8 @@ class PublicBusinessOut(BaseModel):
     deposit_type: Literal["none", "fixed", "percentage"] = "none"
     deposit_value: float = 0
     deposit_hold_minutes: int = 30
+    # the salon's own fields the form asks (D1.4)
+    fields: list[PublicClientFieldOut] = []
 
 
 class PublicBookingSettingsOut(BaseModel):
@@ -145,6 +148,9 @@ class PublicBookingCreate(InputModel):
     email: Optional[EmailStr] = None
     marketing_consent: bool = False
     processing_consent: bool
+    fields: Optional[dict[str, Any]] = Field(
+        None, max_length=50, description="Answers to the salon's booking fields: field id -> value",
+    )
     client_request_id: str = Field(
         ...,
         min_length=8,

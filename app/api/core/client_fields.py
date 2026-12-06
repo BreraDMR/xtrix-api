@@ -83,3 +83,41 @@ def export_text(stored: Any) -> str:
     if isinstance(stored, list):
         return ", ".join(str(item) for item in stored)
     return str(stored)
+
+
+def booking_fields(db, business_id: int) -> list[ClientField]:
+    """Active fields the public booking form asks, in the owner's order."""
+    return (db.query(ClientField)
+            .filter(ClientField.business_id == business_id, ClientField.archived_at.is_(None),
+                    ClientField.in_booking.is_(True))
+            .order_by(ClientField.position, ClientField.id).all())
+
+
+def check_booking_answers(fields: list[ClientField], answers: dict[str, Any] | None) -> dict[int, Any]:
+    """A guest's answers, checked like the card. Only booking fields; required ones must be there."""
+    answers = answers or {}
+    by_id = {str(field.id): field for field in fields}
+    if any(key not in by_id for key in answers):
+        raise FieldValueError("client_field_not_found")
+    cleaned: dict[int, Any] = {}
+    for key, field in by_id.items():
+        value = answers.get(key)
+        if is_empty(value):
+            if field.required:
+                raise FieldValueError("client_field_required")
+            continue
+        cleaned[field.id] = clean_value(field, value)
+    return cleaned
+
+
+def fill_empty(db, client_id: int, cleaned: dict[int, Any]) -> None:
+    """A guest may fill what the card lacks; what the salon already has stays (anyone can type a phone)."""
+    from app.db.models.client_field import ClientFieldValue
+
+    if not cleaned:
+        return
+    have = {row.field_id for row in db.query(ClientFieldValue.field_id).filter(
+        ClientFieldValue.client_id == client_id, ClientFieldValue.field_id.in_(list(cleaned)))}
+    for field_id, value in cleaned.items():
+        if field_id not in have:
+            db.add(ClientFieldValue(field_id=field_id, client_id=client_id, value=value))

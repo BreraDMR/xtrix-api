@@ -33,6 +33,8 @@ from app.api.middleware.rate_limit import (
 from app.db.models.business import Business
 from app.db.models.public_booking import PublicBookingSettings
 from app.db.models.user import User
+from app.api.core import client_fields
+from app.schemas.client_field import PublicClientFieldOut
 from app.schemas.public_booking import (
     PublicBookingCreate,
     PublicBookingOut,
@@ -92,6 +94,7 @@ def _public_business(db: Session, settings: PublicBookingSettings, business: Bus
         deposit_type=deposit_type or "none",
         deposit_value=float(settings.deposit_value or 0) if deposit_type != "none" else 0,
         deposit_hold_minutes=int(settings.deposit_hold_minutes or 30),
+        fields=[PublicClientFieldOut.model_validate(field) for field in client_fields.booking_fields(db, business.id)],
     )
 
 
@@ -376,6 +379,11 @@ def create_public_booking(
     locale: str = Depends(deps.get_locale),
 ):
     _settings, business = _resolve_published(db, slug, locale)
+    # the salon's booking fields are checked before anything is booked
+    try:
+        answers = client_fields.check_booking_answers(client_fields.booking_fields(db, business.id), payload.fields)
+    except client_fields.FieldValueError as exc:
+        raise HTTPException(status_code=422, detail=_(exc.code, locale)) from exc
     try:
         visit = booking_service.submit_booking(db, business, payload, locale)
         # the guest is waiting for the confirmation; the worker retries whatever fails here
@@ -397,5 +405,8 @@ def create_public_booking(
         db.rollback()
         raise HTTPException(status_code=502, detail=_("public_payment_unavailable", locale))
 
+    if answers and visit.client_id:
+        client_fields.fill_empty(db, visit.client_id, answers)
+        db.commit()
     manage_token, _token = booking_manage_access.issue_token(db, visit)
     return booking_service.public_booking_out(db, business, visit, manage_token)
