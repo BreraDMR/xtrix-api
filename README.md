@@ -153,6 +153,10 @@ In `live` mode the request stores the challenge and a `visitor_proof_mail_jobs` 
 
 In production the transport refuses (`skipped`, `test_contact`) any message to a known fake contact, for the platform sender and salon keys alike: reserved domains (`example.com/.org/.net`, `*.example`, `*.test`, `*.invalid`, `*.localhost`), the demo seed's `+420700900…` and Twilio's `+1500555…` numbers, plus `TEST_CONTACT_DOMAINS` and `TEST_CONTACT_PHONE_PREFIXES` (comma-separated). Other environments send to them as before.
 
+### BulkGate SMS
+
+A salon can plug in its own BulkGate application for SMS (`sms` / `bulkgate`, keys `application_id` and `application_token`). The sender is the salon's registered name (3–11 letters, digits or spaces, sent as `gText`) or its own verified number (`+420…`, sent as `gOwn`). Messages go to the Simple transactional API; text outside ASCII goes as Unicode. BulkGate's error `type` is kept (`bulkgate:invalid_phone_number` is final, others are retried). SMS to clients still need the SMS channel turned on (decision 21.10); until then only the owner's test SMS uses it.
+
 ### Salon Telegram bot
 
 A salon plugs in its own bot (`telegram` / `telegram_bot` channel account). The owner's test calls `getMe` (the username must match the sender) and `setWebhook` to `PUBLIC_API_URL/public/telegram/salons/{id}/webhook` with a fresh secret; only its sha256 is stored, and without `PUBLIC_API_URL` the bot stays unchecked. Capture mode and the pilot make no Telegram call. `POST /public/booking-management/telegram` (`X-Booking-Token`) gives the guest a one-time `t.me/<bot>?start=<token>` link (7 days); `/start <token>` in that bot ties the chat to the client of that salon only, and the reply goes back in the webhook answer.
