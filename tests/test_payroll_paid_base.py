@@ -50,7 +50,7 @@ def test_recorded_payment_is_the_base(client, db, salon):
     assert salary['total_revenue'] == pytest.approx(80)
     assert salary['commission_amount'] == pytest.approx(8)
     assert salary['salary_period']['revenue_basis'] == 'paid'
-    assert salary['warnings'] == {'payment_missing': [], 'payment_review': [], 'materials_currency': []}
+    assert salary['warnings'] == {'payment_missing': [], 'payment_review': [], 'materials_currency': [], 'rule_currency': []}
 
 
 def test_more_than_the_price_counts_only_up_to_the_price(client, db, salon):
