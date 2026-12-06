@@ -54,6 +54,24 @@ _TEXTS = {
         ),
         "Tým Xtrix",
     ),
+    "pl": (
+        "Logowanie do panelu klienta Xtrix",
+        (
+            "Dzień dobry, {name},\n\nten link otwiera panel klienta w {team}. "
+            "Link jest ważny przez 30 minut i można go użyć tylko raz:\n\n{link}\n\n"
+            "Jeśli to nie Państwo o niego prosili, prosimy zignorować tę wiadomość.\n\n{sign}"
+        ),
+        "Zespół Xtrix",
+    ),
+    "de": (
+        "Anmeldung im Kundenbereich von Xtrix",
+        (
+            "Guten Tag {name},\n\nüber diesen Link gelangen Sie in Ihren Kundenbereich bei {team}. "
+            "Der Link ist 30 Minuten gültig und kann nur einmal verwendet werden:\n\n{link}\n\n"
+            "Falls Sie ihn nicht angefordert haben, ignorieren Sie diese E-Mail.\n\n{sign}"
+        ),
+        "Das Xtrix-Team",
+    ),
 }
 
 

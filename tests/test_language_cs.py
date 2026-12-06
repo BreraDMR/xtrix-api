@@ -34,8 +34,8 @@ def test_message_templates_come_in_cs(client, make_user, headers_for):
     headers = headers_for(make_user("business_owner"))
     client.post("/businesses/", json={"name": "Linie", "business_type": "salon"}, headers=headers)
     body = client.get("/businesses/me/message-templates", headers=headers).json()
-    assert {t["language"] for t in body["templates"]} == {"en", "ru", "cs"}
-    assert set(body["footer"]) == {"en", "ru", "cs"}
+    assert {t["language"] for t in body["templates"]} == {"en", "ru", "cs", "pl", "de"}
+    assert set(body["footer"]) == {"en", "ru", "cs", "pl", "de"}
 
 
 def test_the_contract_has_no_cz_left():

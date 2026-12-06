@@ -18,7 +18,7 @@ Phone = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
 Email = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=255)]
 Note = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 Gender = Literal["male", "female", "other"]
-Language = Literal["en", "ru", "cs"]
+Language = Literal["en", "ru", "cs", "pl", "de"]
 
 
 class _Action(BaseModel):

@@ -16,7 +16,7 @@ def test_birthday_text_per_language(lang, word):
 
 
 def test_unknown_language_falls_back_to_russian():
-    assert render("followup", "de", name="X").subject == render("followup", "ru", name="X").subject
+    assert render("followup", "fr", name="X").subject == render("followup", "ru", name="X").subject
 
 
 def test_language_is_a_client_setting(client, auth_headers):
@@ -25,7 +25,7 @@ def test_language_is_a_client_setting(client, auth_headers):
     assert r.status_code == 200 and r.json()["language"] == "en"
     cid = r.json()["id"]
     assert client.put(f"/clients/{cid}", json={"language": "cs"}, headers=auth_headers).json()["language"] == "cs"
-    assert client.put(f"/clients/{cid}", json={"language": "de"}, headers=auth_headers).status_code == 422
+    assert client.put(f"/clients/{cid}", json={"language": "fr"}, headers=auth_headers).status_code == 422
     r = client.post("/clients/", json={"full_name": "John", "contact_phone": "+420777000556", "language": "en"},
                     headers=auth_headers)
     assert r.json()["language"] == "en"

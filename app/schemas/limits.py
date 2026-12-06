@@ -54,5 +54,5 @@ def _czech(value):
     return "cs" if isinstance(value, str) and value.strip().lower() == "cz" else value
 
 
-Language = Annotated[Literal["en", "ru", "cs"], BeforeValidator(_czech)]
+Language = Annotated[Literal["en", "ru", "cs", "pl", "de"], BeforeValidator(_czech)]
 ClientLanguage = Language

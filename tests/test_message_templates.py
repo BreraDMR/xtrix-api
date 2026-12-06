@@ -11,7 +11,8 @@ import pytest
 from app.api.core import notification_templates
 from app.db.models.notification_outbox import NotificationOutbox
 
-FOOTER = {"en": "Sent from Xtrix", "ru": "Отправлено из Xtrix", "cs": "Odesláno z Xtrix"}
+FOOTER = {"en": "Sent from Xtrix", "ru": "Отправлено из Xtrix", "cs": "Odesláno z Xtrix", "pl": "Wysłano z Xtrix",
+          "de": "Gesendet mit Xtrix"}
 
 
 def _ok(r):
@@ -83,7 +84,7 @@ def test_the_list_shows_defaults_and_what_the_salon_changed(client, salon):
     assert body["variables"] == ["name", "when", "service", "team", "link", "sign"]
     assert body["footer"] == FOOTER
     items = {(t["kind"], t["language"]): t for t in body["templates"]}
-    assert len(items) == 4 * 3
+    assert len(items) == 4 * 5
     changed = items[("booking_created", "cs")]
     assert changed["customized"] is True and changed["subject"] == "Máme vás"
     assert changed["default_subject"] != "Máme vás"

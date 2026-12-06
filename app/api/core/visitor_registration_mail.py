@@ -69,6 +69,8 @@ def _message(locale: str, link: str) -> tuple[str, str]:
         "en": ("Xtrix registration", "To complete your Xtrix registration, open this link:\n{link}\n\nIf you did not request this, ignore this message."),
         "ru": ("Регистрация Xtrix", "Чтобы завершить регистрацию Xtrix, откройте ссылку:\n{link}\n\nЕсли вы не запрашивали регистрацию, проигнорируйте это сообщение."),
         "cs": ("Registrace Xtrix", "Pro dokončení registrace Xtrix otevřete tento odkaz:\n{link}\n\nPokud jste o registraci nežádali, zprávu ignorujte."),
+        "pl": ("Rejestracja w Xtrix", "Aby dokończyć rejestrację w Xtrix, otwórz ten link:\n{link}\n\nJeśli ta prośba nie pochodzi od Ciebie, zignoruj tę wiadomość."),
+        "de": ("Xtrix-Registrierung", "Um Ihre Registrierung bei Xtrix abzuschließen, öffnen Sie diesen Link:\n{link}\n\nFalls Sie dies nicht angefordert haben, ignorieren Sie diese Nachricht."),
     }
     subject, body = texts.get(locale, texts["en"])
     return subject, body.format(link=link)

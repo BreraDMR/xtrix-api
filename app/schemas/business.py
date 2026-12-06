@@ -87,7 +87,7 @@ class BusinessUpdate(InputModel):
     description: Optional[LongText] = None
     currency: Optional[Currency] = None
     assistant_name: Optional[str] = Field(None, max_length=30, description="Empty = default name for the interface language")
-    assistant_gender: Optional[AssistantGender] = Field(None, description="female|male|neuter, for verb forms in ru/cs")
+    assistant_gender: Optional[AssistantGender] = Field(None, description="female|male|neuter, for verb forms in ru/cs/pl/de")
     timezone: Optional[str] = Field(None, max_length=64, description="IANA timezone")
     booking_horizon_days: Optional[int] = Field(None, ge=1, le=365)
     booking_lead_time_minutes: Optional[int] = Field(None, ge=0, le=10080)

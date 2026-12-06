@@ -24,6 +24,8 @@ _SAMPLE = {
     "en": ("Anna Smith", "Manicure"),
     "ru": ("Анна Иванова", "Маникюр"),
     "cs": ("Jana Nováková", "Manikúra"),
+    "pl": ("Anna Kowalska", "Manicure"),
+    "de": ("Anna Müller", "Maniküre"),
 }
 
 

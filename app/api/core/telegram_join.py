@@ -36,41 +36,57 @@ _TEXTS = {
         "en": "Request to join a salon on Xtrix. Your first and last name? (/cancel to stop)",
         "ru": "Заявка в салон на Xtrix. Ваши имя и фамилия? (/cancel — отменить)",
         "cs": "Žádost o přidání do salonu na Xtrix. Vaše jméno a příjmení? (/cancel — zrušit)",
+        "pl": "Prośba o dołączenie do salonu w Xtrix. Podaj imię i nazwisko. (/cancel — anuluj)",
+        "de": "Anfrage zum Beitritt zu einem Salon bei Xtrix. Wie lauten Ihr Vor- und Nachname? (/cancel zum Abbrechen)",
     },
     "ask_salon": {
         "en": "Which salon do you work at? Its name as it is on Xtrix.",
         "ru": "В каком салоне вы работаете? Название, как на Xtrix.",
         "cs": "Ve kterém salonu pracujete? Název, jak je na Xtrix.",
+        "pl": "W którym salonie pracujesz? Podaj nazwę taką jak w Xtrix.",
+        "de": "In welchem Salon arbeiten Sie? Nennen Sie den Namen so, wie er bei Xtrix steht.",
     },
     "ask_email": {
         "en": "Your email: the salon will invite you to Xtrix with it.",
         "ru": "Ваш email: салон пригласит вас в Xtrix на него.",
         "cs": "Váš e-mail: salon vás na něj pozve do Xtrix.",
+        "pl": "Twój adres e-mail: salon zaprosi Cię na niego do Xtrix.",
+        "de": "Ihre E-Mail-Adresse: Der Salon lädt Sie damit zu Xtrix ein.",
     },
     "bad_email": {
         "en": "That doesn't look like an email. Please send it again, for example name@example.com.",
         "ru": "Это не похоже на email. Пришлите ещё раз, например name@example.com.",
         "cs": "Tohle nevypadá jako e-mail. Pošlete ho prosím znovu, třeba jmeno@example.com.",
+        "pl": "To nie wygląda na adres e-mail. Wyślij go jeszcze raz, na przykład imie@example.com.",
+        "de": "Das sieht nicht nach einer E-Mail-Adresse aus. Bitte senden Sie sie erneut, zum Beispiel name@example.com.",
     },
     "sent": {
         "en": "Thank you, the request is sent. Once Xtrix confirms it, the salon owner will add you.",
         "ru": "Спасибо, заявка отправлена. Когда Xtrix её подтвердит, владелец салона добавит вас.",
         "cs": "Děkujeme, žádost je odeslána. Jakmile ji Xtrix potvrdí, majitel salonu vás přidá.",
+        "pl": "Dziękujemy, prośba została wysłana. Gdy Xtrix ją potwierdzi, właściciel salonu doda Cię do zespołu.",
+        "de": "Vielen Dank, die Anfrage wurde gesendet. Sobald Xtrix sie bestätigt hat, fügt der Inhaber des Salons Sie hinzu.",
     },
     "waiting": {
         "en": "Your request is already with Xtrix. We'll write here when it's decided. (/cancel to withdraw)",
         "ru": "Ваша заявка уже у Xtrix. Напишем сюда, когда решим. (/cancel — отозвать)",
         "cs": "Vaše žádost už je u Xtrix. Napíšeme sem, až bude rozhodnuto. (/cancel — stáhnout)",
+        "pl": "Twoja prośba jest już w Xtrix. Napiszemy tutaj, gdy zostanie rozpatrzona. (/cancel — wycofaj)",
+        "de": "Ihre Anfrage liegt bereits bei Xtrix. Wir schreiben Ihnen hier, sobald entschieden ist. (/cancel zum Zurückziehen)",
     },
     "too_many": {
         "en": "Too many requests from this chat today. Please try again tomorrow.",
         "ru": "Слишком много заявок из этого чата за сегодня. Попробуйте завтра.",
         "cs": "Z tohoto chatu je dnes příliš mnoho žádostí. Zkuste to prosím zítra.",
+        "pl": "Dzisiaj z tego czatu wysłano zbyt wiele próśb. Spróbuj ponownie jutro.",
+        "de": "Aus diesem Chat gab es heute zu viele Anfragen. Bitte versuchen Sie es morgen erneut.",
     },
     "cancelled": {
         "en": "The request is cancelled.",
         "ru": "Заявка отменена.",
         "cs": "Žádost je zrušena.",
+        "pl": "Prośba została anulowana.",
+        "de": "Die Anfrage wurde abgebrochen.",
     },
     "approved": {
         "en": "Xtrix confirmed your request and told the owner of {salon}. They will add you; the invitation comes "
@@ -78,33 +94,48 @@ _TEXTS = {
         "ru": "Xtrix подтвердил заявку и сообщил владельцу салона {salon}. Он добавит вас, приглашение придёт на "
               "вашу почту.",
         "cs": "Xtrix žádost potvrdil a dal vědět majiteli salonu {salon}. Přidá vás, pozvánka přijde na váš e-mail.",
+        "pl": "Xtrix potwierdził Twoją prośbę i poinformował właściciela salonu {salon}. Doda on Cię do zespołu, a zaproszenie przyjdzie na Twój adres e-mail.",
+        "de": "Xtrix hat Ihre Anfrage bestätigt und den Inhaber von {salon} informiert. Er fügt Sie hinzu, die Einladung kommt per E-Mail.",
     },
     "declined": {
         "en": "Xtrix could not confirm your request. Please contact the salon directly.",
         "ru": "Xtrix не смог подтвердить вашу заявку. Свяжитесь с салоном напрямую.",
         "cs": "Xtrix vaši žádost nemohl potvrdit. Obraťte se prosím přímo na salon.",
+        "pl": "Xtrix nie mógł potwierdzić Twojej prośby. Skontaktuj się bezpośrednio z salonem.",
+        "de": "Xtrix konnte Ihre Anfrage nicht bestätigen. Bitte wenden Sie sich direkt an den Salon.",
     },
     "admin_request": {
         "en": "Join request #{id}: {name}, {email}{username}.\nSalon in the request: {salon}\n{matches}",
         "ru": "Заявка в салон #{id}: {name}, {email}{username}.\nСалон в заявке: {salon}\n{matches}",
         "cs": "Žádost do salonu #{id}: {name}, {email}{username}.\nSalon v žádosti: {salon}\n{matches}",
+        "pl": "Prośba o dołączenie do salonu #{id}: {name}, {email}{username}.\nSalon w prośbie: {salon}\n{matches}",
+        "de": "Beitrittsanfrage #{id}: {name}, {email}{username}.\nSalon in der Anfrage: {salon}\n{matches}",
     },
     "admin_found": {
         "en": "Pick the salon to confirm, or decline.",
         "ru": "Выберите салон, чтобы подтвердить, или отклоните.",
         "cs": "Vyberte salon k potvrzení, nebo zamítněte.",
+        "pl": "Wybierz salon, aby potwierdzić, lub odrzuć prośbę.",
+        "de": "Wählen Sie den Salon zur Bestätigung oder lehnen Sie die Anfrage ab.",
     },
     "admin_none": {
         "en": "No salon by that name on Xtrix.",
         "ru": "Салона с таким названием в Xtrix нет.",
         "cs": "Salon s tímto názvem na Xtrix není.",
+        "pl": "W Xtrix nie ma salonu o takiej nazwie.",
+        "de": "Einen Salon mit diesem Namen gibt es bei Xtrix nicht.",
     },
-    "button_decline": {"en": "✗ Decline", "ru": "✗ Отклонить", "cs": "✗ Zamítnout"},
+    "button_decline": {"en": "✗ Decline", "ru": "✗ Отклонить", "cs": "✗ Zamítnout",
+                      "pl": "✗ Odrzuć", "de": "✗ Ablehnen"},
     "done_approved": {"en": "Sent to the owner of {salon}.", "ru": "Отправлено владельцу {salon}.",
-                      "cs": "Odesláno majiteli {salon}."},
-    "done_declined": {"en": "Declined.", "ru": "Отклонено.", "cs": "Zamítnuto."},
-    "done_already": {"en": "Already handled.", "ru": "Уже решено.", "cs": "Už vyřízeno."},
-    "done_no_salon": {"en": "That salon is gone.", "ru": "Этого салона больше нет.", "cs": "Tento salon už není."},
+                      "cs": "Odesláno majiteli {salon}.",
+                      "pl": "Wysłano do właściciela {salon}.", "de": "An den Inhaber von {salon} gesendet."},
+    "done_declined": {"en": "Declined.", "ru": "Отклонено.", "cs": "Zamítnuto.",
+                      "pl": "Odrzucono.", "de": "Abgelehnt."},
+    "done_already": {"en": "Already handled.", "ru": "Уже решено.", "cs": "Už vyřízeno.",
+                    "pl": "Już załatwione.", "de": "Bereits bearbeitet."},
+    "done_no_salon": {"en": "That salon is gone.", "ru": "Этого салона больше нет.", "cs": "Tento salon už není.",
+                      "pl": "Tego salonu już nie ma.", "de": "Diesen Salon gibt es nicht mehr."},
     "owner_bot": {
         "en": "{name} ({email}) says they work at {salon}, and Xtrix confirmed it. To give access, add them in "
               "Xtrix: Employees.",
@@ -112,6 +143,8 @@ _TEXTS = {
               "сотрудника в Xtrix: Сотрудники.",
         "cs": "{name} ({email}) uvádí, že pracuje v {salon}, a Xtrix to potvrdil. Pro přístup ho přidejte v Xtrix: "
               "Zaměstnanci.",
+        "pl": "{name} ({email}) twierdzi, że pracuje w {salon}, a Xtrix to potwierdził. Aby przyznać dostęp, dodaj tę osobę w Xtrix: Pracownicy.",
+        "de": "{name} ({email}) gibt an, bei {salon} zu arbeiten, und Xtrix hat dies bestätigt. Um Zugang zu gewähren, fügen Sie die Person in Xtrix unter Mitarbeiter hinzu.",
     },
 }
 
@@ -129,6 +162,14 @@ _EMAIL_TEXTS = {
            "Dobrý den,\n\n{name} ({email}) napsal(a) botovi Xtrix, že pracuje v {salon}, a Xtrix žádost potvrdil.\n\n"
            "Ve vašem salonu se zatím nic nezměnilo. Pokud to sedí, přidejte ho v sekci Zaměstnanci a vyberte roli: "
            "{link}\nPokud tohoto člověka neznáte, e-mail ignorujte.\n\nTým Xtrix"),
+    "pl": ("{name} prosi o dołączenie do {salon} w Xtrix",
+           "Dzień dobry,\n\n{name} ({email}) napisał(a) do bota Xtrix, że pracuje w {salon}, a Xtrix potwierdził "
+           "prośbę.\n\nW Państwa salonie nic się jeszcze nie zmieniło. Jeśli wszystko się zgadza, proszę dodać tę osobę w sekcji "
+           "Pracownicy i wybrać jej rolę: {link}\nJeśli nie znają Państwo tej osoby, prosimy zignorować tę wiadomość.\n\nZespół Xtrix"),
+    "de": ("{name} möchte {salon} bei Xtrix beitreten",
+           "Guten Tag,\n\n{name} ({email}) hat dem Xtrix-Bot geschrieben, bei {salon} zu arbeiten, und Xtrix hat die "
+           "Anfrage bestätigt.\n\nIn Ihrem Salon hat sich noch nichts geändert. Wenn es stimmt, fügen Sie die Person unter Mitarbeiter hinzu "
+           "und wählen Sie ihre Rolle: {link}\nFalls Sie diese Person nicht kennen, ignorieren Sie diese E-Mail einfach.\n\nDas Xtrix-Team"),
 }
 
 

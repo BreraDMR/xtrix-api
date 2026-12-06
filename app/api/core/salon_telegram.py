@@ -36,21 +36,29 @@ _TEXTS = {
         "en": "Done: {salon} will send your booking messages here.",
         "ru": "Готово: {salon} будет присылать сюда сообщения о ваших записях.",
         "cs": "Hotovo: {salon} vám sem bude posílat zprávy o rezervacích.",
+        "pl": "Gotowe: {salon} będzie tu wysyłać wiadomości o rezerwacjach.",
+        "de": "Erledigt: {salon} sendet Ihnen Nachrichten zu Ihren Buchungen künftig hierher.",
     },
     "confirmed": {
         "en": "Thank you, your visit is confirmed.",
         "ru": "Спасибо, визит подтверждён.",
         "cs": "Děkujeme, návštěva je potvrzena.",
+        "pl": "Dziękujemy, wizyta została potwierdzona.",
+        "de": "Vielen Dank, Ihr Besuch ist bestätigt.",
     },
     "cannot_confirm": {
         "en": "This visit can't be confirmed any more.",
         "ru": "Этот визит уже нельзя подтвердить.",
         "cs": "Tuto návštěvu už nelze potvrdit.",
+        "pl": "Tej wizyty nie można już potwierdzić.",
+        "de": "Dieser Besuch kann nicht mehr bestätigt werden.",
     },
     "bad_link": {
         "en": "This link no longer works. Open the bot again from your booking page.",
         "ru": "Эта ссылка больше не работает. Откройте бота заново со страницы записи.",
         "cs": "Tento odkaz už nefunguje. Otevřete bota znovu ze stránky rezervace.",
+        "pl": "Ten link już nie działa. Otwórz bota ponownie ze strony rezerwacji.",
+        "de": "Dieser Link funktioniert nicht mehr. Öffnen Sie den Bot erneut über die Buchungsseite.",
     },
 }
 
@@ -65,6 +73,10 @@ def _language(code: Any) -> str:
         return "ru"
     if code.startswith(("cs", "sk")):
         return "cs"
+    if code.startswith("pl"):
+        return "pl"
+    if code.startswith("de"):
+        return "de"
     return "en"
 
 

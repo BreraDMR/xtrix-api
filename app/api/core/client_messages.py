@@ -19,6 +19,8 @@ _SIGN = {
     "en": "Best regards,\nthe {team} team",
     "ru": "С уважением,\nкоманда {team}",
     "cs": "S pozdravem,\ntým {team}",
+    "pl": "Z poważaniem,\nzespół {team}",
+    "de": "Mit freundlichen Grüßen,\ndas Team von {team}",
 }
 
 _TEXTS = {
@@ -32,6 +34,12 @@ _TEXTS = {
         "cs": ("Připomínka návštěvy",
                "Dobrý den, {name},\n\npřipomínáme Vaši návštěvu {when}.\nSlužba: {service}\n\n{sign}",
                "Připomínka: návštěva {when}, {service}. {team}"),
+        "pl": ("Przypomnienie o wizycie",
+               "Dzień dobry, {name},\n\nprzypominamy o Państwa wizycie {when}.\nUsługa: {service}\n\n{sign}",
+               "Przypomnienie: wizyta {when}, {service}. {team}"),
+        "de": ("Terminerinnerung",
+               "Guten Tag {name},\n\nwir erinnern Sie an Ihren Termin am {when}.\nLeistung: {service}\n\n{sign}",
+               "Erinnerung: Ihr Termin am {when}, {service}. {team}"),
     },
     "birthday": {
         "en": ("🎉 Happy birthday!",
@@ -43,6 +51,12 @@ _TEXTS = {
         "cs": ("🎉 Všechno nejlepší k narozeninám!",
                "Milá/milý {name},\n\nvšechno nejlepší k narozeninám! 🎂🎁\nPřejeme Vám hodně zdraví, štěstí a pohody!\n\n{sign}",
                "🎉 {name}, všechno nejlepší k narozeninám! Hodně zdraví a štěstí. {team}"),
+        "pl": ("🎉 Wszystkiego najlepszego!",
+               "Szanowna Pani / Szanowny Panie {name},\n\nwszystkiego najlepszego z okazji urodzin! 🎂🎁\nŻyczymy dużo zdrowia, szczęścia i wszystkiego, co najlepsze!\n\n{sign}",
+               "🎉 {name}, wszystkiego najlepszego z okazji urodzin! Zdrowia i szczęścia. {team}"),
+        "de": ("🎉 Alles Gute zum Geburtstag!",
+               "Liebe/r {name},\n\nalles Gute zum Geburtstag! 🎂🎁\nWir wünschen Ihnen viel Gesundheit, Glück und alles Gute!\n\n{sign}",
+               "🎉 {name}, alles Gute zum Geburtstag! Wir wünschen Ihnen Gesundheit und Glück. {team}"),
     },
     "followup": {
         "en": ("Thank you for your visit!",
@@ -54,16 +68,26 @@ _TEXTS = {
         "cs": ("Děkujeme za návštěvu!",
                "Milá/milý {name},\n\nděkujeme, že jste nás {when} navštívil(a)!\nDoufáme, že jste byl(a) se službou „{service}“ spokojen(a). Těšíme se na další návštěvu!\n\n{sign}",
                "Děkujeme za návštěvu {when}! Doufáme, že jste byl(a) se službou {service} spokojen(a). {team}"),
+        "pl": ("Dziękujemy za wizytę!",
+               "Szanowna Pani / Szanowny Panie {name},\n\ndziękujemy za odwiedzenie nas {when}!\nMamy nadzieję, że usługa „{service}” przypadła Państwu do gustu. Chętnie zobaczymy Państwa ponownie!\n\n{sign}",
+               "Dziękujemy za wizytę {when}! Mamy nadzieję, że usługa {service} przypadła Państwu do gustu. {team}"),
+        "de": ("Vielen Dank für Ihren Besuch!",
+               "Liebe/r {name},\n\nvielen Dank für Ihren Besuch am {when}!\nWir hoffen, dass Ihnen die Leistung „{service}“ gefallen hat. Wir freuen uns, Sie bald wieder bei uns zu sehen!\n\n{sign}",
+               "Vielen Dank für Ihren Besuch am {when}! Wir hoffen, dass Ihnen {service} gefallen hat. {team}"),
     },
     "loyalty": {
         "en": ("Loyalty programme", "Dear {name},\n\n{text}\n\n{sign}", "{name}, {text} {team}"),
         "ru": ("Программа лояльности", "Дорогая(ой) {name}!\n\n{text}\n\n{sign}", "{name}, {text} {team}"),
         "cs": ("Věrnostní program", "Milá/milý {name},\n\n{text}\n\n{sign}", "{name}, {text} {team}"),
+        "pl": ("Program lojalnościowy", "Szanowna Pani / Szanowny Panie {name},\n\n{text}\n\n{sign}", "{name}, {text} {team}"),
+        "de": ("Treueprogramm", "Liebe/r {name},\n\n{text}\n\n{sign}", "{name}, {text} {team}"),
     },
     "verification": {
         "en": ("Verification code", "Your verification code: {text}", "Your verification code: {text}"),
         "ru": ("Код подтверждения", "Ваш код подтверждения: {text}", "Ваш код подтверждения: {text}"),
         "cs": ("Ověřovací kód", "Váš ověřovací kód: {text}", "Váš ověřovací kód: {text}"),
+        "pl": ("Kod weryfikacyjny", "Państwa kod weryfikacyjny: {text}", "Państwa kod weryfikacyjny: {text}"),
+        "de": ("Bestätigungscode", "Ihr Bestätigungscode: {text}", "Ihr Bestätigungscode: {text}"),
     },
 }
 

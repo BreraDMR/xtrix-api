@@ -16,7 +16,7 @@ class UserPreferencesBase(BaseModel):
     auto_save_enabled: bool = Field(True, description="Autosave forms")
     auto_save_interval: int = Field(30, ge=5, le=300, description="Autosave interval, seconds")
     export_format: Optional[str] = Field("csv", description="Export format: csv, excel, json")
-    language: Optional[str] = Field(None, description="UI language (en, ru, cs) - e-mails to this user use it")
+    language: Optional[str] = Field(None, description="UI language (en, ru, cs, pl, de) - e-mails to this user use it")
 class UserPreferencesUpdate(InputModel):
     # same values the Out model accepts - otherwise garbage got saved and then blew up the response
     timezone: Optional[str] = Field(None, max_length=64)

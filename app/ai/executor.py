@@ -90,26 +90,36 @@ _DIALOGUE_ERRORS = {
         'ru': 'Клиент не найден. Уточните имя или телефон клиента.',
         'en': 'Client not found. Please specify their name or phone number.',
         'cs': 'Klient nebyl nalezen. Upřesněte jméno nebo telefon klienta.',
+        'pl': 'Nie znaleziono klienta. Podaj imię lub numer telefonu klienta.',
+        'de': 'Kunde nicht gefunden. Bitte geben Sie den Namen oder die Telefonnummer des Kunden an.',
     },
     'ambiguous': {
         'ru': 'Найдено несколько клиентов. Уточните, кого нужно выбрать.',
         'en': 'Several clients match. Please specify which client to choose.',
         'cs': 'Bylo nalezeno více klientů. Upřesněte, kterého vybrat.',
+        'pl': 'Znaleziono kilku klientów. Doprecyzuj, którego wybrać.',
+        'de': 'Mehrere Kunden passen. Bitte geben Sie an, welchen Kunden Sie meinen.',
     },
     'no_slot': {
         'ru': 'В указанном диапазоне нет свободного времени. Выберите другое время или мастера.',
         'en': 'No free time was found in the requested range. Choose another time or specialist.',
         'cs': 'V požadovaném období není volný termín. Vyberte jiný čas nebo pracovníka.',
+        'pl': 'W podanym zakresie nie ma wolnego terminu. Wybierz inny czas lub innego specjalistę.',
+        'de': 'Im gewünschten Zeitraum ist kein Termin frei. Wählen Sie eine andere Zeit oder einen anderen Mitarbeiter.',
     },
     'conflict': {
         'ru': 'Данные изменились. Обновите запрос и подтвердите новый вариант.',
         'en': 'The details have changed. Update the request and confirm the new proposal.',
         'cs': 'Údaje se změnily. Upravte požadavek a potvrďte nový návrh.',
+        'pl': 'Dane uległy zmianie. Zaktualizuj prośbę i potwierdź nową propozycję.',
+        'de': 'Die Angaben haben sich geändert. Passen Sie die Anfrage an und bestätigen Sie den neuen Vorschlag.',
     },
     'fallback': {
         'ru': 'Не удалось выполнить действие. Уточните запрос и попробуйте ещё раз.',
         'en': 'The action could not be completed. Clarify your request and try again.',
         'cs': 'Akci se nepodařilo dokončit. Upřesněte požadavek a zkuste to znovu.',
+        'pl': 'Nie udało się wykonać działania. Doprecyzuj prośbę i spróbuj ponownie.',
+        'de': 'Die Aktion konnte nicht abgeschlossen werden. Präzisieren Sie Ihre Anfrage und versuchen Sie es erneut.',
     },
 }
 

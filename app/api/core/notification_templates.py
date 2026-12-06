@@ -32,6 +32,8 @@ _SIGN = {
     "en": "Best regards,\nthe {team} team",
     "ru": "С уважением,\nкоманда {team}",
     "cs": "S pozdravem,\ntým {team}",
+    "pl": "Z poważaniem,\nzespół {team}",
+    "de": "Mit freundlichen Grüßen,\ndas Team von {team}",
 }
 
 _TEXTS = {
@@ -48,6 +50,14 @@ _TEXTS = {
             "Rezervace vytvořena",
             "Dobrý den, {name},\n\nvaše rezervace je vytvořena na {when}.\nSlužba: {service}\nSalon: {team}\n\nSpráva rezervace: {link}\n\n{sign}",
         ),
+        "pl": (
+            "Rezerwacja utworzona",
+            "Dzień dobry, {name},\n\nTwoja rezerwacja została utworzona na {when}.\nUsługa: {service}\nSalon: {team}\n\nZarządzanie rezerwacją: {link}\n\n{sign}",
+        ),
+        "de": (
+            "Buchung erstellt",
+            "Guten Tag {name},\n\nIhre Buchung wurde für {when} erstellt.\nLeistung: {service}\nSalon: {team}\n\nBuchung verwalten: {link}\n\n{sign}",
+        ),
     },
     "booking_reminder": {
         "en": (
@@ -61,6 +71,14 @@ _TEXTS = {
         "cs": (
             "Připomínka návštěvy",
             "Dobrý den, {name},\n\npřipomínáme vaši návštěvu {when}.\nSlužba: {service}\nSalon: {team}\n\nSpráva rezervace: {link}\n\n{sign}",
+        ),
+        "pl": (
+            "Przypomnienie o wizycie",
+            "Dzień dobry, {name},\n\nprzypominamy o wizycie {when}.\nUsługa: {service}\nSalon: {team}\n\nZarządzanie rezerwacją: {link}\n\n{sign}",
+        ),
+        "de": (
+            "Terminerinnerung",
+            "Guten Tag {name},\n\nwir erinnern Sie an Ihren Termin am {when}.\nLeistung: {service}\nSalon: {team}\n\nBuchung verwalten: {link}\n\n{sign}",
         ),
     },
     "booking_changed": {
@@ -76,6 +94,14 @@ _TEXTS = {
             "Rezervace byla přeložena",
             "Dobrý den, {name},\n\nvaše rezervace byla přeložena na {when}.\nSlužba: {service}\nSalon: {team}\n\nSpráva rezervace: {link}\n\n{sign}",
         ),
+        "pl": (
+            "Rezerwacja została przełożona",
+            "Dzień dobry, {name},\n\nTwoja rezerwacja została przełożona na {when}.\nUsługa: {service}\nSalon: {team}\n\nZarządzanie rezerwacją: {link}\n\n{sign}",
+        ),
+        "de": (
+            "Ihre Buchung wurde verschoben",
+            "Guten Tag {name},\n\nIhre Buchung wurde auf {when} verschoben.\nLeistung: {service}\nSalon: {team}\n\nBuchung verwalten: {link}\n\n{sign}",
+        ),
     },
     "booking_cancelled": {
         "en": (
@@ -90,16 +116,25 @@ _TEXTS = {
             "Rezervace byla zrušena",
             "Dobrý den, {name},\n\nvaše rezervace na {when} byla zrušena.\nSlužba: {service}\nSalon: {team}\n\nPodrobnosti rezervace zůstávají na stránce: {link}\n\n{sign}",
         ),
+        "pl": (
+            "Rezerwacja została anulowana",
+            "Dzień dobry, {name},\n\nTwoja rezerwacja na {when} została anulowana.\nUsługa: {service}\nSalon: {team}\n\nSzczegóły rezerwacji pozostają na stronie: {link}\n\n{sign}",
+        ),
+        "de": (
+            "Ihre Buchung wurde storniert",
+            "Guten Tag {name},\n\nIhre Buchung am {when} wurde storniert.\nLeistung: {service}\nSalon: {team}\n\nDie Details der Buchung finden Sie weiterhin auf der Seite: {link}\n\n{sign}",
+        ),
     },
 }
 
 
 # what an owner may rewrite (C3), the languages and placeholders a template may use
 TEMPLATE_KINDS = tuple(_TEXTS)
-TEMPLATE_LANGUAGES = ("en", "ru", "cs")
+TEMPLATE_LANGUAGES = ("en", "ru", "cs", "pl", "de")
 TEMPLATE_VARIABLES = ("name", "when", "service", "team", "link", "sign")
 # added by the renderer under every automatic message (decision 22.11); the salon text can't drop it
-FOOTER = {"en": "Sent from Xtrix", "ru": "Отправлено из Xtrix", "cs": "Odesláno z Xtrix"}
+FOOTER = {"en": "Sent from Xtrix", "ru": "Отправлено из Xtrix", "cs": "Odesláno z Xtrix",
+          "pl": "Wysłano z Xtrix", "de": "Gesendet mit Xtrix"}
 _PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
 
 
@@ -143,6 +178,8 @@ _BUTTONS = {
     "en": ("Confirm", "Manage booking"),
     "ru": ("Подтвердить", "Управление записью"),
     "cs": ("Potvrdit", "Spravovat rezervaci"),
+    "pl": ("Potwierdź", "Zarządzaj rezerwacją"),
+    "de": ("Bestätigen", "Buchung verwalten"),
 }
 
 
@@ -150,6 +187,8 @@ _UNSUBSCRIBE = {
     "en": "You are receiving this because you agreed to marketing emails from {team}. Unsubscribe: {link}",
     "ru": "Вы получили это письмо, потому что согласились на маркетинговые рассылки {team}. Отписаться: {link}",
     "cs": "Tento e-mail dostáváte, protože jste souhlasili s marketingovými e-maily od {team}. Odhlásit odběr: {link}",
+    "pl": "Otrzymujesz tę wiadomość, ponieważ wyrażono zgodę na wiadomości marketingowe od {team}. Wypisz się: {link}",
+    "de": "Sie erhalten diese E-Mail, weil Sie Marketing-E-Mails von {team} zugestimmt haben. Abmelden: {link}",
 }
 
 

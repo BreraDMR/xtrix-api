@@ -68,6 +68,8 @@ def _message(locale: str, link: str) -> tuple[str, str]:
         "en": ("Xtrix password reset", "To reset your Xtrix visitor account password, open this link:\n{link}\n\nIf you did not request this, ignore this message."),
         "ru": ("Сброс пароля Xtrix", "Чтобы сбросить пароль аккаунта посетителя Xtrix, откройте ссылку:\n{link}\n\nЕсли вы не запрашивали сброс пароля, проигнорируйте это сообщение."),
         "cs": ("Obnovení hesla Xtrix", "Pro obnovení hesla návštěvnického účtu Xtrix otevřete tento odkaz:\n{link}\n\nPokud jste o obnovení hesla nežádali, zprávu ignorujte."),
+        "pl": ("Reset hasła Xtrix", "Aby zresetować hasło konta gościa Xtrix, otwórz ten link:\n{link}\n\nJeśli ta prośba nie pochodzi od Ciebie, zignoruj tę wiadomość."),
+        "de": ("Xtrix-Passwort zurücksetzen", "Um das Passwort Ihres Xtrix-Besucherkontos zurückzusetzen, öffnen Sie diesen Link:\n{link}\n\nFalls Sie dies nicht angefordert haben, ignorieren Sie diese Nachricht."),
     }
     subject, body = texts.get(locale, texts["en"])
     return subject, body.format(link=link)

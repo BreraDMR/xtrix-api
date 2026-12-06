@@ -62,7 +62,7 @@ DEFAULT_DURATION_MINUTES = 60
 VISIT_STATUSES = ("planned", "completed", "cancelled", "in_progress")
 PAYMENT_METHODS = ("card", "cash", "other")
 GENDERS = ("male", "female", "other")
-LANGUAGES = ("en", "ru", "cs")
+LANGUAGES = ("en", "ru", "cs", "pl", "de")
 SAMPLE_COLUMNS = [
     "Name",
     "Phone",

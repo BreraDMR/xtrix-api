@@ -44,6 +44,20 @@ _TEXTS = {
         "Pokud jste o obnovení nežádali, tento e-mail ignorujte; heslo zůstane stejné.\n\n{sign}",
         "Tým Xtrix",
     ),
+    "pl": (
+        "Reset hasła Xtrix",
+        "Dzień dobry, {name},\n\notrzymaliśmy prośbę o zresetowanie hasła. "
+        "Link jest ważny przez 30 minut i można go użyć tylko raz:\n\n{link}\n\n"
+        "Jeśli to nie Państwo wysłali tę prośbę, prosimy zignorować tę wiadomość; hasło pozostanie bez zmian.\n\n{sign}",
+        "Zespół Xtrix",
+    ),
+    "de": (
+        "Passwort für Xtrix zurücksetzen",
+        "Guten Tag {name},\n\nwir haben eine Anfrage zum Zurücksetzen Ihres Passworts erhalten. "
+        "Der Link ist 30 Minuten gültig und kann nur einmal verwendet werden:\n\n{link}\n\n"
+        "Falls Sie dies nicht angefordert haben, ignorieren Sie diese E-Mail; Ihr Passwort bleibt unverändert.\n\n{sign}",
+        "Das Xtrix-Team",
+    ),
 }
 
 
@@ -72,6 +86,22 @@ _SETUP_TEXTS = {
         "Odkaz je platný 30 minut a lze jej použít pouze jednou:\n\n{link}\n\n"
         "Pokud jste o to nežádali, tento e-mail ignorujte; nic se nezmění.\n\n{sign}",
         "Tým Xtrix",
+    ),
+    "pl": (
+        "Ustaw hasło do Xtrix",
+        "Dzień dobry, {name},\n\nprzyjęliśmy prośbę o dodanie hasła do konta Xtrix. "
+        "Dzięki temu będzie można logować się adresem e-mail i hasłem, a także przez Google. "
+        "Link jest ważny przez 30 minut i można go użyć tylko raz:\n\n{link}\n\n"
+        "Jeśli to nie Państwo wysłali tę prośbę, prosimy zignorować tę wiadomość; nic się nie zmieni.\n\n{sign}",
+        "Zespół Xtrix",
+    ),
+    "de": (
+        "Passwort für Xtrix festlegen",
+        "Guten Tag {name},\n\nSie haben darum gebeten, Ihrem Xtrix-Konto ein Passwort hinzuzufügen. "
+        "Danach können Sie sich mit E-Mail-Adresse und Passwort sowie mit Google anmelden. "
+        "Der Link ist 30 Minuten gültig und kann nur einmal verwendet werden:\n\n{link}\n\n"
+        "Falls Sie dies nicht angefordert haben, ignorieren Sie diese E-Mail; es ändert sich nichts.\n\n{sign}",
+        "Das Xtrix-Team",
     ),
 }
 PURPOSE_SETUP = "setup"

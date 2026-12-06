@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.api.core.client_messages import Message
 
 FALLBACK = "ru"
-LANGS = ("en", "ru", "cs")
+LANGS = ("en", "ru", "cs", "pl", "de")
 
 
 class StaffContact(NamedTuple):
@@ -34,10 +34,11 @@ def contact_for(db: Session, user) -> StaffContact:
 
 def _when_text(days: int, lang: str) -> str:
     if days == 0:
-        return {"en": "today", "ru": "сегодня", "cs": "dnes"}[lang]
+        return {"en": "today", "ru": "сегодня", "cs": "dnes", "pl": "dzisiaj", "de": "heute"}[lang]
     if days == 1:
-        return {"en": "tomorrow", "ru": "завтра", "cs": "zítra"}[lang]
-    return {"en": f"in {days} days", "ru": f"через {days} дн.", "cs": f"za {days} dní"}[lang]
+        return {"en": "tomorrow", "ru": "завтра", "cs": "zítra", "pl": "jutro", "de": "morgen"}[lang]
+    return {"en": f"in {days} days", "ru": f"через {days} дн.", "cs": f"za {days} dní",
+            "pl": f"za {days} dni", "de": f"in {days} Tagen"}[lang]
 
 
 def subscription_expiry(lang: str, name: str, expiry: datetime, days: int) -> Message:
@@ -55,6 +56,18 @@ def subscription_expiry(lang: str, name: str, expiry: datetime, days: int) -> Me
                 "Pro další používání služby otevřete v účtu sekci „Předplatné“ a tarif obnovte.\n\n"
                 "Máte dotaz? Stačí odpovědět na tento e-mail.\n\nS pozdravem,\ntým Xtrix")
         short = f"Xtrix: Vaše předplatné končí {when} ({date}). Obnovte ho ve svém účtu."
+    elif lang == "pl":
+        subject = f"Twoja subskrypcja wygasa {when}"
+        body = (f"Dzień dobry, {name},\n\nTwoja subskrypcja Xtrix wygasa {when} ({date}).\n"
+                "Aby nadal korzystać z usługi, otwórz w koncie sekcję „Subskrypcja” i odnów plan.\n\n"
+                "Masz pytania? Wystarczy odpowiedzieć na tę wiadomość.\n\nZ poważaniem,\nzespół Xtrix")
+        short = f"Xtrix: Twoja subskrypcja wygasa {when} ({date}). Odnów ją w swoim koncie."
+    elif lang == "de":
+        subject = f"Ihr Abonnement läuft {when} ab"
+        body = (f"Guten Tag {name},\n\nIhr Xtrix-Abonnement läuft {when} ab ({date}).\n"
+                "Um den Dienst weiter zu nutzen, öffnen Sie in Ihrem Konto den Bereich „Abonnement“ und verlängern Sie den Tarif.\n\n"
+                "Haben Sie Fragen? Antworten Sie einfach auf diese E-Mail.\n\nMit freundlichen Grüßen,\ndas Xtrix-Team")
+        short = f"Xtrix: Ihr Abonnement läuft {when} ab ({date}). Verlängern Sie es in Ihrem Konto."
     else:
         subject = f"Ваша подписка истекает {when}"
         body = (f"Здравствуйте, {name}!\n\nВаша подписка на Xtrix истекает {when} ({date}).\n"
@@ -66,7 +79,7 @@ def subscription_expiry(lang: str, name: str, expiry: datetime, days: int) -> Me
 
 def low_stock(lang: str, name: str, business_name: str, products) -> Message:
     lang = lang if lang in LANGS else FALLBACK
-    minimum = {"en": "minimum", "ru": "минимум", "cs": "minimum"}[lang]
+    minimum = {"en": "minimum", "ru": "минимум", "cs": "minimum", "pl": "minimum", "de": "Minimum"}[lang]
     lines = "\n".join(f"- {p.name}: {p.quantity} {p.unit} ({minimum}: {p.min_quantity} {p.unit})" for p in products)
     count = len(products)
     if lang == "en":
@@ -77,6 +90,14 @@ def low_stock(lang: str, name: str, business_name: str, products) -> Message:
         subject = f"⚠️ Docházející zásoby: {count} položek"
         body = (f"Dobrý den, {name},\n\nv „{business_name}“ docházejí tyto položky:\n{lines}\n\n"
                 "Prosíme, doplňte je včas. Podrobnosti najdete v sekci „Sklad“ ve svém účtu.\n\nS pozdravem,\ntým Xtrix")
+    elif lang == "pl":
+        subject = f"⚠️ Niski stan magazynowy: {count} poz."
+        body = (f"Dzień dobry, {name},\n\nw „{business_name}” kończą się te produkty:\n{lines}\n\n"
+                "Prosimy o ich uzupełnienie na czas. Szczegóły znajdziesz w sekcji „Magazyn” w swoim koncie.\n\nZ poważaniem,\nzespół Xtrix")
+    elif lang == "de":
+        subject = f"⚠️ Niedriger Bestand: {count} Artikel"
+        body = (f"Guten Tag {name},\n\nbei „{business_name}“ gehen diese Artikel zur Neige:\n{lines}\n\n"
+                "Bitte füllen Sie den Bestand rechtzeitig auf. Details finden Sie im Bereich „Lager“ in Ihrem Konto.\n\nMit freundlichen Grüßen,\ndas Xtrix-Team")
     else:
         subject = f"⚠️ Низкий остаток на складе: {count} поз."
         body = (f"Здравствуйте, {name}!\n\nНа складе «{business_name}» заканчиваются товары:\n{lines}\n\n"

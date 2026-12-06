@@ -36,11 +36,15 @@ _TEXTS = {
         "en": "Done: this chat is linked to your Xtrix account. Service messages will come here.",
         "ru": "Готово: этот чат привязан к вашему аккаунту Xtrix. Служебные сообщения будут приходить сюда.",
         "cs": "Hotovo: tento chat je propojen s vaším účtem Xtrix. Servisní zprávy budou chodit sem.",
+        "pl": "Gotowe: ten czat jest połączony z kontem Xtrix. Wiadomości serwisowe będą przychodzić tutaj.",
+        "de": "Erledigt: Dieser Chat ist mit Ihrem Xtrix-Konto verknüpft. Servicenachrichten kommen künftig hierher.",
     },
     "bad_link": {
         "en": "This link has expired or was already used. Get a new one in Xtrix: Settings, Telegram.",
         "ru": "Ссылка устарела или уже использована. Возьмите новую в Xtrix: Настройки, Telegram.",
         "cs": "Odkaz vypršel nebo už byl použit. Nový získáte v Xtrix: Nastavení, Telegram.",
+        "pl": "Link wygasł lub został już użyty. Nowy znajdziesz w Xtrix: Ustawienia, Telegram.",
+        "de": "Der Link ist abgelaufen oder wurde bereits verwendet. Einen neuen erhalten Sie in Xtrix unter Einstellungen, Telegram.",
     },
     "stranger": {
         "en": "This is the Xtrix service bot. Link this chat in Xtrix: Settings, Telegram. "
@@ -49,26 +53,36 @@ _TEXTS = {
               "Аккаунта ещё нет, а вы работаете в салоне на Xtrix? Отправьте /join.",
         "cs": "Toto je servisní bot Xtrix. Propojte tento chat v Xtrix: Nastavení, Telegram. "
               "Ještě nemáte účet a pracujete v salonu na Xtrix? Pošlete /join.",
+        "pl": "To jest bot serwisowy Xtrix. Połącz ten czat w Xtrix: Ustawienia, Telegram. Nie masz jeszcze konta, a pracujesz w salonie w Xtrix? Wyślij /join.",
+        "de": "Dies ist der Service-Bot von Xtrix. Verknüpfen Sie diesen Chat in Xtrix unter Einstellungen, Telegram. Sie haben noch kein Konto und arbeiten in einem Salon bei Xtrix? Senden Sie /join.",
     },
     "busy": {
         "en": "Login codes of another Xtrix account come to this chat, so it can't be linked again.",
         "ru": "В этот чат приходят коды входа другого аккаунта Xtrix, привязать его заново нельзя.",
         "cs": "Do tohoto chatu chodí přihlašovací kódy jiného účtu Xtrix, znovu ho propojit nelze.",
+        "pl": "Do tego czatu przychodzą kody logowania innego konta Xtrix, więc nie można go połączyć ponownie.",
+        "de": "In diesen Chat kommen die Anmeldecodes eines anderen Xtrix-Kontos, daher kann er nicht erneut verknüpft werden.",
     },
     "code_login": {
         "en": "Xtrix login code: {code}. It works for 5 minutes. If you are not logging in, change your password.",
         "ru": "Код входа в Xtrix: {code}. Действует 5 минут. Если вы не входите — смените пароль.",
         "cs": "Přihlašovací kód Xtrix: {code}. Platí 5 minut. Pokud se nepřihlašujete, změňte si heslo.",
+        "pl": "Kod logowania do Xtrix: {code}. Jest ważny przez 5 minut. Jeśli to nie Ty się logujesz, zmień hasło.",
+        "de": "Xtrix-Anmeldecode: {code}. Er ist 5 Minuten gültig. Falls Sie sich nicht anmelden, ändern Sie Ihr Passwort.",
     },
     "code_setup": {
         "en": "Code to change login codes in Xtrix settings: {code}. It works for 5 minutes.",
         "ru": "Код для настройки кодов входа в Xtrix: {code}. Действует 5 минут.",
         "cs": "Kód pro nastavení přihlašovacích kódů v Xtrix: {code}. Platí 5 minut.",
+        "pl": "Kod do zmiany ustawień kodów logowania w Xtrix: {code}. Jest ważny przez 5 minut.",
+        "de": "Code zum Ändern der Anmeldecodes in den Xtrix-Einstellungen: {code}. Er ist 5 Minuten gültig.",
     },
     "known": {
         "en": "This chat is linked to Xtrix. Service messages will come here.",
         "ru": "Этот чат привязан к Xtrix. Служебные сообщения будут приходить сюда.",
         "cs": "Tento chat je propojen s Xtrix. Servisní zprávy budou chodit sem.",
+        "pl": "Ten czat jest połączony z Xtrix. Wiadomości serwisowe będą przychodzić tutaj.",
+        "de": "Dieser Chat ist mit Xtrix verknüpft. Servicenachrichten kommen künftig hierher.",
     },
 }
 
@@ -79,6 +93,10 @@ def _language(code: Any) -> str:
         return "ru"
     if code in ("cs", "sk"):
         return "cs"
+    if code == "pl":
+        return "pl"
+    if code == "de":
+        return "de"
     return "en"
 
 

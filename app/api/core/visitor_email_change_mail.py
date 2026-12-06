@@ -69,6 +69,8 @@ def _message(locale: str, link: str) -> tuple[str, str]:
         'en': ('Xtrix email change', 'To confirm the new email for your Xtrix visitor account, open this link:\n{link}\n\nIf you did not request this, ignore this message.'),
         'ru': ('Смена почты Xtrix', 'Чтобы подтвердить новую почту аккаунта посетителя Xtrix, откройте ссылку:\n{link}\n\nЕсли вы не запрашивали смену почты, проигнорируйте это сообщение.'),
         'cs': ('Změna e-mailu Xtrix', 'Pro potvrzení nového e-mailu návštěvnického účtu Xtrix otevřete tento odkaz:\n{link}\n\nPokud jste o změnu e-mailu nežádali, zprávu ignorujte.'),
+        'pl': ('Zmiana adresu e-mail w Xtrix', 'Aby potwierdzić nowy adres e-mail konta gościa Xtrix, otwórz ten link:\n{link}\n\nJeśli ta prośba nie pochodzi od Ciebie, zignoruj tę wiadomość.'),
+        'de': ('Xtrix-E-Mail-Adresse ändern', 'Um die neue E-Mail-Adresse Ihres Xtrix-Besucherkontos zu bestätigen, öffnen Sie diesen Link:\n{link}\n\nFalls Sie dies nicht angefordert haben, ignorieren Sie diese Nachricht.'),
     }
     subject, body = texts.get(locale, texts['en'])
     return subject, body.format(link=link)
