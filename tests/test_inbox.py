@@ -113,3 +113,10 @@ def test_linking_later_attaches_the_lead_to_the_client(client, db, live, salon):
     _write(client, account_id, _secret(live), "It's me again", chat_id=999, update_id=2)
     feed = _ok(client.get("/inbox/conversations", headers=salon["headers"]))
     assert len(feed) == 1 and feed[0]["client_id"] == client_id
+
+
+def test_schema_names_stay_unique_in_the_contract():
+    # two models with one name get module-path names in openapi, and the web types for both break
+    import json
+    spec = json.load(open("openapi.json"))
+    assert not [name for name in spec["components"]["schemas"] if name.startswith("app__")]

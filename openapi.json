@@ -4951,56 +4951,54 @@
         "title": "ConversationCreate",
         "type": "object"
       },
-      "ConversationMessageOut": {
+      "ConversationOut": {
         "properties": {
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "direction": {
-            "title": "Direction",
-            "type": "string"
-          },
-          "error": {
+          "archived_at": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Error"
+            "title": "Archived At"
           },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "status": {
-            "title": "Status",
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
             "type": "string"
           },
-          "text": {
-            "title": "Text",
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
             "type": "string"
           }
         },
         "required": [
           "id",
-          "direction",
-          "text",
-          "status",
-          "created_at"
+          "title",
+          "created_at",
+          "updated_at"
         ],
-        "title": "ConversationMessageOut",
+        "title": "ConversationOut",
         "type": "object"
       },
       "ConversationPage": {
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/app__schemas__assistant_conversation__ConversationOut"
+              "$ref": "#/components/schemas/ConversationOut"
             },
             "title": "Items",
             "type": "array"
@@ -5046,20 +5044,6 @@
           "title"
         ],
         "title": "ConversationRename",
-        "type": "object"
-      },
-      "ConversationReplyIn": {
-        "properties": {
-          "text": {
-            "maxLength": 4096,
-            "title": "Text",
-            "type": "string"
-          }
-        },
-        "required": [
-          "text"
-        ],
-        "title": "ConversationReplyIn",
         "type": "object"
       },
       "CreateClientPlanned": {
@@ -9196,6 +9180,126 @@
           "batch"
         ],
         "title": "ImportSummary",
+        "type": "object"
+      },
+      "InboxConversationOut": {
+        "properties": {
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "client_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Name"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_message_at": {
+            "format": "date-time",
+            "title": "Last Message At",
+            "type": "string"
+          },
+          "last_text": {
+            "title": "Last Text",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unread": {
+            "title": "Unread",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "channel",
+          "title",
+          "last_text",
+          "last_message_at",
+          "unread"
+        ],
+        "title": "InboxConversationOut",
+        "type": "object"
+      },
+      "InboxMessageOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "direction": {
+            "title": "Direction",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "direction",
+          "text",
+          "status",
+          "created_at"
+        ],
+        "title": "InboxMessageOut",
+        "type": "object"
+      },
+      "InboxReplyIn": {
+        "properties": {
+          "text": {
+            "maxLength": 4096,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "InboxReplyIn",
         "type": "object"
       },
       "InsightData": {
@@ -24663,110 +24767,6 @@
         },
         "title": "WorkScheduleUpdate",
         "type": "object"
-      },
-      "app__schemas__assistant_conversation__ConversationOut": {
-        "properties": {
-          "archived_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Archived At"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "updated_at": {
-            "format": "date-time",
-            "title": "Updated At",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "created_at",
-          "updated_at"
-        ],
-        "title": "ConversationOut",
-        "type": "object"
-      },
-      "app__schemas__inbox__ConversationOut": {
-        "properties": {
-          "channel": {
-            "title": "Channel",
-            "type": "string"
-          },
-          "client_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Client Id"
-          },
-          "client_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Client Name"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "last_message_at": {
-            "format": "date-time",
-            "title": "Last Message At",
-            "type": "string"
-          },
-          "last_text": {
-            "title": "Last Text",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "unread": {
-            "title": "Unread",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "channel",
-          "title",
-          "last_text",
-          "last_message_at",
-          "unread"
-        ],
-        "title": "ConversationOut",
-        "type": "object"
       }
     },
     "securitySchemes": {
@@ -26494,7 +26494,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__schemas__assistant_conversation__ConversationOut"
+                  "$ref": "#/components/schemas/ConversationOut"
                 }
               }
             },
@@ -26568,7 +26568,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__schemas__assistant_conversation__ConversationOut"
+                  "$ref": "#/components/schemas/ConversationOut"
                 }
               }
             },
@@ -26632,7 +26632,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__schemas__assistant_conversation__ConversationOut"
+                  "$ref": "#/components/schemas/ConversationOut"
                 }
               }
             },
@@ -36526,7 +36526,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/app__schemas__inbox__ConversationOut"
+                    "$ref": "#/components/schemas/InboxConversationOut"
                   },
                   "title": "Response List Conversations Inbox Conversations Get",
                   "type": "array"
@@ -36594,7 +36594,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/ConversationMessageOut"
+                    "$ref": "#/components/schemas/InboxMessageOut"
                   },
                   "title": "Response Conversation Messages Inbox Conversations  Conversation Id  Messages Get",
                   "type": "array"
@@ -36658,7 +36658,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ConversationReplyIn"
+                "$ref": "#/components/schemas/InboxReplyIn"
               }
             }
           },
@@ -36669,7 +36669,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConversationMessageOut"
+                  "$ref": "#/components/schemas/InboxMessageOut"
                 }
               }
             },

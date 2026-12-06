@@ -11,7 +11,7 @@ from app.api.middleware.rate_limit import SENSITIVE_LIMIT, limiter
 from app.db.models.client import Client
 from app.db.models.conversation import Conversation, ConversationMessage
 from app.db.models.user import User
-from app.schemas.inbox import ConversationMessageOut, ConversationOut, ConversationReplyIn
+from app.schemas.inbox import InboxMessageOut, InboxConversationOut, InboxReplyIn
 
 router = APIRouter()
 
@@ -24,7 +24,7 @@ def _own(db: Session, business_id: int, conversation_id: int, locale: str, lock:
     return row
 
 
-@router.get("/conversations", response_model=list[ConversationOut])
+@router.get("/conversations", response_model=list[InboxConversationOut])
 def list_conversations(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_user),
@@ -38,12 +38,12 @@ def list_conversations(
         .where(Conversation.business_id == business_id)
         .order_by(Conversation.last_message_at.desc(), Conversation.id.desc()).limit(200)
     ).all()
-    return [ConversationOut(id=row.id, channel=row.channel, client_id=row.client_id, client_name=name,
+    return [InboxConversationOut(id=row.id, channel=row.channel, client_id=row.client_id, client_name=name,
                             title=row.title, last_text=row.last_text, last_message_at=row.last_message_at,
                             unread=row.unread) for row, name in rows]
 
 
-@router.get("/conversations/{conversation_id}/messages", response_model=list[ConversationMessageOut])
+@router.get("/conversations/{conversation_id}/messages", response_model=list[InboxMessageOut])
 def conversation_messages(
     conversation_id: int,
     db: Session = Depends(deps.get_db),
@@ -57,16 +57,16 @@ def conversation_messages(
                            .order_by(ConversationMessage.id.desc()).limit(200)).scalars())
     conversation.unread = 0
     db.commit()
-    return [ConversationMessageOut(id=m.id, direction=m.direction, text=m.text, status=m.status, error=m.error,
+    return [InboxMessageOut(id=m.id, direction=m.direction, text=m.text, status=m.status, error=m.error,
                                    created_at=m.created_at) for m in reversed(rows)]
 
 
-@router.post("/conversations/{conversation_id}/messages", response_model=ConversationMessageOut)
+@router.post("/conversations/{conversation_id}/messages", response_model=InboxMessageOut)
 @limiter.limit(SENSITIVE_LIMIT)
 def answer_conversation(
     request: Request,
     conversation_id: int,
-    payload: ConversationReplyIn,
+    payload: InboxReplyIn,
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
@@ -76,5 +76,5 @@ def answer_conversation(
     conversation = _own(db, business_id, conversation_id, locale, lock=True)
     message = inbox.reply(db, conversation, current_user, payload.text)
     db.commit()
-    return ConversationMessageOut(id=message.id, direction=message.direction, text=message.text,
+    return InboxMessageOut(id=message.id, direction=message.direction, text=message.text,
                                   status=message.status, error=message.error, created_at=message.created_at)

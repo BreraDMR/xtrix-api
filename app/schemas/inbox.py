@@ -4,7 +4,7 @@ from typing import Optional
 from pydantic import BaseModel, Field, field_validator
 
 
-class ConversationOut(BaseModel):
+class InboxConversationOut(BaseModel):
     id: int
     channel: str
     # empty for a lead from an unknown chat
@@ -16,7 +16,7 @@ class ConversationOut(BaseModel):
     unread: int
 
 
-class ConversationMessageOut(BaseModel):
+class InboxMessageOut(BaseModel):
     id: int
     direction: str
     text: str
@@ -25,7 +25,7 @@ class ConversationMessageOut(BaseModel):
     created_at: datetime
 
 
-class ConversationReplyIn(BaseModel):
+class InboxReplyIn(BaseModel):
     text: str = Field(max_length=4096)
 
     @field_validator("text")
