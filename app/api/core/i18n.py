@@ -995,6 +995,29 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Na tych zajęciach nie ma już wolnych miejsc",
         "de": "Für diesen Kurs sind keine Plätze mehr frei",
     },
+    "account_not_found": {
+        "en": "There is no such account in this salon", "ru": "Такого счёта в салоне нет",
+        "cs": "Takový účet v salonu není", "pl": "W tym salonie nie ma takiego konta",
+        "de": "Dieses Konto gibt es in diesem Salon nicht",
+    },
+    "account_method_taken": {
+        "en": "This payment method already lands on another account",
+        "ru": "Этот способ оплаты уже идёт на другой счёт",
+        "cs": "Tento způsob platby už patří k jinému účtu",
+        "pl": "Ta metoda płatności jest już przypisana do innego konta",
+        "de": "Diese Zahlungsart gehört bereits zu einem anderen Konto",
+    },
+    "account_transfer_invalid": {
+        "en": "Money moves between two different accounts in the same currency",
+        "ru": "Переводить можно между двумя разными счетами в одной валюте",
+        "cs": "Převádět lze mezi dvěma různými účty ve stejné měně",
+        "pl": "Przelew jest możliwy między dwoma różnymi kontami w tej samej walucie",
+        "de": "Geld wird zwischen zwei verschiedenen Konten in derselben Währung bewegt",
+    },
+    "account_entry_zero": {
+        "en": "The amount can't be zero", "ru": "Сумма не может быть нулевой", "cs": "Částka nemůže být nulová",
+        "pl": "Kwota nie może być zerowa", "de": "Der Betrag darf nicht null sein",
+    },
     "role_not_found": {
         "en": "There is no such role in this salon",
         "ru": "Такой роли в салоне нет",
