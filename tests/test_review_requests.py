@@ -36,6 +36,11 @@ def salon(client, make_user, headers_for, monkeypatch):
     monkeypatch.setattr(settings, "smtp_host", "smtp.invalid")
     monkeypatch.setattr(settings, "smtp_from", "notifications@example.com")
     a = build_tenant(client, make_user, headers_for, "Alpha", "+42070031")
+    # the tenant's own visit must not clash with the visits these tests book in the last hours
+    far = (utcnow() + timedelta(days=40)).replace(hour=10, minute=0, second=0, microsecond=0)
+    moved = client.put(f"/visits/{a['visit']['id']}", headers=a["headers"],
+                       json={"date_start": far.isoformat(), "date_end": (far + timedelta(hours=1)).isoformat()})
+    assert moved.status_code == 200, moved.text
     r = client.put("/businesses/me/notification-settings", headers=a["headers"], json={
         "is_enabled": True, "review_requests_enabled": True, "google_review_url": GOOGLE})
     assert r.status_code == 200, r.text
