@@ -16,7 +16,7 @@ from app.db.models.user import User
 
 def staff_allows(db: Session, user: User, section: str, level: str) -> bool:
     staff = get_staff_record(db, user)
-    if staff is None:
+    if staff is None or not getattr(staff, "role_ref", None):
         return True
     role = roles.resolve(db, getattr(staff, "role_ref", None), staff_business_id(db, staff))
     if role is None:
@@ -39,7 +39,7 @@ def require_section(section: str, level: str = "view", write_level: Optional[str
 def contacts_hidden(db: Session, user: User) -> bool:
     """The staff member's role hides the clients' phone and e-mail (I1)."""
     staff = get_staff_record(db, user)
-    if staff is None:
+    if staff is None or not getattr(staff, "role_ref", None):
         return False
     role = roles.resolve(db, getattr(staff, "role_ref", None), staff_business_id(db, staff))
     if role is None:

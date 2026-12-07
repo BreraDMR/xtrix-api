@@ -31,9 +31,12 @@ def _allowed(user: User, db: Session, flag: str) -> bool:
     staff = get_staff_record(db, user)
     if staff:
         # a role decides when the staff member has one (I1); otherwise the flag itself
-        from app.api.core import roles
-        by_role = roles.staff_flag(db, staff, staff_business_id(db, staff), flag)
-        return by_role if by_role is not None else getattr(_staff_permissions(staff), flag)
+        if getattr(staff, "role_ref", None):
+            from app.api.core import roles
+            by_role = roles.staff_flag(db, staff, staff_business_id(db, staff), flag)
+            if by_role is not None:
+                return by_role
+        return getattr(_staff_permissions(staff), flag)
     return user.role == "specialist" and user.employer_id is None
 def can_view_financials(user: User, db: Session) -> bool:
     return _allowed(user, db, "can_view_financials")
@@ -245,13 +248,28 @@ def acting_owner_id(db: Session, user: User) -> int:
     """Whose owner account a co-owner works on in the salon they are in now: the super owner's.
 
     Everything keyed by an owner's id (subscription, staff rows, services of the salon) belongs to the
-    salon's super owner; a co-owner reaches it through here. Anyone else is themself."""
+    salon's super owner; a co-owner reaches it through here. Anyone else is themself.
+    One query for the usual case (the owner is the salon's recorded owner), remembered on the user object
+    for the rest of the request."""
     business_id = getattr(user, "business_id", None)
-    if user.role != "business_owner" or not is_co_owner(db, user.id, business_id):
+    if user.role != "business_owner" or not business_id:
         return user.id
-    boss_id = super_owner_id(db, business_id)
-    boss = db.query(User.id).filter(User.id == boss_id, User.deleted_at.is_(None)).first()
-    return boss_id if boss else user.id
+    cached = getattr(user, "_acting_owner", None)
+    if cached is not None and cached[0] == business_id:
+        return cached[1]
+    from app.db.models.business import Business
+    from app.db.models.business_owner import BusinessOwner
+    salon = db.get(Business, business_id)
+    boss_id = salon.owner_user_id if salon is not None else None
+    acting = user.id
+    if boss_id not in (None, user.id):
+        member = db.query(BusinessOwner.user_id).filter(
+            BusinessOwner.business_id == business_id, BusinessOwner.user_id == user.id).first()
+        boss_alive = db.query(User.id).filter(User.id == boss_id, User.deleted_at.is_(None)).first()
+        if member and boss_alive:
+            acting = boss_id
+    user._acting_owner = (business_id, acting)
+    return acting
 
 
 def salon_staff_clause(business_id: int):
