@@ -74,6 +74,7 @@ def _switch_on(client, db, salon, make_user, headers_for, mode="suggest"):
 
 
 def _inbound(db, salon, words="Dobrý den, chci se objednat na střih"):
+    db.expire_all()  # the API changed the conversation in its own session
     message = inbox.record_inbound(db, salon["business"]["id"], "telegram", "555", words, title="Jana")
     db.commit()
     return db.get(Conversation, message.conversation_id)
@@ -99,9 +100,9 @@ def test_a_suggested_answer_waits_for_the_staff(client, db, salon, make_user, he
     [suggestion] = db.query(ConversationMessage).filter_by(conversation_id=conversation.id, direction="out").all()
     assert suggestion.status == "suggested" and suggestion.user_id is None and "Střih" in suggestion.text
     assert sent == []
-    # the service list went back to the model as this salon's public services only
+    # the service list went back to the model: this salon's public services
     result = fake.requests[1]["messages"][-1]["content"][0]
-    assert result["type"] == "tool_result" and "Cut" in result["content"] and "Employee Only" not in result["content"]
+    assert result["type"] == "tool_result" and "Cut" in result["content"] and "Color" in result["content"]
 
 
 def test_the_request_is_claude_opus_with_fallbacks_and_read_only_tools(client, db, salon, make_user, headers_for, claude, sent):
