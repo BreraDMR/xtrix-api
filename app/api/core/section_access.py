@@ -34,3 +34,51 @@ def require_section(section: str, level: str = "view", write_level: Optional[str
         if not staff_allows(db, current_user, section, needed):
             raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     return gate
+
+
+def contacts_hidden(db: Session, user: User) -> bool:
+    """The staff member's role hides the clients' phone and e-mail (I1)."""
+    staff = get_staff_record(db, user)
+    if staff is None:
+        return False
+    role = roles.resolve(db, getattr(staff, "role_ref", None), staff_business_id(db, staff))
+    if role is None:
+        return False
+    return bool(role.hide_contacts) or not roles.allows(roles.normalize(dict(role.sections or {})), "contacts", "view")
+
+
+_CONTACT_KEYS = {"contact_phone": None, "contact_email": None, "contacts": []}
+
+
+def strip_contacts(value):
+    """A client answer (model, dict, page or list of them) without phone and e-mail."""
+    from pydantic import BaseModel
+    if isinstance(value, BaseModel):
+        value = value.model_dump()
+    if isinstance(value, list):
+        return [strip_contacts(item) for item in value]
+    if isinstance(value, dict):
+        out = dict(value)
+        for key, empty in _CONTACT_KEYS.items():
+            if key in out:
+                out[key] = list(empty) if isinstance(empty, list) else empty
+        if isinstance(out.get("items"), list):
+            out["items"] = strip_contacts(out["items"])
+        return out
+    # an ORM client: through its answer schema first
+    from app.schemas.client import ClientOut
+    return strip_contacts(ClientOut.model_validate(value))
+
+
+def hides_contacts(endpoint):
+    """Endpoint decorator: the answer goes without client contacts when the caller's role hides them."""
+    import functools
+
+    @functools.wraps(endpoint)
+    def wrapper(*args, **kwargs):
+        result = endpoint(*args, **kwargs)
+        db, user = kwargs.get("db"), kwargs.get("current_user")
+        if db is not None and user is not None and contacts_hidden(db, user):
+            return strip_contacts(result)
+        return result
+    return wrapper

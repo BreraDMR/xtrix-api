@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
-from app.api.core.section_access import require_section
+from app.api.core.section_access import contacts_hidden, hides_contacts, require_section
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core import audit_service
@@ -52,6 +52,7 @@ logger = get_logger("clients")
         422: {"description": "Validation error"},
     }
 )
+@hides_contacts
 def create_client(
     client: ClientCreate,
     db: Session = Depends(deps.get_db),
@@ -309,6 +310,7 @@ def _with_field_columns(db: Session, current_user: User, clients, export_data: l
 
 
 @router.get("/", response_model=PaginatedResponse[ClientListItemOut])
+@hides_contacts
 def list_clients(
     owner_id: Optional[int] = None,
     phone: Optional[str] = None,
@@ -366,6 +368,7 @@ def list_clients(
         per_page=per_page,
     )
 @router.get("/search", response_model=ClientSearchOut, summary="Global client search with privacy restrictions")
+@hides_contacts
 def search_client_global(
     phone: Optional[str] = Query(None, description="Search by phone number"),
     email: Optional[str] = Query(None, description="Search by email"),
@@ -485,6 +488,7 @@ def search_client_global(
     )
     return result.model_dump()
 @router.get("/{client_id}", response_model=ClientOut)
+@hides_contacts
 def get_client(
     client_id: int,
     include_deleted: bool = Query(False, description="Include soft-deleted client"),
@@ -502,6 +506,7 @@ def get_client(
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     return _with_attendance(db, current_user, [client])[0]
 @router.put("/{client_id}", response_model=ClientOut)
+@hides_contacts
 def update_client(
     client_id: int,
     payload: ClientUpdate,
@@ -567,6 +572,8 @@ def export_clients_csv(
     clients = _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_order, field_id, field_value,
                               locale, tag, segment)
     export_data = _with_salon_columns(db, current_user, clients, prepare_client_export_data(clients))
+    if contacts_hidden(db, current_user):
+        export_data = [{k: (None if ("Phone" in k or "Email" in k) else v) for k, v in row.items()} for row in export_data]
     return export_to_csv(export_data, filename="clients_export.csv")
 @router.get("/export/excel", dependencies=[Depends(require_section("export"))])
 @limiter.limit(EXPORT_LIMIT)
@@ -590,6 +597,8 @@ def export_clients_excel(
     clients = _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_order, field_id, field_value,
                               locale, tag, segment)
     export_data = _with_salon_columns(db, current_user, clients, prepare_client_export_data(clients))
+    if contacts_hidden(db, current_user):
+        export_data = [{k: (None if ("Phone" in k or "Email" in k) else v) for k, v in row.items()} for row in export_data]
     return export_to_excel(export_data, filename="clients_export.xlsx", sheet_name="Clients")
 @router.post("/{client_id}/qr-code/generate", response_model=QRCodeGenerateResponse)
 @limiter.limit(SENSITIVE_LIMIT)
