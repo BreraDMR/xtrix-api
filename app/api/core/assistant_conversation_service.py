@@ -183,7 +183,7 @@ def record_assistant_failure(
 
 _CONTEXT_ACTIONS = frozenset({
     'find_client', 'create_client', 'update_client', 'find_free_slot',
-    'create_visit', 'reschedule_visit', 'cancel_visit', 'add_note',
+    'create_visit', 'reschedule_visit', 'cancel_visit', 'add_note', 'send_message',
 })
 _CONTEXT_FAILURES = frozenset({
     'client_not_found', 'ambiguous', 'no_slot', 'conflict', 'not_allowed',

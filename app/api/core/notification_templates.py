@@ -252,6 +252,25 @@ def _html(body: str, link: str, *more_links: str) -> str:
     return "<html><body>" + "".join(paragraphs) + "</body></html>"
 
 
+SALON_MESSAGE_KIND = "salon_message"
+_SALON_SUBJECT = {"en": "Message from {team}", "ru": "Сообщение от {team}", "cs": "Zpráva od {team}",
+                  "pl": "Wiadomość od {team}", "de": "Nachricht von {team}"}
+
+
+def render_salon_message(row: NotificationOutbox) -> OutboundMessage:
+    """A message the owner sent to one client through the assistant (E1): their text, the salon's sign."""
+    payload = row.payload or {}
+    text = str(payload.get("text") or "").strip()
+    if not text:
+        raise NotificationTemplateError("salon message is empty")
+    language = row.language if row.language in _SIGN else FALLBACK
+    team = payload.get("business_name") or "Xtrix"
+    subject = str(payload.get("subject") or "").strip() or _SALON_SUBJECT[language].replace("{team}", team)
+    body = with_footer(f"{text}\n\n{sign(language, team)}", language)
+    return OutboundMessage(channel=row.channel, recipient=row.recipient, subject=subject, text=body,
+                           html=_html(body, ""))
+
+
 def render_campaign(db: Session, row: NotificationOutbox) -> OutboundMessage:
     reason = campaign_service.campaign_delivery_block(db, row)
     if reason is not None:
@@ -301,6 +320,8 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
         return render_waitlist_offer(db, row)
     if row.kind == campaign_service.KIND:
         return render_campaign(db, row)
+    if row.kind == SALON_MESSAGE_KIND:
+        return render_salon_message(row)
     if row.kind == visit_reviews.KIND:
         return visit_reviews.render_request(db, row)
     if row.kind == visit_reviews.LOW_KIND:
@@ -348,7 +369,7 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
 
 # what a salon says to its clients; these may leave through the salon's own account (C1)
 SALON_KINDS = frozenset(_TEXTS) | {campaign_service.KIND, WAITLIST_OFFER_KIND, CLIENT_PORTAL_KIND,
-                                    visit_reviews.KIND}
+                                    visit_reviews.KIND, SALON_MESSAGE_KIND}
 
 
 class _Skip:

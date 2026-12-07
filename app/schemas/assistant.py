@@ -46,6 +46,13 @@ class ActionDisplay(BaseModel):
     start_time: Optional[UtcDatetime] = None
     end_time: Optional[UtcDatetime] = None
     note: Optional[str] = None
+    # send_message (E1): what goes, how, to how many, and what it costs
+    message_text: Optional[str] = None
+    channel: Optional[str] = None
+    segment: Optional[str] = None
+    recipient_count: Optional[int] = None
+    excluded_count: Optional[int] = None
+    estimated_cost: Optional[str] = None
 
 
 def _with_display(action_cls):
@@ -59,7 +66,8 @@ def _with_display(action_cls):
 
 
 _PLANNED = [_with_display(cls) for cls in (p.FindClient, p.CreateClient, p.UpdateClient, p.FindFreeSlot,
-                                            p.CreateVisit, p.RescheduleVisit, p.CancelVisit, p.AddNote)]
+                                            p.CreateVisit, p.RescheduleVisit, p.CancelVisit, p.AddNote,
+                                            p.SendMessage)]
 PlannedAction = Annotated[Union[tuple(_PLANNED)], Field(discriminator="action")]
 
 

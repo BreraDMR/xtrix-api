@@ -86,6 +86,20 @@ class ActionFailed(Exception):
 _CODES = {400: "bad_request", 403: "not_allowed", 404: "not_found", 409: "conflict", 422: "invalid"}
 
 _DIALOGUE_ERRORS = {
+    'message_channel_unavailable': {
+        'ru': 'Этому клиенту так не написать: нет открытого чата или почты. Выберите другой канал.',
+        'en': 'This client cannot be reached that way: no open chat or email. Choose another channel.',
+        'cs': 'Tomuto klientovi takto napsat nelze: chybí otevřený chat nebo e-mail. Zvolte jiný kanál.',
+        'pl': 'Do tego klienta nie da się tak napisać: brak otwartego czatu lub e-maila. Wybierz inny kanał.',
+        'de': 'Dieser Kunde ist so nicht erreichbar: kein offener Chat und keine E-Mail. Wählen Sie einen anderen Kanal.',
+    },
+    'nobody_to_send': {
+        'ru': 'В этом сегменте нет клиентов с согласием на рассылку и почтой — отправлять некому.',
+        'en': 'Nobody in this segment has agreed to marketing and has an email, so there is no one to send to.',
+        'cs': 'V tomto segmentu nikdo nemá marketingový souhlas a e-mail, není komu poslat.',
+        'pl': 'W tym segmencie nikt nie ma zgody marketingowej i e-maila, nie ma do kogo wysłać.',
+        'de': 'In diesem Segment hat niemand Marketing zugestimmt und eine E-Mail, es gibt niemanden zum Senden.',
+    },
     'client_not_found': {
         'ru': 'Клиент не найден. Уточните имя или телефон клиента.',
         'en': 'Client not found. Please specify their name or phone number.',
@@ -324,6 +338,13 @@ class _Run:
         self.update_visit(a.visit_id, VisitUpdate(note=note))
         return {"visit_id": a.visit_id}
 
+    def send_message(self, a: p.SendMessage) -> dict:
+        from app.ai import messaging
+        if a.segment is not None:
+            return messaging.send_to_segment(self.db, self.user, self.locale, a.segment, a.subject, a.text)
+        return messaging.send_to_client(self.db, self.user, self.locale, self.client_id(a), a.channel,
+                                        a.subject, a.text)
+
 
 HANDLERS: dict[str, Callable] = {
     "find_client": _Run.find_client,
@@ -334,6 +355,7 @@ HANDLERS: dict[str, Callable] = {
     "reschedule_visit": _Run.reschedule_visit,
     "cancel_visit": _Run.cancel_visit,
     "add_note": _Run.add_note,
+    "send_message": _Run.send_message,
 }
 
 

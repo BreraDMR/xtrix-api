@@ -4,6 +4,17 @@
       "ActionDisplay": {
         "description": "Read-only preview resolved by the server within the user's own data; empty for anything else.\nNever phones, e-mails, birth dates or medical data.",
         "properties": {
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
           "client_name": {
             "anyOf": [
               {
@@ -27,6 +38,39 @@
             ],
             "title": "End Time"
           },
+          "estimated_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Cost"
+          },
+          "excluded_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excluded Count"
+          },
+          "message_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Text"
+          },
           "note": {
             "anyOf": [
               {
@@ -37,6 +81,28 @@
               }
             ],
             "title": "Note"
+          },
+          "recipient_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Count"
+          },
+          "segment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segment"
           },
           "service_name": {
             "anyOf": [
@@ -14406,6 +14472,7 @@
                   "find_client": "#/components/schemas/FindClientPlanned",
                   "find_free_slot": "#/components/schemas/FindFreeSlotPlanned",
                   "reschedule_visit": "#/components/schemas/RescheduleVisitPlanned",
+                  "send_message": "#/components/schemas/SendMessagePlanned",
                   "update_client": "#/components/schemas/UpdateClientPlanned"
                 },
                 "propertyName": "action"
@@ -14434,6 +14501,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/AddNotePlanned"
+                },
+                {
+                  "$ref": "#/components/schemas/SendMessagePlanned"
                 }
               ]
             },
@@ -19673,6 +19743,101 @@
           }
         },
         "title": "ScheduleExceptionUpdate",
+        "type": "object"
+      },
+      "SendMessagePlanned": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "send_message",
+            "title": "Action",
+            "type": "string"
+          },
+          "channel": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "email",
+              "telegram"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "client_ref": {
+            "anyOf": [
+              {
+                "description": "Short local name for this action's result, used by later actions",
+                "pattern": "^[a-z][a-z0-9_]{0,19}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Ref"
+          },
+          "display": {
+            "$ref": "#/components/schemas/ActionDisplay"
+          },
+          "segment": {
+            "anyOf": [
+              {
+                "enum": [
+                  "new",
+                  "returning",
+                  "lost",
+                  "sleeping",
+                  "no_next_visit",
+                  "birthday_week",
+                  "vip",
+                  "no_show"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segment"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "text": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "text"
+        ],
+        "title": "SendMessagePlanned",
         "type": "object"
       },
       "ServiceAnalytics": {
