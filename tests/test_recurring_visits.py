@@ -93,3 +93,11 @@ def test_limits_and_another_salon(client, db, make_user, headers_for):
                        headers=b["headers"]).status_code == 404
     db.expire_all()
     assert db.query(Visit).filter(Visit.series_id == series["series_id"], Visit.status == "cancelled").count() == 0
+
+
+def test_a_visit_says_which_series_it_is_in(client, db, make_user, headers_for):
+    t = _salon(client, make_user, headers_for, "Alpha", "+42070077")
+    body = client.post("/visits/series", json=_body(t, datetime(2030, 8, 5, 9, 0)), headers=t["headers"]).json()
+    shown = client.get(f"/visits/{body['created'][1]}", headers=t["headers"])
+    assert shown.status_code == 200 and shown.json()["series_id"] == body["series_id"]
+    assert client.get(f"/visits/{t['visit']['id']}", headers=t["headers"]).json()["series_id"] is None
