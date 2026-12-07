@@ -2150,6 +2150,13 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Napisz treść wiadomości",
         "de": "Verfassen Sie den Nachrichtentext",
     },
+    "invalid_review_token": {
+        "en": "This review link is invalid or has expired",
+        "ru": "Ссылка на отзыв недействительна или устарела",
+        "cs": "Odkaz na hodnocení je neplatný nebo vypršel",
+        "pl": "Link do opinii jest nieprawidłowy lub wygasł",
+        "de": "Dieser Bewertungslink ist ungültig oder abgelaufen",
+    },
     "invalid_unsubscribe_token": {
         "en": "This unsubscribe link is invalid",
         "ru": "Эта ссылка отписки недействительна",

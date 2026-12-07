@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.api.core import booking_manage_access
 from app.api.core import campaign_service, channel_accounts, notification_push, telegram_bot, telegram_join
+from app.api.core import visit_reviews
 from app.api.core.availability import salon_zone
 from app.api.core.config import settings
 from app.api.core.notification_transport import DeliveryResult, OutboundMessage, get_notification_transport
@@ -300,6 +301,10 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
         return render_waitlist_offer(db, row)
     if row.kind == campaign_service.KIND:
         return render_campaign(db, row)
+    if row.kind == visit_reviews.KIND:
+        return visit_reviews.render_request(db, row)
+    if row.kind == visit_reviews.LOW_KIND:
+        return visit_reviews.render_low(db, row)
     if row.kind not in _TEXTS:
         raise NotificationTemplateError(f"unknown notification kind: {row.kind}")
     visit = db.get(Visit, row.visit_id) if row.visit_id else None
@@ -342,7 +347,8 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
 
 
 # what a salon says to its clients; these may leave through the salon's own account (C1)
-SALON_KINDS = frozenset(_TEXTS) | {campaign_service.KIND, WAITLIST_OFFER_KIND, CLIENT_PORTAL_KIND}
+SALON_KINDS = frozenset(_TEXTS) | {campaign_service.KIND, WAITLIST_OFFER_KIND, CLIENT_PORTAL_KIND,
+                                    visit_reviews.KIND}
 
 
 class _Skip:

@@ -54,6 +54,7 @@ from app.db.models.client_tag import ClientTagColor
 from app.db.models.client_segment import ClientSegment
 from app.db.models.client_merge import ClientMerge
 from app.db.models.marketing_consent_event import MarketingConsentEvent
+from app.db.models.visit_review import VisitReview
 from app.db.models.telegram_link import (
     TelegramJoinRequest, TelegramLink, TelegramLinkToken, TelegramLoginCode, TelegramUpdate,
 )

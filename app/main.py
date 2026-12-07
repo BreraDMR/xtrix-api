@@ -14,7 +14,7 @@ from app.api.v1.endpoints import (
     assistant, assistant_conversations, offers, onboarding, public_booking, questionnaires,
     questionnaire_answers, questionnaire_attachments, public_booking_manage, service_payments,
     notification_settings, notification_deliveries, business_features, password_reset, client_portal, waitlist, gifts,
-    campaigns, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push, telegram, platform, payment_connect,
+    campaigns, reviews, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push, telegram, platform, payment_connect,
     channel_accounts, message_templates, salon_telegram, inbox, bulkgate_reports, client_fields, client_tags, client_segments, client_duplicates,
 )
 from app.api.core import error_handlers
@@ -267,6 +267,8 @@ app.include_router(client_portal.router, prefix="/public/client-portal", tags=["
 app.include_router(waitlist.router, prefix="/public/waitlist", tags=["waitlist"])
 app.include_router(waitlist.staff_router, prefix="/waitlist", tags=["waitlist"], dependencies=[Depends(require_feature("waitlist"))])
 app.include_router(campaigns.router, prefix="/public/campaigns", tags=["campaigns"])
+app.include_router(reviews.router, prefix="/public/reviews", tags=["reviews"])
+app.include_router(reviews.staff_router, prefix="/businesses/me/reviews", tags=["reviews"])
 # unsubscribe links and the client consent switches stay available whatever the salon chose
 app.include_router(
     campaigns.staff_router,
