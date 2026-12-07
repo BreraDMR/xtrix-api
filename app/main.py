@@ -14,7 +14,7 @@ from app.api.v1.endpoints import (
     assistant, assistant_conversations, offers, onboarding, public_booking, questionnaires,
     questionnaire_answers, questionnaire_attachments, public_booking_manage, service_payments,
     notification_settings, notification_deliveries, business_features, password_reset, client_portal, waitlist, gifts,
-    campaigns, reviews, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push, telegram, platform, payment_connect,
+    campaigns, reviews, visit_series, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push, telegram, platform, payment_connect,
     channel_accounts, message_templates, salon_telegram, inbox, bulkgate_reports, client_fields, client_tags, client_segments, client_duplicates,
 )
 from app.api.core import error_handlers
@@ -190,6 +190,8 @@ app.include_router(client_fields.values_router, prefix="/clients", tags=["client
 app.include_router(client_notes.router, prefix="/clients", tags=["clients"])
 app.include_router(client_overview.router, prefix="/clients", tags=["clients"])
 app.include_router(services.router, prefix="/services", tags=["services"])
+# before /visits/{visit_id}, which would take "series" for an id
+app.include_router(visit_series.router, prefix="/visits/series", tags=["visits"])
 app.include_router(visits.router, prefix="/visits", tags=["visits"])
 app.include_router(metrics.router, prefix="/metrics", tags=["metrics"])
 app.include_router(subscriptions.router, prefix="/subscriptions", tags=["subscriptions"])

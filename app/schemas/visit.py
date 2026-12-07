@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional, List
+from typing import List, Literal, Optional
 from app.schemas.limits import LongText, Money, ShortText
 from pydantic import AliasChoices, AliasPath, ConfigDict, BaseModel, Field, field_validator
 from app.api.core.clock import utcnow
@@ -151,3 +151,44 @@ class VisitOut(VisitBase):
     late_cancel: bool = Field(False, description="Cancelled inside the salon's cancellation window")
     items: List[VisitItemOut] = Field(default_factory=list)
     model_config = ConfigDict(from_attributes=True)
+
+
+class VisitSeriesIn(InputModel):
+    """H1: book the same visit again and again - every `interval` days or weeks, `count` times in all."""
+    visit: VisitCreate
+    every: Literal["day", "week"] = "week"
+    interval: int = Field(1, ge=1, le=12)
+    count: int = Field(..., ge=2, le=52)
+
+
+class SeriesSkipOut(BaseModel):
+    date_start: UtcDatetime
+    code: str
+
+
+class VisitSeriesOut(BaseModel):
+    series_id: int
+    created: List[int]
+    skipped: List[SeriesSkipOut]
+
+
+class SeriesVisitOut(BaseModel):
+    id: int
+    date_start: UtcDatetime
+    status: Optional[str] = None
+
+
+class VisitSeriesShowOut(BaseModel):
+    id: int
+    every: str
+    interval: int
+    count: int
+    visits: List[SeriesVisitOut]
+
+
+class SeriesCancelIn(InputModel):
+    from_visit_id: Optional[int] = Field(None, ge=1, description="This visit and the following; default: from now")
+
+
+class SeriesCancelOut(BaseModel):
+    cancelled: List[int]

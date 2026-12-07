@@ -449,6 +449,20 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Ten plan wygasł lub został już wykonany - zapytaj ponownie",
         "de": "Dieser Plan ist abgelaufen oder wurde bereits ausgeführt - fragen Sie erneut",
     },
+    "visit_series_not_found": {
+        "en": "Visit series not found",
+        "ru": "Серия визитов не найдена",
+        "cs": "Série návštěv nenalezena",
+        "pl": "Nie znaleziono serii wizyt",
+        "de": "Terminserie nicht gefunden",
+    },
+    "visit_series_nothing_booked": {
+        "en": "None of the times in the series are free",
+        "ru": "Ни одно время в серии не свободно",
+        "cs": "Žádný z časů série není volný",
+        "pl": "Żaden termin z serii nie jest wolny",
+        "de": "Keiner der Termine der Serie ist frei",
+    },
     "business_not_found": {
         "en": "Business not found",
         "ru": "Бизнес не найден",

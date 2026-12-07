@@ -15,6 +15,8 @@ class Visit(Base):
     specialist_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     service_id = Column(Integer, ForeignKey("services.id"), nullable=True, index=True)
     business_id = Column(Integer, ForeignKey("businesses.id"), nullable=True, index=True)  
+    # H1: the recurring series this visit was booked in, if any
+    series_id = Column(Integer, ForeignKey("visit_series.id", ondelete="SET NULL"), nullable=True, index=True)
     date_start = Column(DateTime, nullable=False, index=True)
     date_end = Column(DateTime, nullable=True, index=True)
     service_name = Column(String, nullable=True)  
