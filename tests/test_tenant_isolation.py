@@ -39,7 +39,7 @@ def _ids(a):
         "ws_id": a["work"]["id"], "block_id": a["block"]["id"], "level_id": a["level"]["id"],
         "promotion_id": a["promotion"]["id"], "program_id": a["program"]["id"],
         "business_id": a["business"]["id"], "employee_id": a["employee"]["id"],
-        "salary_id": a["salary"]["id"], "field_id": a["client_field"]["id"], "adjustment_id": a["adjustment"]["id"], "payment_id": a["payment"]["id"],
+        "salary_id": a["salary"]["id"], "field_id": a["client_field"]["id"], "segment_id": a["client_segment"]["id"], "adjustment_id": a["adjustment"]["id"], "payment_id": a["payment"]["id"],
         "specialist_id": a["owner"].id, "owner_id": a["owner"].id, "business_owner_id": a["owner"].id,
         "user_id": a["owner"].id, "employee_user_id": a["employee_user_id"], "used_by_id": a["owner"].id,
         "entity_id": a["client"]["id"], "subscription_id": 1, "plan_id": 1, "session_id": "cs_test",
