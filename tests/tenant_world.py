@@ -90,6 +90,10 @@ def build_tenant(client, make_user, headers_for, name, phone_prefix):
         "values": {str(t["client_field"]["id"]): f"{name} latex"}}, headers=h), "client field value")
     t["client_segment"] = _ok(client.post("/businesses/me/client-segments", json={
         "name": f"{name} Regulars", "filters": {"q": f"{name} Klientka"}}, headers=h), "client segment")
+    twin_a = _ok(client.post("/clients/", json={"full_name": f"{name} Twin"}, headers=h), "twin")
+    twin_b = _ok(client.post("/clients/", json={"full_name": f"{name} Twin copy"}, headers=h), "twin copy")
+    t["client_merge"] = _ok(client.post("/businesses/me/client-duplicates/merge", json={
+        "keep": twin_a["id"], "merge": twin_b["id"]}, headers=h), "client merge")
     return t
 
 
