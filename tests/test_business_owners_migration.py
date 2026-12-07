@@ -18,7 +18,7 @@ def test_owners_are_filled_from_the_recorded_owner_and_roll_back(db, make_user):
     db.commit()
     try:
         command.downgrade(config, "0137_group_classes")
-        assert "business_owners", "salon_roles" not in _tables(db)
+        assert "business_owners" not in _tables(db)
         command.upgrade(config, "head")
         rows = db.execute(text("SELECT user_id FROM business_owners WHERE business_id = :b"), {"b": business_id}).all()
         assert [row[0] for row in rows] == [owner.id]
@@ -28,7 +28,7 @@ def test_owners_are_filled_from_the_recorded_owner_and_roll_back(db, make_user):
         db.commit()
         with pytest.raises(RuntimeError, match="co-owners"):
             command.downgrade(config, "0137_group_classes")
-        assert "business_owners", "salon_roles" in _tables(db)
+        assert "business_owners" in _tables(db)
     finally:
         db.rollback()
         command.upgrade(config, "head")
