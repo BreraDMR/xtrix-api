@@ -30,7 +30,10 @@ def _allowed(user: User, db: Session, flag: str) -> bool:
         return True
     staff = get_staff_record(db, user)
     if staff:
-        return getattr(_staff_permissions(staff), flag)
+        # a role decides when the staff member has one (I1); otherwise the flag itself
+        from app.api.core import roles
+        by_role = roles.staff_flag(db, staff, staff_business_id(db, staff), flag)
+        return by_role if by_role is not None else getattr(_staff_permissions(staff), flag)
     return user.role == "specialist" and user.employer_id is None
 def can_view_financials(user: User, db: Session) -> bool:
     return _allowed(user, db, "can_view_financials")

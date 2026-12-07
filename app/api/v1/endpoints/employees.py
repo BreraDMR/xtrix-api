@@ -116,6 +116,7 @@ def create_employee(
             "business_owner_id": employee_with_user.business_owner_id,
             "position": employee_with_user.position,
             "permissions": employee_with_user.permissions,
+            "role": employee_with_user.role_ref,
             "commission_percentage": employee_with_user.commission_percentage or 0.0,
             "base_salary": employee_with_user.base_salary or 0.0,
             "base_salary_currency": employee_with_user.base_salary_currency,
@@ -278,6 +279,7 @@ def create_employee_with_user(
         "employee_user_id": new_employee.employee_user_id,
         "position": new_employee.position,
         "permissions": new_employee.permissions,
+        "role": new_employee.role_ref,
         "commission_percentage": new_employee.commission_percentage or 0.0,
         "base_salary": new_employee.base_salary or 0.0,
         "base_salary_currency": new_employee.base_salary_currency,
@@ -353,6 +355,7 @@ def list_employees(
             "business_owner_id": emp.business_owner_id,
             "position": emp.position,
             "permissions": emp.permissions,
+            "role": emp.role_ref,
             "commission_percentage": emp.commission_percentage or 0.0,
             "base_salary": emp.base_salary or 0.0,
             "base_salary_currency": emp.base_salary_currency,
@@ -471,6 +474,7 @@ def get_employee(
         "business_owner_id": employee.business_owner_id,
         "position": employee.position,
         "permissions": employee.permissions,
+        "role": employee.role_ref,
         "commission_percentage": employee.commission_percentage or 0.0,
         "base_salary": employee.base_salary or 0.0,
         "base_salary_currency": employee.base_salary_currency,
@@ -518,6 +522,12 @@ def update_employee(
     )
     if not employee:
         raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
+    if employee_update.role is not None:
+        # a ready role or one of this salon's roles (I1)
+        from app.api.core import roles
+        from app.api.core.permissions import staff_business_id
+        if roles.resolve(db, employee_update.role, staff_business_id(db, employee)) is None:
+            raise HTTPException(status_code=422, detail=_("role_not_found", locale))
     try:
         updated_employee = crud_employee.update_employee(
             db=db, employee=employee, employee_update=employee_update)
@@ -529,6 +539,7 @@ def update_employee(
         "business_owner_id": updated_employee.business_owner_id,
         "position": updated_employee.position,
         "permissions": updated_employee.permissions,
+        "role": updated_employee.role_ref,
         "commission_percentage": updated_employee.commission_percentage or 0.0,
         "base_salary": updated_employee.base_salary or 0.0,
         "base_salary_currency": updated_employee.base_salary_currency,
@@ -600,6 +611,7 @@ def fire_employee(
         "business_owner_id": fired_employee.business_owner_id,
         "position": fired_employee.position,
         "permissions": fired_employee.permissions,
+        "role": fired_employee.role_ref,
         "commission_percentage": fired_employee.commission_percentage or 0.0,
         "base_salary": fired_employee.base_salary or 0.0,
         "base_salary_currency": fired_employee.base_salary_currency,
@@ -652,6 +664,7 @@ def get_employee_by_user_id(
         "business_owner_id": employee.business_owner_id,
         "position": employee.position,
         "permissions": employee.permissions,
+        "role": employee.role_ref,
         "commission_percentage": employee.commission_percentage or 0.0,
         "base_salary": employee.base_salary or 0.0,
         "base_salary_currency": employee.base_salary_currency,

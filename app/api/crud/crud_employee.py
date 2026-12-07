@@ -139,6 +139,9 @@ def update_employee(
     with db.no_autoflush:
         employee = db.query(Employee).filter(Employee.id == employee.id).populate_existing().with_for_update().one()
     update_data = salary_terms(db, employee_update.model_dump(exclude_unset=True), employee=employee)
+    if "role" in update_data:
+        # checked by the endpoint against the salon's roles (I1)
+        update_data["role_ref"] = update_data.pop("role")
     if "permissions" in update_data and update_data["permissions"] is None:
         default_permissions = EmployeePermissions()
         update_data["permissions"] = default_permissions.model_dump()

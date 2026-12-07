@@ -179,3 +179,41 @@ class SalonOwnerOut(BaseModel):
 
 class SalonOwnerAdd(BaseModel):
     email: str = Field(..., min_length=3, max_length=254)
+
+
+class SalonRoleOut(BaseModel):
+    """A role (I1): ready ones have `ref` = their key and no id; a salon's own has `ref` = "custom:<id>"."""
+    ref: str
+    id: Optional[int] = None
+    name: str
+    builtin: bool
+    sections: dict[str, str]
+    hide_contacts: bool = False
+    hide_amounts: bool = False
+
+
+class SalonRolesOut(BaseModel):
+    sections: list[str]
+    roles: list[SalonRoleOut]
+
+
+class SalonRoleCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+    sections: dict[str, str] = Field(default_factory=dict, description="section -> none | view | edit; missing = none")
+    hide_contacts: bool = False
+    hide_amounts: bool = False
+
+
+class SalonRoleUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=60)
+    sections: Optional[dict[str, str]] = None
+    hide_contacts: Optional[bool] = None
+    hide_amounts: Optional[bool] = None
+
+
+class MyPermissionsOut(BaseModel):
+    """What the current user may do, by section; role "owner" for owners and solo specialists."""
+    role: Optional[str] = None
+    sections: dict[str, str]
+    hide_contacts: bool = False
+    hide_amounts: bool = False
