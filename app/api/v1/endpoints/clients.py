@@ -234,6 +234,50 @@ def count_clients(db: Session, current_user: User, filters: dict, locale: str = 
     return total
 
 
+def _with_salon_columns(db: Session, current_user: User, clients, export_data: list[dict]) -> list[dict]:
+    """The salon's data on each client (D8): tags, marketing consent (owner only), loyalty; then its fields."""
+    from app.api.core.permissions import get_staff_record, get_user_business_id
+    from app.db.models.client_business_relation import ClientBusinessRelation
+    from app.db.models.client_cashback_balance import ClientCashbackBalance
+    from app.db.models.loyalty_program import LoyaltyLevel
+    from app.db.models.marketing_consent import MarketingConsent
+    business_id = get_user_business_id(current_user, db)
+    if not business_id or not export_data:
+        return export_data
+    ids = [getattr(c, "id", None) or c["id"] for c in clients]
+    relations = {row.client_id: row for row in db.query(ClientBusinessRelation).filter(
+        ClientBusinessRelation.business_id == business_id, ClientBusinessRelation.client_id.in_(ids))}
+    levels = {row.id: row.name for row in db.query(LoyaltyLevel).filter(LoyaltyLevel.id.in_(
+        {r.loyalty_level_id for r in relations.values() if r.loyalty_level_id}))}
+    cashback: dict[int, list[str]] = {}
+    for row in (db.query(ClientCashbackBalance).filter(ClientCashbackBalance.business_id == business_id,
+                                                       ClientCashbackBalance.client_id.in_(ids),
+                                                       ClientCashbackBalance.balance != 0)
+                .order_by(ClientCashbackBalance.currency)):
+        cashback.setdefault(row.client_id, []).append(f"{row.balance:.2f} {row.currency}")
+    # consent is the owner's, as on the consent screen
+    with_consent = current_user.role == "admin" or (
+        current_user.role in ("business_owner", "specialist") and not get_staff_record(db, current_user))
+    consents = {row.client_id: row for row in db.query(MarketingConsent).filter(
+        MarketingConsent.business_id == business_id, MarketingConsent.client_id.in_(ids),
+        MarketingConsent.channel == "email")} if with_consent else {}
+    for client_id, row in zip(ids, export_data):
+        relation = relations.get(client_id)
+        tags = relation.tags if relation is not None and isinstance(relation.tags, list) else []
+        row["Tags"] = ", ".join(str(tag) for tag in tags)
+        if with_consent:
+            consent = consents.get(client_id)
+            row["Marketing Consent"] = consent.status if consent is not None else ""
+            since = None if consent is None else (
+                consent.subscribed_at if consent.status == "subscribed" else consent.revoked_at)
+            row["Marketing Consent Since"] = since.isoformat(timespec="seconds") if since else ""
+        points = relation.loyalty_points if relation is not None else 0
+        row["Loyalty Points"] = f"{points:g}" if points else ""
+        row["Loyalty Level"] = levels.get(relation.loyalty_level_id, "") if relation is not None else ""
+        row["Cashback"] = "; ".join(cashback.get(client_id, []))
+    return _with_field_columns(db, current_user, clients, export_data)
+
+
 def _with_field_columns(db: Session, current_user: User, clients, export_data: list[dict]) -> list[dict]:
     """A column per active salon field, after the standard ones (D1.3)."""
     from app.api.core import client_fields as fields_core
@@ -521,7 +565,7 @@ def export_clients_csv(
     from app.api.core.export import export_to_csv, prepare_client_export_data
     clients = _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_order, field_id, field_value,
                               locale, tag, segment)
-    export_data = _with_field_columns(db, current_user, clients, prepare_client_export_data(clients))
+    export_data = _with_salon_columns(db, current_user, clients, prepare_client_export_data(clients))
     return export_to_csv(export_data, filename="clients_export.csv")
 @router.get("/export/excel")
 @limiter.limit(EXPORT_LIMIT)
@@ -544,7 +588,7 @@ def export_clients_excel(
     from app.api.core.export import export_to_excel, prepare_client_export_data
     clients = _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_order, field_id, field_value,
                               locale, tag, segment)
-    export_data = _with_field_columns(db, current_user, clients, prepare_client_export_data(clients))
+    export_data = _with_salon_columns(db, current_user, clients, prepare_client_export_data(clients))
     return export_to_excel(export_data, filename="clients_export.xlsx", sheet_name="Clients")
 @router.post("/{client_id}/qr-code/generate", response_model=QRCodeGenerateResponse)
 @limiter.limit(SENSITIVE_LIMIT)
