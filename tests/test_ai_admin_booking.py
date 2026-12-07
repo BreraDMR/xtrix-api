@@ -81,7 +81,9 @@ def test_a_telegram_chat_needs_a_phone(client, db, salon, make_user, headers_for
     second.id = "toolu_2"
     fake = claude([_book(salon)], [second], [text("Hotovo")])
     chat_admin.run_pending(db)
-    first = fake.requests[1]["messages"][-1]["content"][0]
+    results = [block for turn in fake.requests[-1]["messages"] if isinstance(turn["content"], list)
+               for block in turn["content"] if isinstance(block, dict) and block.get("type") == "tool_result"]
+    first = next(block for block in results if block["tool_use_id"] == "toolu_1")
     assert first["is_error"] is True and "phone" in first["content"]
     [visit] = _visits(db, salon)
     assert db.get(Client, visit.client_id).contact_phone == "+420777666777"
