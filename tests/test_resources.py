@@ -19,6 +19,11 @@ def _resource(client, salon, name="Cabinet", quantity=1, services=None):
     })
 
 
+def _made(response):
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
 def _crm(client, salon, start, staff_id, phone):
     guest = _ok(client.post("/clients/", json={"full_name": f"Guest {phone}", "contact_phone": phone},
                             headers=salon["headers"]), "client")
@@ -64,7 +69,7 @@ def test_a_service_of_another_salon_cannot_be_linked(client, make_user, headers_
 def test_crm_visits_never_go_over_the_quantity(client, make_user, headers_for):
     salon = _two_masters(client, make_user, headers_for, "Busy")
     owner, employee = salon["owner"].id, salon["employee_id"]
-    room = _ok(_resource(client, salon), "room")
+    room = _made(_resource(client, salon))
     noon, _day = _local_utc(hour=12)
     _ok(_crm(client, salon, noon, owner, "+420700600001"), "first")
     # the employee is free, the only cabinet is not
@@ -83,7 +88,7 @@ def test_crm_visits_never_go_over_the_quantity(client, make_user, headers_for):
 def test_online_slots_and_booking_respect_the_resource(client, make_user, headers_for, db):
     salon = _two_masters(client, make_user, headers_for, "Online")
     owner, employee = salon["owner"].id, salon["employee_id"]
-    _ok(_resource(client, salon), "room")
+    _made(_resource(client, salon))
     noon, day = _local_utc(hour=12)
     two, _ = _local_utc(hour=14)
     assert noon in _slot_starts(client, salon, day, employee)
@@ -106,7 +111,7 @@ def test_online_slots_and_booking_respect_the_resource(client, make_user, header
 
 def test_an_archived_resource_limits_nothing(client, make_user, headers_for):
     salon = _two_masters(client, make_user, headers_for, "Gone")
-    room = _ok(_resource(client, salon), "room")
+    room = _made(_resource(client, salon))
     noon, _day = _local_utc(hour=12)
     _ok(_crm(client, salon, noon, salon["owner"].id, "+420700600011"), "first")
     assert client.delete(f"/businesses/me/resources/{room['id']}", headers=salon["headers"]).status_code == 204
