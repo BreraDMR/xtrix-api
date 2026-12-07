@@ -29,6 +29,7 @@ def test_upgrade_journals_existing_consents_and_downgrade_keeps_them(db, client,
         assert [tuple(row) for row in rows] == [
             (a, "subscribed", "public_booking", "5"),
             (b, "subscribed", "waitlist", None), (b, "unsubscribed", "unsubscribe_link", None)]
+        db.rollback()  # the read above holds a lock the table drop would wait for
         command.downgrade(config, "0130_client_merges")
         assert db.execute(text("SELECT count(*) FROM marketing_consents WHERE business_id = :b"),
                           {"b": business_id}).scalar() == 2
