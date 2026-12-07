@@ -52,6 +52,7 @@ from app.db.models.conversation import Conversation, ConversationMessage
 from app.db.models.client_field import ClientField, ClientFieldValue
 from app.db.models.client_tag import ClientTagColor
 from app.db.models.client_segment import ClientSegment
+from app.db.models.client_merge import ClientMerge
 from app.db.models.telegram_link import (
     TelegramJoinRequest, TelegramLink, TelegramLinkToken, TelegramLoginCode, TelegramUpdate,
 )

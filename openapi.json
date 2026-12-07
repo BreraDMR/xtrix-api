@@ -3729,6 +3729,98 @@
         "title": "ClientLoyaltyBalance",
         "type": "object"
       },
+      "ClientMergeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "keep": {
+            "description": "The card that stays",
+            "minimum": 1.0,
+            "title": "Keep",
+            "type": "integer"
+          },
+          "merge": {
+            "description": "The duplicate merged into it",
+            "minimum": 1.0,
+            "title": "Merge",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "keep",
+          "merge"
+        ],
+        "title": "ClientMergeIn",
+        "type": "object"
+      },
+      "ClientMergeOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "keep_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Id"
+          },
+          "left": {
+            "description": "Rows that stayed with the duplicate: the kept card has its own",
+            "items": {
+              "$ref": "#/components/schemas/MergeMoveOut"
+            },
+            "title": "Left",
+            "type": "array"
+          },
+          "merge_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merge Id"
+          },
+          "moved": {
+            "items": {
+              "$ref": "#/components/schemas/MergeMoveOut"
+            },
+            "title": "Moved",
+            "type": "array"
+          },
+          "undone_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undone At"
+          }
+        },
+        "required": [
+          "id",
+          "moved",
+          "created_at"
+        ],
+        "title": "ClientMergeOut",
+        "type": "object"
+      },
       "ClientNoteCreate": {
         "additionalProperties": false,
         "properties": {
@@ -29621,6 +29713,192 @@
           }
         ],
         "summary": "List Duplicates",
+        "tags": [
+          "businesses"
+        ]
+      }
+    },
+    "/businesses/me/client-duplicates/merge": {
+      "post": {
+        "description": "Move this salon's records of the duplicate to the kept card and take the duplicate out of the salon.",
+        "operationId": "merge_clients_businesses_me_client_duplicates_merge_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientMergeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientMergeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Merge Clients",
+        "tags": [
+          "businesses"
+        ]
+      }
+    },
+    "/businesses/me/client-duplicates/merges": {
+      "get": {
+        "operationId": "list_merges_businesses_me_client_duplicates_merges_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ClientMergeOut"
+                  },
+                  "title": "Response List Merges Businesses Me Client Duplicates Merges Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Merges",
+        "tags": [
+          "businesses"
+        ]
+      }
+    },
+    "/businesses/me/client-duplicates/merges/{merge_record_id}/undo": {
+      "post": {
+        "operationId": "undo_merge_businesses_me_client_duplicates_merges__merge_record_id__undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "merge_record_id",
+            "required": true,
+            "schema": {
+              "title": "Merge Record Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientMergeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Undo Merge",
         "tags": [
           "businesses"
         ]

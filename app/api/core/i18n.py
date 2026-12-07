@@ -1464,6 +1464,27 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Wybierz, kto otrzyma kampanię",
         "de": "Wählen Sie, wer die Kampagne erhält",
     },
+    "client_merge_not_found": {
+        "en": "Merge not found",
+        "ru": "Слияние не найдено",
+        "cs": "Sloučení nebylo nalezeno",
+        "pl": "Nie znaleziono scalenia",
+        "de": "Zusammenführung nicht gefunden",
+    },
+    "client_merge_undone": {
+        "en": "This merge has already been undone",
+        "ru": "Это слияние уже отменено",
+        "cs": "Toto sloučení už bylo vráceno",
+        "pl": "To scalenie zostało już cofnięte",
+        "de": "Diese Zusammenführung wurde bereits rückgängig gemacht",
+    },
+    "client_merge_card_gone": {
+        "en": "One of the two client cards no longer exists, so the merge cannot be undone",
+        "ru": "Одной из двух карточек больше нет, слияние не отменить",
+        "cs": "Jedna z karet klientů už neexistuje, sloučení nelze vrátit",
+        "pl": "Jedna z kart klientów już nie istnieje, scalenia nie można cofnąć",
+        "de": "Eine der beiden Kundenkarten existiert nicht mehr, die Zusammenführung kann nicht rückgängig gemacht werden",
+    },
     "client_merge_same": {
         "en": "Choose two different clients",
         "ru": "Выберите двух разных клиентов",
