@@ -43,7 +43,10 @@ def test_every_registered_feature_is_listed_with_its_default(client, ab):
 def test_existing_salons_keep_every_feature_on(client, ab):
     # switching the registry on must not take anything away from a salon that never touched it
     a, _ = ab
-    assert all(item["enabled"] for item in _states(client, a["headers"]).values())
+    states = _states(client, a["headers"]).values()
+    assert all(item["enabled"] for item in states if not item["paid"])
+    # a paid feature (C10 ai_admin) is new, off until the salon buys it - nothing was taken away
+    assert not any(item["enabled"] for item in states if item["paid"])
     assert client.get("/loyalty/program", headers=a["headers"]).status_code != 403
     assert client.get("/waitlist", headers=a["headers"]).status_code == 200
 
