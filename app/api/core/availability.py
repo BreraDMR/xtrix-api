@@ -8,7 +8,7 @@ and returned as naive UTC so they serialize with a trailing Z.
 from dataclasses import dataclass
 from functools import lru_cache
 from datetime import date, datetime, time, timedelta, timezone
-from typing import Mapping, Optional, Sequence
+from typing import Callable, Mapping, Optional, Sequence
 from zoneinfo import ZoneInfo
 
 from app.api.core.clock import utcnow
@@ -29,6 +29,7 @@ class AvailableSlot:
     day: date
     start: datetime  # naive UTC
     staff_id: int
+    staff_ids: tuple[int, ...] = ()  # a master per item, when each item has its own
 
 
 @dataclass(frozen=True)
@@ -277,3 +278,99 @@ def collect_chain_slots(
         for day in sorted(collected)
         for start, staff_id in sorted(collected[day].items())
     ]
+
+
+def pick_item_masters(
+    *,
+    start: datetime,
+    timings: Sequence[ChainTiming],
+    item_masters: Sequence[Sequence[int]],
+    timezone_name: str,
+    schedules: ScheduleMap,
+    exceptions: ExceptionMap,
+    blocks: RangeMap,
+    busy: RangeMap,
+    lead_time_minutes: int = 0,
+    now: Optional[datetime] = None,
+    choose: Optional[Callable[[list[int], date], int]] = None,
+) -> Optional[list[int]]:
+    """A master for every item of a chain that runs back to back from ``start``.
+
+    Items follow each other, so each one is checked on its own against its candidates; among
+    the free ones ``choose`` decides (default: the lowest id). None when an item has nobody.
+    """
+    if not timings or len(timings) != len(item_masters):
+        return None
+    zone = salon_zone(timezone_name)
+    cursor = start
+    chosen = []
+    for timing, candidates in zip(timings, item_masters):
+        free = [
+            staff_id for staff_id in candidates
+            if chain_start_available(
+                start=cursor, timings=[timing], timezone_name=timezone_name,
+                schedules=schedules, exceptions=exceptions, blocks=blocks, busy=busy,
+                staff_id=staff_id, lead_time_minutes=lead_time_minutes, now=now,
+            )
+        ]
+        if not free:
+            return None
+        day = cursor.replace(tzinfo=UTC).astimezone(zone).date()
+        chosen.append(choose(free, day) if choose else min(free))
+        cursor += timedelta(minutes=max(1, timing.duration_minutes))
+    return chosen
+
+
+def collect_item_master_slots(
+    *,
+    date_from: date,
+    date_to: date,
+    timezone_name: str,
+    horizon_days: int,
+    lead_time_minutes: int,
+    timings: Sequence[ChainTiming],
+    item_masters: Sequence[Sequence[int]],
+    schedules: ScheduleMap,
+    exceptions: ExceptionMap,
+    blocks: RangeMap,
+    busy: RangeMap,
+    now: Optional[datetime] = None,
+    choose: Optional[Callable[[list[int], date], int]] = None,
+    max_slots: int = MAX_SLOTS,
+) -> list[AvailableSlot]:
+    """Free starts for a chain whose items may go to different masters.
+
+    A start must fall in a working window of someone who can do the first item; each slot
+    carries the master per item the booking would get now (``staff_id`` is the first one).
+    """
+    if not timings or len(timings) != len(item_masters) or not all(item_masters):
+        return []
+    zone = salon_zone(timezone_name)
+    first, last, _today = booking_window(date_from, date_to, timezone_name, horizon_days, now=now)
+    if last < first:
+        return []
+    current = now or utcnow()
+    current = current.replace(tzinfo=UTC) if current.tzinfo is None else current.astimezone(UTC)
+    lead_until = (current + timedelta(minutes=max(0, lead_time_minutes))).replace(tzinfo=None)
+    found: list[AvailableSlot] = []
+    for offset in range((last - first).days + 1):
+        day = first + timedelta(days=offset)
+        starts = sorted({
+            start
+            for staff_id in item_masters[0]
+            for window_start, window_end in _windows_for_day(staff_id, day, schedules, exceptions)
+            for start in _window_candidates(day, window_start, window_end, zone)
+        })
+        for start in starts:
+            if start < lead_until:
+                continue
+            picked = pick_item_masters(
+                start=start, timings=timings, item_masters=item_masters, timezone_name=timezone_name,
+                schedules=schedules, exceptions=exceptions, blocks=blocks, busy=busy,
+                lead_time_minutes=lead_time_minutes, now=current, choose=choose,
+            )
+            if picked:
+                found.append(AvailableSlot(day=day, start=start, staff_id=picked[0], staff_ids=tuple(picked)))
+                if len(found) >= max_slots:
+                    return found
+    return found

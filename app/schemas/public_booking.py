@@ -117,6 +117,9 @@ class PublicStaffOut(BaseModel):
 class PublicSlotOut(BaseModel):
     start: UtcDatetime
     staff_id: int
+    staff_ids: Optional[list[int]] = Field(
+        None, description="With a master per item: who would do each item of the chain, in order",
+    )
 
 
 class PublicDaySlotsOut(BaseModel):
@@ -141,6 +144,10 @@ class PublicBookingCreate(InputModel):
     staff_id: Optional[int] = Field(
         None, gt=0,
         description="The chosen master. Leave it out with service_id to take any free master; chains need one",
+    )
+    staff_ids: Optional[list[Optional[int]]] = Field(
+        None, min_length=1, max_length=20,
+        description="A master per item of service_ids (null: any master who does that service); replaces staff_id",
     )
     start: UtcDatetime
     full_name: str = Field(..., min_length=1, max_length=255)
@@ -193,8 +200,14 @@ class PublicBookingCreate(InputModel):
             )
         if self.service_ids and any(service_id <= 0 for service_id in self.service_ids):
             raise invalid("invalid_service", "Service ids must be positive")
-        if self.service_ids and self.staff_id is None:
-            # a chain runs with one master, picked from the chain slots
+        if self.staff_ids is not None:
+            # a master per item: only for a chain, one entry per service, instead of staff_id
+            if not self.service_ids or len(self.staff_ids) != len(self.service_ids) or self.staff_id is not None:
+                raise invalid("staff_choice", "Give staff_ids one entry per item of service_ids, without staff_id")
+            if any(staff_id is not None and staff_id <= 0 for staff_id in self.staff_ids):
+                raise invalid("staff_choice", "Master ids must be positive")
+        elif self.service_ids and self.staff_id is None:
+            # a chain without staff_ids runs with one master, picked from the chain slots
             raise invalid("staff_required", "Choose a master for a chain of services")
         if any(ord(char) < 32 or ord(char) == 127 for char in self.full_name):
             raise invalid("invalid_name", "The name can't contain line breaks or control characters")

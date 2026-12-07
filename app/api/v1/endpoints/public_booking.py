@@ -16,6 +16,7 @@ from app.api.core.availability import (
     ChainTiming,
     booking_window,
     collect_chain_slots,
+    collect_item_master_slots,
     collect_slots,
 )
 from app.api.core.booking_slug import normalize_slug
@@ -273,7 +274,11 @@ def list_public_slots(
 @router.get(
     "/{slug}/chain-slots",
     response_model=PublicSlotsOut,
-    summary="Free slots for a chain of services with one master",
+    summary="Free slots for a chain of services",
+    description=(
+        "With staff_id (or neither) the whole chain goes to one master. With staff_ids each service "
+        "gets its own: an id, or 0 for any master who does it; each slot then lists them in staff_ids."
+    ),
 )
 @limiter.limit(PUBLIC_BOOKING_SLOTS_LIMIT)
 def list_public_chain_slots(
@@ -281,12 +286,17 @@ def list_public_chain_slots(
     slug: str,
     service_ids: list[int] = Query(..., min_length=1, max_length=20),
     staff_id: int | None = Query(None, gt=0),
+    staff_ids: list[int] | None = Query(None, min_length=1, max_length=20),
     date_from: date = Query(...),
     date_to: date | None = Query(None),
     db: Session = Depends(deps.get_db),
     locale: str = Depends(deps.get_locale),
 ):
     _settings, business = _resolve_published(db, slug, locale)
+    if staff_ids is not None and (
+        staff_id is not None or len(staff_ids) != len(service_ids) or any(i < 0 for i in staff_ids)
+    ):
+        raise HTTPException(status_code=422, detail=_("public_staff_choice", locale))
     payments.expire_stale_holds(db, business_id=business.id)
     services = [
         crud_public_booking.get_public_service(db, business.id, service_id)
@@ -298,6 +308,9 @@ def list_public_chain_slots(
     last_requested = date_to or date_from
     if last_requested < date_from or (last_requested - date_from).days > 13:
         raise HTTPException(status_code=422, detail=_("public_invalid_date_range", locale))
+
+    if staff_ids is not None:
+        return _item_master_slots(db, business, services, staff_ids, date_from, last_requested, locale)
 
     master_sets = [
         crud_public_booking.public_service_master_ids(db, business.id, service)
@@ -354,6 +367,50 @@ def list_public_chain_slots(
     }
     for slot in slots:
         by_day[slot.day].append(PublicSlotOut(start=slot.start, staff_id=slot.staff_id))
+    return PublicSlotsOut(
+        timezone=business.timezone,
+        days=[PublicDaySlotsOut(date=day, slots=by_day[day]) for day in sorted(by_day)],
+    )
+
+
+def _item_master_slots(db, business, services, staff_ids, date_from, date_to, locale) -> PublicSlotsOut:
+    """A chain where each service has its own master (or any): every item is checked on its own."""
+    try:
+        item_masters = booking_service.item_candidates(db, business.id, services, staff_ids)
+    except booking_service.StaffUnavailable:
+        raise HTTPException(status_code=404, detail=_("public_staff_unavailable", locale))
+    now = utcnow()
+    first, last, _today = booking_window(
+        date_from, date_to, business.timezone, business.booking_horizon_days, now=now,
+    )
+    if last < first or not all(item_masters):
+        return PublicSlotsOut(timezone=business.timezone, days=[])
+    schedules, exceptions, blocks, busy = crud_public_booking.availability_sources(
+        db, sorted({staff_id for ids in item_masters for staff_id in ids}), first, last, business.timezone
+    )
+    slots = collect_item_master_slots(
+        date_from=first,
+        date_to=last,
+        timezone_name=business.timezone,
+        horizon_days=business.booking_horizon_days,
+        lead_time_minutes=business.booking_lead_time_minutes,
+        timings=[
+            ChainTiming(service.duration_minutes, service.buffer_before_minutes or 0, service.buffer_after_minutes or 0)
+            for service in services
+        ],
+        item_masters=item_masters,
+        schedules=schedules,
+        exceptions=exceptions,
+        blocks=blocks,
+        busy=busy,
+        now=now,
+        choose=lambda ids, day: booking_service.least_loaded(ids, busy, day, business.timezone),
+    )
+    by_day: dict[date, list[PublicSlotOut]] = {
+        first + timedelta(days=offset): [] for offset in range((last - first).days + 1)
+    }
+    for slot in slots:
+        by_day[slot.day].append(PublicSlotOut(start=slot.start, staff_id=slot.staff_id, staff_ids=list(slot.staff_ids)))
     return PublicSlotsOut(
         timezone=business.timezone,
         days=[PublicDaySlotsOut(date=day, slots=by_day[day]) for day in sorted(by_day)],

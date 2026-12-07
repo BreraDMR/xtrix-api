@@ -967,6 +967,13 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Ten specjalista nie jest dostępny dla wybranej usługi",
         "de": "Dieser Spezialist ist für die gewählte Leistung nicht verfügbar",
     },
+    "public_staff_choice": {
+        "en": "Choose one master (or any) for each service of the chain",
+        "ru": "Выберите мастера (или любого) для каждой услуги цепочки",
+        "cs": "Vyberte specialistu (nebo kohokoli) pro každou službu v řetězci",
+        "pl": "Wybierz specjalistę (lub dowolnego) dla każdej usługi w łańcuchu",
+        "de": "Wählen Sie für jede Leistung der Kette einen Spezialisten (oder beliebig)",
+    },
     "public_invalid_date_range": {
         "en": "Choose a date range of at most 14 days",
         "ru": "Выберите диапазон не больше 14 дней",

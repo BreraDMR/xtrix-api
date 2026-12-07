@@ -16142,6 +16142,30 @@
             "description": "The chosen master. Leave it out with service_id to take any free master; chains need one",
             "title": "Staff Id"
           },
+          "staff_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxItems": 20,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A master per item of service_ids (null: any master who does that service); replaces staff_id",
+            "title": "Staff Ids"
+          },
           "start": {
             "format": "date-time",
             "title": "Start",
@@ -17075,6 +17099,21 @@
           "staff_id": {
             "title": "Staff Id",
             "type": "integer"
+          },
+          "staff_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With a master per item: who would do each item of the chain, in order",
+            "title": "Staff Ids"
           },
           "start": {
             "format": "date-time",
@@ -43870,6 +43909,7 @@
     },
     "/public/booking/{slug}/chain-slots": {
       "get": {
+        "description": "With staff_id (or neither) the whole chain goes to one master. With staff_ids each service gets its own: an id, or 0 for any master who does it; each slot then lists them in staff_ids.",
         "operationId": "list_public_chain_slots_public_booking__slug__chain_slots_get",
         "parameters": [
           {
@@ -43910,6 +43950,27 @@
                 }
               ],
               "title": "Staff Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "staff_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "maxItems": 20,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Staff Ids"
             }
           },
           {
@@ -43978,7 +44039,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Free slots for a chain of services with one master",
+        "summary": "Free slots for a chain of services",
         "tags": [
           "public-booking"
         ]
