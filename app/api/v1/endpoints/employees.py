@@ -84,21 +84,25 @@ def create_employee(
             if not owner_id:
                 owner_id = current_user.id
     elif current_user.role == "business_owner":
-        owner_id = current_user.id
+        # a co-owner hires for the shared salon, keyed by its super owner (I0)
+        from app.api.core.permissions import acting_owner_id
+        owner_id = acting_owner_id(db, current_user)
     else:
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     # hiring by id is only for people already in the owner's business. Anyone else
     # (a solo specialist, someone from another business) can't be pulled in without asking -
     # new staff come through create-with-user
     owner = db.query(User).filter(User.id == owner_id).first()
+    salon_id = current_user.business_id if current_user.role == "business_owner" else (owner.business_id if owner else None)
     target = db.query(User).filter(User.id == employee.employee_user_id).first()
-    if not owner or not owner.business_id or not target or target.business_id != owner.business_id:
+    if not owner or not salon_id or not target or target.business_id != salon_id:
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     try:
         new_employee = crud_employee.create_employee(
             db=db,
             employee_in=employee,
-            business_owner_id=owner_id
+            business_owner_id=owner_id,
+            business_id=salon_id,
         )
         from sqlalchemy.orm import joinedload
         employee_with_user = db.query(Employee).options(
@@ -176,7 +180,9 @@ def create_employee_with_user(
             business_owner_id = current_user.id
             business_id = None  
     elif current_user.role == "business_owner":
-        business_owner_id = current_user.id
+        # a co-owner hires for the shared salon, keyed by its super owner (I0)
+        from app.api.core.permissions import acting_owner_id
+        business_owner_id = acting_owner_id(db, current_user)
         business_id = current_user.business_id if hasattr(current_user, 'business_id') else None
     if not business_owner_id:
         raise HTTPException(
@@ -184,7 +190,7 @@ def create_employee_with_user(
             detail=_("business_owner_id_required", locale)
         )
     try:
-        validated_salary_terms = crud_employee.salary_terms(db, employee_data.model_dump(include={'base_salary', 'base_salary_currency', 'commission_percentage'}, exclude_unset=True), business_owner_id=business_owner_id)
+        validated_salary_terms = crud_employee.salary_terms(db, employee_data.model_dump(include={'base_salary', 'base_salary_currency', 'commission_percentage'}, exclude_unset=True), business_owner_id=business_owner_id, business_id=business_id)
     except PayrollError as exc:
         raise _employee_payroll_error(db, exc, locale)
     from app.api.core.security import generate_secure_password
@@ -236,7 +242,8 @@ def create_employee_with_user(
     )
     logger.info(f"Creating employee: user_id={new_user.id}, business_owner_id={business_owner_id}, "
                 f"admin_id={current_user.id}, business_id={business_id}")
-    new_employee = crud_employee.create_employee(db, employee_create, business_owner_id=business_owner_id)
+    new_employee = crud_employee.create_employee(db, employee_create, business_owner_id=business_owner_id,
+                                                 business_id=business_id)
     logger.info(f"Employee created: employee_id={new_employee.id}, employee_user_id={new_employee.employee_user_id}, "
                 f"business_owner_id={new_employee.business_owner_id}, is_active={new_employee.is_active}")
     from app.api.crud import crud_specialist_profile

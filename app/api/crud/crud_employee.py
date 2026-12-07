@@ -9,7 +9,7 @@ from app.db.models.user import User
 from app.schemas.employee import EmployeeCreate, EmployeeUpdate, EmployeePermissions
 from app.api.core.clock import utcnow
 from app.api.core.permissions import owner_staff_clause
-def salary_terms(db, data, business_owner_id=None, employee=None):
+def salary_terms(db, data, business_owner_id=None, employee=None, business_id=None):
     """Validate fresh terms without assigning a unit to legacy amounts."""
     values = dict(data)
     # the web form sends null for an empty field: nothing on create, "leave it" on update
@@ -38,7 +38,8 @@ def salary_terms(db, data, business_owner_id=None, employee=None):
             raise payroll_money.PayrollError('payroll_currency_review')
     else:
         with db.no_autoflush:
-            business_id = db.execute(select(User.business_id).where(User.id == business_owner_id)).scalar_one_or_none()
+            if business_id is None:
+                business_id = db.execute(select(User.business_id).where(User.id == business_owner_id)).scalar_one_or_none()
             unit = db.execute(select(Business.currency).where(Business.id == business_id).with_for_update(read=True)).scalar_one_or_none() if business_id else None
         if unit is not None:
             unit = payroll_money.currency(unit)
@@ -53,8 +54,11 @@ def salary_terms(db, data, business_owner_id=None, employee=None):
 def create_employee(
     db: Session,
     employee_in: EmployeeCreate,
-    business_owner_id: int
+    business_owner_id: int,
+    business_id: Optional[int] = None,
 ) -> Employee:
+    """Hire into `business_id` (a co-owner hires into the shared salon, keyed by its super owner, I0),
+    or into the salon the owner works in now."""
     employee_user = db.query(User).filter(User.id == employee_in.employee_user_id).first()
     if not employee_user:
         raise ValueError("Employee user not found")
@@ -73,19 +77,18 @@ def create_employee(
         default_permissions = EmployeePermissions()
         permissions = default_permissions.model_dump(exclude_none=True)
     employee_data = employee_in.model_dump(exclude={"permissions"})
-    employee_data = salary_terms(db, employee_data, business_owner_id=business_owner_id)
+    employee_data = salary_terms(db, employee_data, business_owner_id=business_owner_id, business_id=business_id)
     employee_data["business_owner_id"] = business_owner_id
     business_owner = db.query(User).filter(User.id == business_owner_id).first()
     # hired into the salon the owner works in now; it stays theirs when the owner switches (N3)
-    employee_data["business_id"] = business_owner.business_id if business_owner else None
+    salon_id = business_id if business_id is not None else (business_owner.business_id if business_owner else None)
+    employee_data["business_id"] = salon_id
     employee_data["permissions"] = permissions
     employee = Employee(**employee_data)
     employee_user.employer_id = business_owner_id
     employee_user.hire_date = utcnow()
-    if not employee_user.business_id:
-        business_owner = db.query(User).filter(User.id == business_owner_id).first()
-        if business_owner and hasattr(business_owner, 'business_id') and business_owner.business_id:
-            employee_user.business_id = business_owner.business_id
+    if not employee_user.business_id and salon_id:
+        employee_user.business_id = salon_id
     db.add(employee)
     db.add(employee_user)
     db.commit()

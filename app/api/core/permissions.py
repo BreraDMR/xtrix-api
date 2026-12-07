@@ -1,5 +1,5 @@
 from typing import Optional, List, Set
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, or_, select, true
 from sqlalchemy.orm import Session
 from app.db.models.user import User
 from app.db.models.client import Client
@@ -166,8 +166,10 @@ def check_specialist_in_scope(db: Session, user: User, specialist_id: int) -> bo
     elif user.role == "employee":
         owner_id = None
     in_salon = salon_staff_clause(staff_business_id(db, staff) or 0) if staff else owner_staff_clause(owner_id or 0)
+    # an owner goes by the salon (co-owners share its staff, I0); staff by their employer too
+    by_employer = Employee.business_owner_id == owner_id if staff else true()
     return bool(owner_id) and db.query(Employee).filter(
-        Employee.business_owner_id == owner_id,
+        by_employer,
         in_salon,
         Employee.employee_user_id == specialist_id,
         Employee.is_active == True,  # noqa: E712
@@ -258,8 +260,11 @@ def salon_staff_clause(business_id: int):
 
 
 def owner_staff_clause(owner_id: int):
-    """An owner's staff in the salon the owner works in now."""
+    """The staff of the salon the owner works in now.
+
+    By the salon, not by who hired them: a co-owner (I0) sees the staff the super owner hired, and the
+    other way round. Rows from before N3 have no salon and stay with the owner who hired them."""
     from app.db.models.employee import Employee
     active = select(User.business_id).where(User.id == owner_id).scalar_subquery()
-    return and_(Employee.business_owner_id == owner_id,
-                or_(Employee.business_id.is_(None), Employee.business_id == active))
+    return or_(and_(Employee.business_id.isnot(None), Employee.business_id == active),
+               and_(Employee.business_id.is_(None), Employee.business_owner_id == owner_id))
