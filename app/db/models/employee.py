@@ -14,6 +14,8 @@ class Employee(Base):
     employee_user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)  
     position = Column(String, nullable=True)  
     permissions = Column(JSON, nullable=True)
+    # I1: a ready role ("admin", "master", ...) or "custom:<salon_roles.id>"; none = the old flags
+    role_ref = Column(String(40), nullable=True)
     commission_percentage = Column(Float, nullable=True, default=0.0)  
     base_salary = Column(Float, nullable=True, default=0.0)  
     is_active = Column(Boolean, default=True, nullable=False, index=True)
