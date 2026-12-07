@@ -27,7 +27,7 @@ def test_every_opt_in_and_opt_out_is_journaled(client, db, make_user, headers_fo
     campaign_service.record_consent(db, business_id=bid, client_id=cid, source="waitlist", source_ref="3")
     db.commit()
 
-    history = client.get(f"/clients/{cid}/marketing-consent/history", headers=salon["headers"])
+    history = client.get(f"/businesses/me/clients/{cid}/marketing-consent/history", headers=salon["headers"])
     assert history.status_code == 200, history.text
     events = [(e["action"], e["source"], e["source_ref"]) for e in history.json()]
     # newest first
@@ -41,13 +41,13 @@ def test_owner_revocation_is_journaled_too(client, db, make_user, headers_for):
     salon = _salon(client, make_user, headers_for, "Journalowner")
     campaign_service.record_consent(db, business_id=salon["business_id"], client_id=salon["client_id"], source="test")
     db.commit()
-    revoked = client.post(f"/clients/{salon['client_id']}/marketing-consent/revoke", headers=salon["headers"])
+    revoked = client.post(f"/businesses/me/clients/{salon['client_id']}/marketing-consent/revoke", headers=salon["headers"])
     assert revoked.status_code == 200, revoked.text
-    history = client.get(f"/clients/{salon['client_id']}/marketing-consent/history", headers=salon["headers"]).json()
+    history = client.get(f"/businesses/me/clients/{salon['client_id']}/marketing-consent/history", headers=salon["headers"]).json()
     assert [(e["action"], e["source"]) for e in history] == [("unsubscribed", "owner_request"), ("subscribed", "test")]
     # nothing changes - nothing is journaled
-    client.post(f"/clients/{salon['client_id']}/marketing-consent/revoke", headers=salon["headers"])
-    assert len(client.get(f"/clients/{salon['client_id']}/marketing-consent/history",
+    client.post(f"/businesses/me/clients/{salon['client_id']}/marketing-consent/revoke", headers=salon["headers"])
+    assert len(client.get(f"/businesses/me/clients/{salon['client_id']}/marketing-consent/history",
                           headers=salon["headers"]).json()) == 2
 
 
@@ -56,7 +56,7 @@ def test_the_journal_stays_in_its_salon(client, db, make_user, headers_for):
     other = _salon(client, make_user, headers_for, "Journalother")
     campaign_service.record_consent(db, business_id=first["business_id"], client_id=first["client_id"], source="test")
     db.commit()
-    assert client.get(f"/clients/{first['client_id']}/marketing-consent/history",
+    assert client.get(f"/businesses/me/clients/{first['client_id']}/marketing-consent/history",
                       headers=other["headers"]).status_code == 404
     assert db.query(MarketingConsentEvent).filter_by(business_id=other["business_id"]).count() == 0
 
@@ -64,4 +64,4 @@ def test_the_journal_stays_in_its_salon(client, db, make_user, headers_for):
                            headers=first["headers"]).json()
     staff = headers_for(db.get(User, employee["employee_user_id"]))
     # as the consent itself: the owner's
-    assert client.get(f"/clients/{first['client_id']}/marketing-consent/history", headers=staff).status_code == 403
+    assert client.get(f"/businesses/me/clients/{first['client_id']}/marketing-consent/history", headers=staff).status_code == 403
