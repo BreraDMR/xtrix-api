@@ -18,6 +18,7 @@ from app.api.core.notification_transport import DeliveryResult, OutboundMessage,
 from app.db.models.business import Business
 from app.schemas.channel_account import (
     ChannelAccountIn, ChannelAccountOut, ChannelAccountsOut, ChannelAccountTestOut, ChannelProviderOut,
+    WhatsAppTemplatesIn,
 )
 
 router = APIRouter()
@@ -34,7 +35,8 @@ def _owned_business_id(db: Session, user: User, locale: str) -> int:
 def _out(row: BusinessChannelAccount) -> ChannelAccountOut:
     return ChannelAccountOut(id=row.id, channel=row.channel, provider=row.provider, sender=row.sender,
                              status=row.status, credential_fields=channel_accounts.credential_fields(row),
-                             last_error=row.last_error, delivery_report_url=bulkgate_reports.report_url(row) or twilio_webhooks.webhook_url(row))
+                             last_error=row.last_error, delivery_report_url=bulkgate_reports.report_url(row) or twilio_webhooks.webhook_url(row),
+                             whatsapp_templates=(row.options or {}).get("whatsapp_templates") if row.channel == "whatsapp" else None)
 
 
 @router.get("/providers", response_model=list[ChannelProviderOut])
@@ -155,3 +157,25 @@ def delete_account(
     db.delete(_own_account(db, business_id, channel_account_id, locale))
     db.commit()
     return Response(status_code=204)
+
+
+@router.put("/accounts/{channel_account_id}/whatsapp-templates", response_model=ChannelAccountOut,
+            summary="The salon's approved WhatsApp templates per notification kind (C6, Twilio)")
+def save_whatsapp_templates(
+    channel_account_id: int,
+    payload: WhatsAppTemplatesIn,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    business_id = _owned_business_id(db, current_user, locale)
+    row = _own_account(db, business_id, channel_account_id, locale)
+    if row.channel != "whatsapp" or row.provider != "twilio":
+        raise HTTPException(status_code=409, detail={"code": "whatsapp_templates_twilio_only",
+                                                     "message": _("whatsapp_templates_twilio_only", locale)})
+    templates = {kind: template.model_dump() for kind, template in payload.templates.items()}
+    # a new dict, so the JSON column sees the change
+    row.options = {**(row.options or {}), "whatsapp_templates": templates}
+    db.commit()
+    db.refresh(row)
+    return _out(row)

@@ -1082,6 +1082,11 @@ messages: Dict[str, Dict[str, str]] = {
         "ru": "Заметка не найдена",
         "cz": "Poznámka nebyla nalezena",
     },
+    "whatsapp_templates_twilio_only": {
+        "en": "WhatsApp templates are set on a WhatsApp account through Twilio",
+        "ru": "Шаблоны WhatsApp задаются у подключения WhatsApp через Twilio",
+        "cz": "Šablony WhatsApp se nastavují u připojení WhatsApp přes Twilio",
+    },
     "visit_not_found": {
         "en": "Visit not found",
         "ru": "Визит не найден",

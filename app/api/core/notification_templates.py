@@ -271,13 +271,26 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
             buttons = [[{"text": confirm, "data": f"confirm:{visit.id}"}, {"text": manage, "url": link}]]
         return OutboundMessage(channel="telegram", recipient=row.recipient, subject=subject,
                                text=f"{subject}\n\n{body}", data={"buttons": buttons} if buttons else None)
+    data = None
+    if row.channel == "whatsapp":
+        # outside the 24-hour window the salon's Twilio account sends an approved template with these values (C6)
+        from app.api.core import inbox
+        data = {"whatsapp": {"kind": row.kind, "window_open": inbox.window_open(db, row.business_id, "whatsapp", row.recipient),
+                             "values": {key: values[key] for key in WHATSAPP_VALUES}}}
     return OutboundMessage(
         channel=row.channel,
         recipient=row.recipient,
         subject=subject,
         text=body,
         html=_html(body, link),
+        data=data,
     )
+
+
+# what a WhatsApp template may take, in the order the salon gives (C6)
+WHATSAPP_VALUES = ("name", "when", "service", "team", "link")
+# which notification kinds a WhatsApp template may stand for
+WHATSAPP_KINDS = tuple(_TEXTS)
 
 
 # what a salon says to its clients; these may leave through the salon's own account (C1)

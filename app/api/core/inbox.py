@@ -30,6 +30,16 @@ def _conversation(db: Session, business_id: int, channel: str, chat_id: str) -> 
     ).with_for_update()).scalar_one()
 
 
+def window_open(db: Session, business_id: int, channel: str, chat_id: str, hours: int = 24) -> bool:
+    """C6: the client wrote on this channel within the last day - WhatsApp lets the business answer freely."""
+    from datetime import timedelta
+    since = utcnow() - timedelta(hours=hours)
+    return db.query(ConversationMessage.id).join(Conversation, Conversation.id == ConversationMessage.conversation_id).filter(
+        Conversation.business_id == business_id, Conversation.channel == channel,
+        Conversation.external_chat_id == chat_id, ConversationMessage.direction == "in",
+        ConversationMessage.created_at >= since).first() is not None
+
+
 def record_inbound(db: Session, business_id: int, channel: str, chat_id: str, text: str, *,
                    title: str = "", client_id: Optional[int] = None) -> ConversationMessage:
     """The client's message; the caller commits."""
