@@ -185,8 +185,10 @@ def transport_of(row: BusinessChannelAccount, business_name: str) -> Notificatio
     if row.provider == "telegram_bot":
         return TelegramBotTransport(credentials["bot_token"], name="salon_telegram")
     if row.provider == "twilio":
+        from app.api.core.twilio_webhooks import webhook_url
         return TwilioTransport(TwilioConfig(credentials["account_sid"], credentials["auth_token"],
-                                            row.sender, f"whatsapp:{row.sender}"), name="salon_twilio")
+                                            row.sender, f"whatsapp:{row.sender}", webhook_url(row) or ""),
+                               name="salon_twilio")
     return None
 
 

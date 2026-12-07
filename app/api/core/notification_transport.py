@@ -182,6 +182,8 @@ class TwilioConfig:
     sms_from: str
     # whatsapp:+420...
     whatsapp_from: str
+    # C6: where Twilio posts delivery statuses for a salon's own account; empty - none asked
+    status_callback: str = ""
 
 
 class TwilioTransport:
@@ -223,7 +225,8 @@ class TwilioTransport:
         try:
             resp = requests.post(
                 url,
-                data={"From": sender, "To": to, "Body": message.text},
+                data={"From": sender, "To": to, "Body": message.text,
+                      **({"StatusCallback": config.status_callback} if config.status_callback else {})},
                 auth=(config.sid, config.token),
                 timeout=10,
             )
