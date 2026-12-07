@@ -10,7 +10,7 @@ from app.api.core.pagination import MAX_PAGE, PaginationParams, PaginatedRespons
 from app.api.core.qr_code import generate_qr_code_base64, parse_qr_code_data, verify_qr_code_hash
 from app.api.crud import crud_client, crud_visit
 from app.db.models.user import User
-from app.schemas.client_segment import ClientSegmentKey
+from app.schemas.client_segment import ClientAttendanceFilter, ClientSegmentKey
 from app.schemas.client import ClientCreate, ClientListItemOut, ClientOut, ClientUpdate, ClientSearchOut, BasicMedicalInfo, ClientContactOut
 from app.schemas.qr_code import QRCodeGenerateResponse, QRCodeAccessRequest, ClientHistoryResponse
 from app.api.middleware.rate_limit import limiter, EXPORT_LIMIT, SENSITIVE_LIMIT
@@ -142,7 +142,6 @@ def create_client(
     logger.info(f"Client created: id={result.id}")
     return result.model_dump() if hasattr(result, 'model_dump') else result
 ClientSortField = Literal["id", "full_name", "contact_phone", "contact_email", "gender", "birth_date", "created_at"]
-ClientAttendanceFilter = Literal["no_show", "late_cancel", "online_booking_blocked"]
 
 
 def _with_attendance(db: Session, current_user: User, clients) -> list[ClientOut]:
@@ -217,6 +216,24 @@ def _segment_scope(db: Session, current_user: User, scope: dict, segment: Option
     return {**scope, "accessible_client_ids": matching if visible is None else visible & matching}
 
 
+def filtered_client_scope(db: Session, current_user: User, *, field_id=None, field_value=None, tag=None,
+                          segment=None, locale: str = "en") -> dict:
+    """Who the list shows for these filters - the list, the exports and saved segments share it (D3)."""
+    scope = _field_scope(db, current_user, _client_list_scope(db, current_user), field_id, field_value, locale)
+    return _segment_scope(db, current_user, _tag_scope(db, current_user, scope, tag), segment)
+
+
+def count_clients(db: Session, current_user: User, filters: dict, locale: str = "en") -> int:
+    """How many clients the list would show for a saved segment's filters."""
+    scope = filtered_client_scope(db, current_user, field_id=filters.get("field_id"),
+                                  field_value=filters.get("field_value"), tag=filters.get("tag"),
+                                  segment=filters.get("segment"), locale=locale)
+    _clients, total = crud_client.list_clients(
+        db, **scope, search=filters.get("q"), gender=filters.get("gender"), attendance=filters.get("attendance"),
+        pagination=PaginationParams(page=1, per_page=1))
+    return total
+
+
 def _with_field_columns(db: Session, current_user: User, clients, export_data: list[dict]) -> list[dict]:
     """A column per active salon field, after the standard ones (D1.3)."""
     from app.api.core import client_fields as fields_core
@@ -275,8 +292,8 @@ def list_clients(
     pagination = PaginationParams(page=page, per_page=per_page)
     clients, total = crud_client.list_clients(
         db,
-        **_segment_scope(db, current_user, _tag_scope(db, current_user, _field_scope(
-            db, current_user, _client_list_scope(db, current_user), field_id, field_value, locale), tag), segment),
+        **filtered_client_scope(db, current_user, field_id=field_id, field_value=field_value, tag=tag,
+                                segment=segment, locale=locale),
         phone=phone,
         name=name,
         search=q,
@@ -476,8 +493,8 @@ def update_client(
 def _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_order, field_id=None, field_value=None,
                     locale="en", tag=None, segment=None):
     # same rows as GET /clients/ with the same filters, just every page at once
-    scope = _segment_scope(db, current_user, _tag_scope(db, current_user, _field_scope(
-        db, current_user, _client_list_scope(db, current_user), field_id, field_value, locale), tag), segment)
+    scope = filtered_client_scope(db, current_user, field_id=field_id, field_value=field_value, tag=tag,
+                                  segment=segment, locale=locale)
     clients, _total = crud_client.list_clients(
         db, **scope, phone=phone, name=name, search=q,
         gender=gender, sort_by=sort_by, sort_order=sort_order,

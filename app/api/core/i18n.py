@@ -1457,6 +1457,20 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Karta klienta może mieć najwyżej 20 tagów",
         "de": "Eine Kundenkarte kann höchstens 20 Tags haben",
     },
+    "client_segment_not_found": {
+        "en": "Segment not found",
+        "ru": "Сегмент не найден",
+        "cs": "Segment nebyl nalezen",
+        "pl": "Nie znaleziono segmentu",
+        "de": "Segment nicht gefunden",
+    },
+    "client_segment_name_taken": {
+        "en": "A segment with this name already exists",
+        "ru": "Сегмент с таким названием уже есть",
+        "cs": "Segment s tímto názvem už existuje",
+        "pl": "Segment o tej nazwie już istnieje",
+        "de": "Ein Segment mit diesem Namen existiert bereits",
+    },
     "client_field_not_found": {
         "en": "Client field not found",
         "ru": "Поле клиента не найдено",
