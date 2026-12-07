@@ -39,7 +39,7 @@ def _ids(a):
         "ws_id": a["work"]["id"], "block_id": a["block"]["id"], "level_id": a["level"]["id"],
         "promotion_id": a["promotion"]["id"], "program_id": a["program"]["id"],
         "business_id": a["business"]["id"], "employee_id": a["employee"]["id"],
-        "salary_id": a["salary"]["id"], "field_id": a["client_field"]["id"], "segment_id": a["client_segment"]["id"], "merge_record_id": a["client_merge"]["id"], "adjustment_id": a["adjustment"]["id"], "payment_id": a["payment"]["id"],
+        "salary_id": a["salary"]["id"], "field_id": a["client_field"]["id"], "segment_id": a["client_segment"]["id"], "merge_record_id": a["client_merge"]["id"], "series_id": a["visit_series"]["series_id"], "adjustment_id": a["adjustment"]["id"], "payment_id": a["payment"]["id"],
         "specialist_id": a["owner"].id, "owner_id": a["owner"].id, "business_owner_id": a["owner"].id,
         "user_id": a["owner"].id, "employee_user_id": a["employee_user_id"], "used_by_id": a["owner"].id,
         "entity_id": a["client"]["id"], "subscription_id": 1, "plan_id": 1, "session_id": "cs_test",
@@ -157,6 +157,14 @@ def world(client, db, make_user, headers_for):
     add_channel_account(db, a)
     add_message_template(db, a)
     add_conversation(db, a)
+    # H1: a series of A's, far ahead so it clashes with nothing
+    start = (datetime.utcnow() + timedelta(days=400)).replace(hour=9, minute=0, second=0, microsecond=0)
+    series = client.post("/visits/series", headers=a["headers"], json={
+        "visit": {"client_id": a["client"]["id"], "specialist_id": a["owner"].id, "service_id": a["service"]["id"],
+                  "date_start": start.isoformat(), "date_end": (start + timedelta(hours=1)).isoformat(), "price": 1},
+        "every": "week", "count": 2})
+    assert series.status_code == 200, series.text
+    a["visit_series"] = series.json()
     return a, b
 
 
