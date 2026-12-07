@@ -1464,6 +1464,13 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Wybierz, kto otrzyma kampanię",
         "de": "Wählen Sie, wer die Kampagne erhält",
     },
+    "client_merge_same": {
+        "en": "Choose two different clients",
+        "ru": "Выберите двух разных клиентов",
+        "cs": "Vyberte dva různé klienty",
+        "pl": "Wybierz dwóch różnych klientów",
+        "de": "Wählen Sie zwei verschiedene Kunden",
+    },
     "client_segment_not_found": {
         "en": "Segment not found",
         "ru": "Сегмент не найден",
