@@ -13,7 +13,8 @@ from app.db.models.payroll_rule import EmployeePayrollScheme, PayrollRule, Payro
 from app.db.models.salary_period import SalaryPeriod
 from app.db.models.service import Service
 from app.db.models.user import User
-from app.schemas.payroll_rules import AssignmentIn, AssignmentOut, RuleIn, RuleOut, SchemeIn, SchemeOut
+from app.schemas.payroll_rules import (AdjustmentTemplateIn, AdjustmentTemplateOut, AssignmentIn, AssignmentOut, RuleIn,
+                                      RuleOut, SchemeIn, SchemeOut)
 
 router = APIRouter()
 employee_router = APIRouter()
@@ -217,5 +218,57 @@ def delete_assignment(employee_id: int = Path(gt=0), assignment_id: int = Path(g
                                         SalaryPeriod.period_end > assignment.valid_from).first():
         raise _conflict('payroll_scheme_after_counted', locale)
     db.delete(assignment)
+    db.commit()
+    return Response(status_code=204)
+
+
+def _template(db, business_id, template_id, locale):
+    from app.db.models.salary_adjustment_template import SalaryAdjustmentTemplate
+    template = db.query(SalaryAdjustmentTemplate).filter(
+        SalaryAdjustmentTemplate.id == template_id, SalaryAdjustmentTemplate.business_id == business_id,
+        SalaryAdjustmentTemplate.archived_at.is_(None)).first()
+    if template is None:
+        raise HTTPException(404, detail=_('payroll_template_not_found', locale))
+    return template
+
+
+@router.get('/adjustment-templates', response_model=list[AdjustmentTemplateOut],
+            summary="The salon's bonus and deduction templates (F3b)")
+def list_templates(db: Session = Depends(deps.get_db), current_user: User = Depends(deps.get_current_user),
+                   locale: str = Depends(deps.get_locale)):
+    from app.db.models.salary_adjustment_template import SalaryAdjustmentTemplate
+    business_id = _salon(db, current_user, locale)
+    return db.query(SalaryAdjustmentTemplate).filter(SalaryAdjustmentTemplate.business_id == business_id,
+                                                     SalaryAdjustmentTemplate.archived_at.is_(None)).order_by(
+        SalaryAdjustmentTemplate.id).all()
+
+
+@router.post('/adjustment-templates', response_model=AdjustmentTemplateOut, status_code=201,
+             summary='Create a bonus or deduction template')
+def create_template(payload: AdjustmentTemplateIn, db: Session = Depends(deps.get_db),
+                    current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
+    from app.db.models.salary_adjustment_template import SalaryAdjustmentTemplate
+    template = SalaryAdjustmentTemplate(business_id=_salon(db, current_user, locale), **payload.model_dump())
+    db.add(template)
+    db.commit(); db.refresh(template)
+    return template
+
+
+@router.put('/adjustment-templates/{template_id}', response_model=AdjustmentTemplateOut,
+            summary='Change a bonus or deduction template')
+def update_template(payload: AdjustmentTemplateIn, template_id: int = Path(gt=0), db: Session = Depends(deps.get_db),
+                    current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
+    template = _template(db, _salon(db, current_user, locale), template_id, locale)
+    for field, value in payload.model_dump().items():
+        setattr(template, field, value)
+    db.commit(); db.refresh(template)
+    return template
+
+
+@router.delete('/adjustment-templates/{template_id}', status_code=204, summary='Archive a bonus or deduction template')
+def archive_template(template_id: int = Path(gt=0), db: Session = Depends(deps.get_db),
+                     current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
+    template = _template(db, _salon(db, current_user, locale), template_id, locale)
+    template.archived_at = utcnow()
     db.commit()
     return Response(status_code=204)

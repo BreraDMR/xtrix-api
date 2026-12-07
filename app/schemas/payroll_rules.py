@@ -155,3 +155,21 @@ class AssignmentOut(BaseModel):
 
 
 
+
+
+class AdjustmentTemplateIn(InputModel):
+    """F3b: a bonus or deduction template. The sum is positive; penalty and deduction take it off when used."""
+    name: str = Field(..., min_length=1, max_length=120)
+    type: Literal['bonus', 'penalty', 'overtime', 'allowance', 'deduction']
+    amount: Decimal = Field(..., ge=0, le=MAX_MONEY, decimal_places=2)
+    currency: Optional[Currency] = None
+
+
+class AdjustmentTemplateOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+    type: str
+    amount: float
+    currency: Optional[str] = None
+    created_at: UtcDatetime

@@ -1132,6 +1132,11 @@ messages: Dict[str, Dict[str, str]] = {
         "ru": "У правила в критерии не бывает оклада, оплаты выходов и минимума — они берутся из правила по умолчанию",
         "cz": "Pravidlo v kritériu nemá základní mzdu, platbu za docházku ani minimum — berou se z výchozího pravidla",
     },
+    "payroll_template_not_found": {
+        "en": "Template not found",
+        "ru": "Шаблон не найден",
+        "cz": "Šablona nebyla nalezena",
+    },
     "visit_not_found": {
         "en": "Visit not found",
         "ru": "Визит не найден",
