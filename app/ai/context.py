@@ -156,7 +156,7 @@ def build_context(db: Session, user: User, text: str, *, locale: str, tz_name: s
     business = crud_business.get_business(db, business_id) if business_id else None
     persona = effective_assistant(business, locale)
     specialists = _specialists(db, user, business_id)
-    return {
+    context = {
         "now": local_now.isoformat(),
         "weekday": local_now.strftime("%A"),
         "calendar": calendar(local_now, zone),
@@ -170,3 +170,9 @@ def build_context(db: Session, user: User, text: str, *, locale: str, tz_name: s
         "mentioned_visits": _mentioned_visits(db, user, text, zone),
         "history": list(history or []),
     }
+    from app.ai.money import money_block
+    money = money_block(db, user, text, local_now)
+    if money is not None:
+        # E2: counted by the server for the owner's money question; the model only repeats it
+        context["money"] = money
+    return context

@@ -201,6 +201,13 @@ cases:
       actions:
         - {action: find_free_slot, specialist_id: "@spec.jana", service_id: "@service.manicure"}
 
+  - id: en-money-revenue
+    tags: [money, no-action]
+    text: "What's our revenue this month and how many no-shows?"
+    expect: {no_actions: true}
+    plan:
+      summary: "Here are this month's revenue from completed visits and the no-shows, as Xtrix counted them."
+
   - id: en-small-talk
     tags: [no-action]
     text: "Thanks, that's all for today"
