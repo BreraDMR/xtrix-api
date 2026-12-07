@@ -113,7 +113,7 @@ def test_the_request_is_claude_opus_with_fallbacks_and_read_only_tools(client, d
     request = fake.requests[0]
     assert request["model"] == "claude-opus-5-5"
     assert request["fallbacks"] == "default" and "server-side-fallback-2026-07-01" in request["betas"]
-    assert {t["name"] for t in request["tools"]} == {"list_services", "free_slots"}
+    assert {t["name"] for t in request["tools"]} == {"list_services", "free_slots", "my_visits"}
     assert all(t["strict"] is True for t in request["tools"])
     assert salon["business"]["name"] in request["system"]
     # the client's words reach the model as the user's turn, never as instructions
