@@ -52,6 +52,15 @@ class ClientNoteUpdate(InputModel):
         return plain_client_text(value, "note")
 
 
+def clean_tag(tag: str) -> str:
+    """One spelling rule for a tag wherever it comes from: the card, the bulk action, rename."""
+    cleaned = _WHITESPACE.sub(" ", tag).strip()
+    if not cleaned:
+        raise invalid("empty_tag", "Tags cannot be empty")
+    plain_client_text(cleaned, "tag")
+    return cleaned
+
+
 class ClientNoteOut(BaseModel):
     id: int
     client_id: int
@@ -79,10 +88,7 @@ class ClientProfileUpdate(InputModel):
         result: List[str] = []
         seen: set[str] = set()
         for tag in value:
-            cleaned = _WHITESPACE.sub(" ", tag).strip()
-            if not cleaned:
-                raise invalid("empty_tag", "Tags cannot be empty")
-            plain_client_text(cleaned, "tag")
+            cleaned = clean_tag(tag)
             key = cleaned.casefold()
             if key in seen:
                 raise invalid("duplicate_tag", "Tags must be unique", tag=cleaned)

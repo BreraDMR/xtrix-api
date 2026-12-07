@@ -1443,6 +1443,20 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Nieprawidłowe dane logowania",
         "de": "Ungültige Anmeldedaten",
     },
+    "client_tags_nothing_to_do": {
+        "en": "Choose tags to add or remove",
+        "ru": "Выберите теги, которые добавить или снять",
+        "cs": "Vyberte štítky k přidání nebo odebrání",
+        "pl": "Wybierz tagi do dodania lub usunięcia",
+        "de": "Wählen Sie Tags zum Hinzufügen oder Entfernen",
+    },
+    "client_tags_too_many": {
+        "en": "A client card can hold at most 20 tags",
+        "ru": "В карточке клиента может быть не больше 20 тегов",
+        "cs": "Karta klienta může mít nejvýše 20 štítků",
+        "pl": "Karta klienta może mieć najwyżej 20 tagów",
+        "de": "Eine Kundenkarte kann höchstens 20 Tags haben",
+    },
     "client_field_not_found": {
         "en": "Client field not found",
         "ru": "Поле клиента не найдено",

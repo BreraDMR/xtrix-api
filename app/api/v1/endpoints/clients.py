@@ -191,6 +191,18 @@ def _field_scope(db: Session, current_user: User, scope: dict, field_id: Optiona
     return {**scope, "accessible_client_ids": matching if visible is None else visible & matching}
 
 
+def _tag_scope(db: Session, current_user: User, scope: dict, tag: Optional[str]) -> dict:
+    """Narrow the visible cards to those with this tag in the user's salon (D2), any case."""
+    if not tag or not tag.strip():
+        return scope
+    from app.api.core import client_tags as tags_core
+    from app.api.core.permissions import get_user_business_id
+    business_id = get_user_business_id(current_user, db)
+    matching = tags_core.clients_with(db, business_id, tag.strip()) if business_id else set()
+    visible = scope["accessible_client_ids"]
+    return {**scope, "accessible_client_ids": matching if visible is None else visible & matching}
+
+
 def _with_field_columns(db: Session, current_user: User, clients, export_data: list[dict]) -> list[dict]:
     """A column per active salon field, after the standard ones (D1.3)."""
     from app.api.core import client_fields as fields_core
@@ -237,6 +249,7 @@ def list_clients(
     include_archived: bool = Query(False, description="Include archived clients"),
     field_id: Optional[int] = Query(None, description="Only clients with this salon field filled"),
     field_value: Optional[str] = Query(None, max_length=200, description="...and matching this value"),
+    tag: Optional[str] = Query(None, max_length=40, description="Only clients with this tag, any case"),
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
     locale: str = Depends(deps.get_locale),
@@ -247,7 +260,8 @@ def list_clients(
     pagination = PaginationParams(page=page, per_page=per_page)
     clients, total = crud_client.list_clients(
         db,
-        **_field_scope(db, current_user, _client_list_scope(db, current_user), field_id, field_value, locale),
+        **_tag_scope(db, current_user, _field_scope(
+            db, current_user, _client_list_scope(db, current_user), field_id, field_value, locale), tag),
         phone=phone,
         name=name,
         search=q,
@@ -445,9 +459,10 @@ def update_client(
     logger.info(f"Client updated successfully: id={result.id}")
     return result.model_dump() if hasattr(result, 'model_dump') else result
 def _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_order, field_id=None, field_value=None,
-                    locale="en"):
+                    locale="en", tag=None):
     # same rows as GET /clients/ with the same filters, just every page at once
-    scope = _field_scope(db, current_user, _client_list_scope(db, current_user), field_id, field_value, locale)
+    scope = _tag_scope(db, current_user, _field_scope(
+        db, current_user, _client_list_scope(db, current_user), field_id, field_value, locale), tag)
     clients, _total = crud_client.list_clients(
         db, **scope, phone=phone, name=name, search=q,
         gender=gender, sort_by=sort_by, sort_order=sort_order,
@@ -465,13 +480,14 @@ def export_clients_csv(
     sort_order: Literal["asc", "desc"] = "asc",
     field_id: Optional[int] = None,
     field_value: Optional[str] = Query(None, max_length=200),
+    tag: Optional[str] = Query(None, max_length=40),
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
     locale: str = Depends(deps.get_locale),
 ):
     from app.api.core.export import export_to_csv, prepare_client_export_data
     clients = _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_order, field_id, field_value,
-                              locale)
+                              locale, tag)
     export_data = _with_field_columns(db, current_user, clients, prepare_client_export_data(clients))
     return export_to_csv(export_data, filename="clients_export.csv")
 @router.get("/export/excel")
@@ -486,13 +502,14 @@ def export_clients_excel(
     sort_order: Literal["asc", "desc"] = "asc",
     field_id: Optional[int] = None,
     field_value: Optional[str] = Query(None, max_length=200),
+    tag: Optional[str] = Query(None, max_length=40),
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
     locale: str = Depends(deps.get_locale),
 ):
     from app.api.core.export import export_to_excel, prepare_client_export_data
     clients = _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_order, field_id, field_value,
-                              locale)
+                              locale, tag)
     export_data = _with_field_columns(db, current_user, clients, prepare_client_export_data(clients))
     return export_to_excel(export_data, filename="clients_export.xlsx", sheet_name="Clients")
 @router.post("/{client_id}/qr-code/generate", response_model=QRCodeGenerateResponse)
