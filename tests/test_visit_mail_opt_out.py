@@ -11,7 +11,10 @@ from app.api.core import campaign_service
 from app.db.models.marketing_consent import MarketingConsent
 from app.db.models.notification_outbox import NotificationOutbox
 from app.db.models.visit import Visit
-from tests.test_message_templates import FOOTER, _render, salon  # noqa: F401 - the fixture
+from tests import test_message_templates
+from tests.test_message_templates import FOOTER, _render
+
+salon = test_message_templates.salon  # the same visit in a salon called Linie
 
 OPT_OUT = {"en": "Unsubscribe from Linie offers", "ru": "Отписаться от предложений Linie",
            "cs": "Odhlásit nabídky od Linie", "pl": "Wypisz się z ofert Linie", "de": "Angebote von Linie abbestellen"}
