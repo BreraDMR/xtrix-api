@@ -50,8 +50,8 @@ def _world(client, db, make_user, headers_for, name):
     _visit(db, salon, dup, 30)
     _visit(db, salon, keep, 10)
     for cid, points, amount in ((keep, 10, "5.00"), (dup, 7, "3.50")):
-        relation = _relation(db, cid, bid)
-        relation.loyalty_points = points
+        # set straight on the row: _relation() expires the session and would drop an unsaved change
+        db.query(ClientBusinessRelation).filter_by(client_id=cid, business_id=bid).update({"loyalty_points": points})
         db.add(ClientCashbackBalance(business_id=bid, client_id=cid, currency="CZK", balance=Decimal(amount)))
     db.commit()
     return salon, keep, dup
@@ -74,8 +74,9 @@ def test_merge_moves_this_salons_records_and_keeps_the_card(client, db, make_use
     assert kept.tags == ["vip", "blonde"]
     assert kept.loyalty_points == 17
     assert "Quiet room" in kept.preferences and "Coffee" in kept.preferences
-    balances = db.query(ClientCashbackBalance).filter_by(business_id=bid).all()
-    assert [(b.client_id, b.balance) for b in balances] == [(keep, Decimal("8.50"))]
+    # the duplicate's balance is added to the kept one; its own row stays at zero so undo can put it back
+    balances = {b.client_id: b.balance for b in db.query(ClientCashbackBalance).filter_by(business_id=bid)}
+    assert balances == {keep: Decimal("8.50"), dup: Decimal("0.00")}
     assert _relation(db, dup, bid) is None
     assert db.get(Client, dup) is not None and db.get(Client, dup).deleted_at is None
     emails = client.get(f"/clients/{keep}", headers=h).json()
