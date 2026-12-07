@@ -10,7 +10,24 @@ from app.api.core.clock import utcnow
 from app.db.models.campaign import Campaign
 from app.db.models.user import User
 from app.db.models.visit import Visit
-from tests.test_campaigns import _enable_notifications, world  # noqa: F401 - the campaigns' own salon fixture
+import pytest
+
+from tests.tenant_world import build_tenant
+
+
+@pytest.fixture
+def world(client, make_user, headers_for, monkeypatch):
+    from app.api.core.config import settings
+
+    # as in test_campaigns: a configured (unreachable) mailbox, so notifications can be switched on
+    monkeypatch.setattr(settings, "frontend_url", "http://localhost:3170")
+    monkeypatch.setattr(settings, "smtp_host", "smtp.invalid")
+    monkeypatch.setattr(settings, "smtp_from", "notifications@example.com")
+    tenant = build_tenant(client, make_user, headers_for, "Delta", "+42070041")
+    response = client.put("/businesses/me/notification-settings", json={
+        "channel": "email", "is_enabled": True, "reminder_time": "10:00"}, headers=tenant["headers"])
+    assert response.status_code == 200, response.text
+    return tenant
 
 
 def _client(client, world, name, email=None, tags=()):
