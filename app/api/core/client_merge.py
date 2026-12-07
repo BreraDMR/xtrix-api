@@ -133,6 +133,7 @@ MOVES: tuple[tuple[str, str, str], ...] = (
     ("field_values", "client_field_values",
      "field_id IN (SELECT id FROM client_fields WHERE business_id = :business)"),
     ("consents", "marketing_consents", "business_id = :business"),
+    ("consent_history", "marketing_consent_events", "business_id = :business"),
     ("loyalty", "loyalty_transactions", "business_id = :business"),
     ("loyalty_promotions", "loyalty_promotions",
      "program_id IN (SELECT id FROM loyalty_programs WHERE business_id = :business)"),
