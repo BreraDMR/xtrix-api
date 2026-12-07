@@ -23,7 +23,7 @@ def test_downgrade_refuses_while_salons_have_templates(db):
         with pytest.raises(DBAPIError):
             command.downgrade(config, "0109_business_channel_accounts")
         with db.get_bind().connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0134_calendar_feeds"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0135_visit_item_parallel"
     finally:
         db.rollback()
         command.upgrade(config, "head")

@@ -68,12 +68,12 @@ def test_one_master_cannot_do_two_items_at_once(client, make_user, headers_for):
         {"service_id": salon["colour"]["id"], "specialist_id": employee, "parallel": True},
     ])
     assert same.status_code == 422, same.text
-    assert same.json()["detail"]["code"] == "parallel_same_master"
+    assert same.json()["error"]["detail"]["code"] == "parallel_same_master"
     first = _crm_visit(client, salon, noon, [
         {"service_id": salon["colour"]["id"], "specialist_id": employee, "parallel": True},
     ])
     assert first.status_code == 422, first.text
-    assert first.json()["detail"]["code"] == "parallel_first_item"
+    assert first.json()["error"]["detail"]["code"] == "parallel_first_item"
 
 
 def test_a_parallel_item_is_checked_against_its_own_master(client, make_user, headers_for):
