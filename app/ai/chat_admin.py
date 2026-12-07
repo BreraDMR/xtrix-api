@@ -180,7 +180,8 @@ def _book(db: Session, business: Business, conversation: Conversation, args: dic
         db.rollback()
         db.execute(select(Conversation).where(Conversation.id == conversation.id).with_for_update()).scalar_one()
         raise ToolError(errors[type(exc)]) from None
-    if conversation.client_id is None:
+    if conversation.client_id is None and conversation.channel in PHONE_CHANNELS:
+        # only the channel's own phone proves who writes; a phone typed in a chat doesn't
         conversation.client_id = visit.client_id
     when = visit.date_start.replace(tzinfo=timezone.utc).astimezone(salon_zone(business.timezone))
     return f"Booked: visit #{visit.id}, {when:%Y-%m-%d %H:%M}, {visit.service_name or ''}".rstrip(", ")
