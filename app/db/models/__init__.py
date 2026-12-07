@@ -56,6 +56,7 @@ from app.db.models.client_merge import ClientMerge
 from app.db.models.marketing_consent_event import MarketingConsentEvent
 from app.db.models.visit_review import VisitReview
 from app.db.models.visit_series import VisitSeries
+from app.db.models.calendar_feed import CalendarFeed
 from app.db.models.telegram_link import (
     TelegramJoinRequest, TelegramLink, TelegramLinkToken, TelegramLoginCode, TelegramUpdate,
 )
