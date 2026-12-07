@@ -149,6 +149,7 @@ class VisitOut(VisitBase):
     created_at: UtcDatetime
     client_confirmed_at: Optional[UtcDatetime] = None
     late_cancel: bool = Field(False, description="Cancelled inside the salon's cancellation window")
+    series_id: Optional[int] = Field(None, description="The recurring series this visit was booked in (H1)")
     items: List[VisitItemOut] = Field(default_factory=list)
     model_config = ConfigDict(from_attributes=True)
 

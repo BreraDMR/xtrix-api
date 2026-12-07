@@ -24116,6 +24116,18 @@
             ],
             "title": "Price"
           },
+          "series_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The recurring series this visit was booked in (H1)",
+            "title": "Series Id"
+          },
           "service_id": {
             "anyOf": [
               {
