@@ -218,7 +218,8 @@ def list_public_slots(
     master_ids = [person.id for person in people]
 
     from app.api.core.booking_slots import free_slots
-    first, last, slots = free_slots(db, business, service, people, date_from, last_requested)
+    # the endpoint's own clock, so a test can pin "now" here
+    first, last, slots = free_slots(db, business, service, people, date_from, last_requested, now=utcnow())
     if last < first or not master_ids:
         return PublicSlotsOut(timezone=business.timezone, days=[])
 
