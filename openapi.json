@@ -10576,6 +10576,101 @@
         "title": "MarketingConsentOut",
         "type": "object"
       },
+      "MessageChannelOut": {
+        "properties": {
+          "billing": {
+            "enum": [
+              "included",
+              "provider_account"
+            ],
+            "title": "Billing",
+            "type": "string"
+          },
+          "channel": {
+            "enum": [
+              "email",
+              "telegram",
+              "whatsapp",
+              "sms"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Provider whose account the salon connects",
+            "title": "Provider"
+          },
+          "provider_fee": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProviderFeeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unit_costs": {
+            "items": {
+              "$ref": "#/components/schemas/MessageUnitCostOut"
+            },
+            "title": "Unit Costs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "channel",
+          "billing"
+        ],
+        "title": "MessageChannelOut",
+        "type": "object"
+      },
+      "MessageKindOut": {
+        "properties": {
+          "channels": {
+            "items": {
+              "enum": [
+                "email",
+                "telegram",
+                "whatsapp",
+                "sms"
+              ],
+              "type": "string"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "kind": {
+            "description": "Message kind; the client translates it",
+            "title": "Kind",
+            "type": "string"
+          },
+          "purpose": {
+            "description": "service needs no marketing consent; marketing does",
+            "enum": [
+              "service",
+              "marketing"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "purpose",
+          "channels"
+        ],
+        "title": "MessageKindOut",
+        "type": "object"
+      },
       "MessageOut": {
         "properties": {
           "conversation_id": {
@@ -10696,6 +10791,86 @@
           "items"
         ],
         "title": "MessagePage",
+        "type": "object"
+      },
+      "MessageUnitCostOut": {
+        "properties": {
+          "country": {
+            "description": "ISO country of the recipient's number",
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Country",
+            "type": "string"
+          },
+          "currency": {
+            "maxLength": 3,
+            "minLength": 3,
+            "title": "Currency",
+            "type": "string"
+          },
+          "price_from": {
+            "description": "Provider's price per message, lower end",
+            "title": "Price From",
+            "type": "string"
+          },
+          "price_to": {
+            "description": "Provider's price per message, upper end",
+            "title": "Price To",
+            "type": "string"
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "enum": [
+                  "service",
+                  "marketing"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the price depends on the purpose",
+            "title": "Purpose"
+          }
+        },
+        "required": [
+          "country",
+          "currency",
+          "price_from",
+          "price_to"
+        ],
+        "title": "MessageUnitCostOut",
+        "type": "object"
+      },
+      "MessagingCatalogOut": {
+        "properties": {
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/MessageChannelOut"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/MessageKindOut"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "channels",
+          "kinds"
+        ],
+        "title": "MessagingCatalogOut",
         "type": "object"
       },
       "ModerationRequest": {
@@ -13595,6 +13770,27 @@
           "promotions"
         ],
         "title": "PromotionEffectivenessResponse",
+        "type": "object"
+      },
+      "ProviderFeeOut": {
+        "properties": {
+          "currency": {
+            "maxLength": 3,
+            "minLength": 3,
+            "title": "Currency",
+            "type": "string"
+          },
+          "price": {
+            "description": "Provider's own fee per message on top of the unit cost",
+            "title": "Price",
+            "type": "string"
+          }
+        },
+        "required": [
+          "price",
+          "currency"
+        ],
+        "title": "ProviderFeeOut",
         "type": "object"
       },
       "PublicBookingCreate": {
@@ -36013,6 +36209,28 @@
           }
         },
         "summary": "Get public approved offer catalog",
+        "tags": [
+          "offers"
+        ]
+      }
+    },
+    "/offers/messaging": {
+      "get": {
+        "description": "Every kind of message Xtrix sends, the channels and what a message costs (K1).\n\nPaid channels are billed by the salon's own provider account at the provider's price; nothing tenant-specific.",
+        "operationId": "messaging_catalog_offers_messaging_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessagingCatalogOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get the public messaging catalog",
         "tags": [
           "offers"
         ]
