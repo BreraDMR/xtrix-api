@@ -221,7 +221,9 @@ def test_plan_then_execute_creates_a_visit(client, db, ab, fakes):
     assert book["action"] == "create_visit" and book["client_ref"] == "c"
     assert book["display"] == {"client_name": "Beta Klientka", "service_name": "Beta Massage",
                                "specialist_name": "Beta Owner", "start_time": "2030-03-04T09:00:00Z",
-                               "end_time": "2030-03-04T10:00:00Z", "note": "first time"}
+                               "end_time": "2030-03-04T10:00:00Z", "note": "first time",
+                               "message_text": None, "channel": None, "segment": None, "recipient_count": None,
+                               "excluded_count": None, "estimated_cost": None}
     db.expire_all()
     assert db.query(Visit).filter(Visit.note == "first time").count() == 0  # nothing before the confirmation
 
@@ -344,7 +346,8 @@ def test_display_never_leaks_contact_or_medical(client, db, ab, fakes):
     for leak in (b["client"]["contact_phone"], b["client"]["contact_email"], "dimedrol", "asthma"):
         assert leak not in text
     assert all(set(a["display"]) == {"client_name", "service_name", "specialist_name", "start_time", "end_time",
-                                     "note"} for a in body["actions"])
+                                     "note", "message_text", "channel", "segment", "recipient_count",
+                                     "excluded_count", "estimated_cost"} for a in body["actions"])
 
 
 # --- errors ------------------------------------------------------------------

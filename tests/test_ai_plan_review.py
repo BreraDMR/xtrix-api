@@ -17,7 +17,7 @@ ab = base.ab
 
 # Monday 19.10.2026 09:15 in Prague (still summer time, +02:00), as naive UTC
 NOW = datetime(2026, 10, 19, 7, 15)
-WRITES = ("create_client", "update_client", "create_visit", "reschedule_visit", "cancel_visit", "add_note")
+WRITES = ("create_client", "update_client", "create_visit", "reschedule_visit", "cancel_visit", "add_note", "send_message")
 
 
 def plan_for(db, who, *actions, summary="ok", questions=(), locale="en", now=NOW):
