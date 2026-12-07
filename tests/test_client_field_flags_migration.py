@@ -22,7 +22,7 @@ def test_downgrade_refuses_while_a_field_is_in_booking(db, client, make_user, he
         with pytest.raises(DBAPIError):
             command.downgrade(config, "0115_client_fields")
         with db.get_bind().connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0133_visit_series"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0134_calendar_feeds"
     finally:
         db.rollback()
         command.upgrade(config, "head")
