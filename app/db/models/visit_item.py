@@ -32,6 +32,8 @@ class VisitItem(Base):
     duration_minutes = Column(Integer, nullable=False)
     buffer_before_minutes = Column(Integer, nullable=False, default=0, server_default="0")
     buffer_after_minutes = Column(Integer, nullable=False, default=0, server_default="0")
+    # "four hands": starts together with the item before it, with another master
+    parallel = Column(Boolean, nullable=False, default=False, server_default=false())
     date_start = Column(DateTime, nullable=False, index=True)
     date_end = Column(DateTime, nullable=False, index=True)
 

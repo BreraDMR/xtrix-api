@@ -13,7 +13,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.api.core import crm_metering, visitor_action_target as targets, visitor_history, visitor_sessions
-from app.api.core.visit_chain import ChainLine
+from app.api.core.visit_chain import ChainLine, layout
 from app.db.models.business import Business
 from app.db.models.user import User
 from app.db.models.visit import Visit
@@ -34,7 +34,8 @@ class LockedRescheduleTarget:
 _PARENT = ('id', 'business_id', 'client_id', 'specialist_id', 'service_id', 'service_name',
            'status', 'date_start', 'date_end', 'price', 'currency_snapshot')
 _ITEM = ('id', 'position', 'service_id', 'specialist_id', 'service_name', 'price',
-         'duration_minutes', 'buffer_before_minutes', 'buffer_after_minutes', 'date_start', 'date_end')
+         'duration_minutes', 'buffer_before_minutes', 'buffer_after_minutes', 'date_start', 'date_end',
+         'parallel')
 
 
 def _snapshot(db, account_id, visit_id):
@@ -65,20 +66,24 @@ def _lines(signature):
         return (ChainLine(p['service_id'], p['specialist_id'], p['service_name'],
                          Decimal(str(p['price'])) if p['price'] is not None else None, int(minutes)),)
     lines = []
-    cursor = p['date_start']
-    for position, values in enumerate(items):
-        row = dict(zip(_ITEM, values))
+    rows = [dict(zip(_ITEM, values)) for values in items]
+    for position, row in enumerate(rows):
         duration = row['duration_minutes']
         if (row['position'] != position or not duration or duration < 1
                 or row['buffer_before_minutes'] is None or row['buffer_before_minutes'] < 0
-                or row['buffer_after_minutes'] is None or row['buffer_after_minutes'] < 0
-                or row['date_start'] != cursor
-                or row['date_end'] != cursor + timedelta(minutes=duration)):
+                or row['buffer_after_minutes'] is None or row['buffer_after_minutes'] < 0):
             raise RescheduleUnavailable('Stored booking chain is inconsistent')
         lines.append(ChainLine(row['service_id'], row['specialist_id'], row['service_name'],
-            row['price'], duration, row['buffer_before_minutes'], row['buffer_after_minutes']))
-        cursor = row['date_end']
-    if cursor != p['date_end']:
+            row['price'], duration, row['buffer_before_minutes'], row['buffer_after_minutes'],
+            bool(row['parallel'])))
+    # back to back, except items that run together with the one before them
+    start = p['date_start']
+    offsets = layout(lines)
+    if any(row['date_start'] != start + timedelta(minutes=offset)
+           or row['date_end'] != start + timedelta(minutes=finish)
+           for row, (offset, finish) in zip(rows, offsets)):
+        raise RescheduleUnavailable('Stored booking chain is inconsistent')
+    if start + timedelta(minutes=max(finish for _offset, finish in offsets)) != p['date_end']:
         raise RescheduleUnavailable('Stored booking chain is inconsistent')
     return tuple(lines)
 

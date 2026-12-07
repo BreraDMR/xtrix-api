@@ -15,6 +15,7 @@ class VisitItemIn(InputModel):
     """One service in a chain. Price, duration and time are snapshotted by the server."""
     service_id: int = Field(..., gt=0)
     specialist_id: Optional[int] = Field(None, gt=0)
+    parallel: bool = Field(False, description="Runs together with the item before it, with another master")
 class VisitItemOut(BaseModel):
     id: int
     position: int
@@ -23,6 +24,7 @@ class VisitItemOut(BaseModel):
     service_name: Optional[str] = None
     price: Optional[float] = None
     duration_minutes: int
+    parallel: bool = False
     date_start: UtcDatetime
     date_end: UtcDatetime
     model_config = ConfigDict(from_attributes=True)

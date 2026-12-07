@@ -277,7 +277,8 @@ def list_public_slots(
     summary="Free slots for a chain of services",
     description=(
         "With staff_id (or neither) the whole chain goes to one master. With staff_ids each service "
-        "gets its own: an id, or 0 for any master who does it; each slot then lists them in staff_ids."
+        "gets its own: an id, or 0 for any master who does it; each slot then lists them in staff_ids. "
+        "parallel (with staff_ids) marks items that run together with the one before them."
     ),
 )
 @limiter.limit(PUBLIC_BOOKING_SLOTS_LIMIT)
@@ -287,6 +288,7 @@ def list_public_chain_slots(
     service_ids: list[int] = Query(..., min_length=1, max_length=20),
     staff_id: int | None = Query(None, gt=0),
     staff_ids: list[int] | None = Query(None, min_length=1, max_length=20),
+    parallel: list[bool] | None = Query(None, min_length=1, max_length=20),
     date_from: date = Query(...),
     date_to: date | None = Query(None),
     db: Session = Depends(deps.get_db),
@@ -296,6 +298,8 @@ def list_public_chain_slots(
     if staff_ids is not None and (
         staff_id is not None or len(staff_ids) != len(service_ids) or any(i < 0 for i in staff_ids)
     ):
+        raise HTTPException(status_code=422, detail=_("public_staff_choice", locale))
+    if parallel is not None and (staff_ids is None or len(parallel) != len(staff_ids) or parallel[0]):
         raise HTTPException(status_code=422, detail=_("public_staff_choice", locale))
     payments.expire_stale_holds(db, business_id=business.id)
     services = [
@@ -310,7 +314,7 @@ def list_public_chain_slots(
         raise HTTPException(status_code=422, detail=_("public_invalid_date_range", locale))
 
     if staff_ids is not None:
-        return _item_master_slots(db, business, services, staff_ids, date_from, last_requested, locale)
+        return _item_master_slots(db, business, services, staff_ids, parallel, date_from, last_requested, locale)
 
     master_sets = [
         crud_public_booking.public_service_master_ids(db, business.id, service)
@@ -373,7 +377,7 @@ def list_public_chain_slots(
     )
 
 
-def _item_master_slots(db, business, services, staff_ids, date_from, date_to, locale) -> PublicSlotsOut:
+def _item_master_slots(db, business, services, staff_ids, parallel, date_from, date_to, locale) -> PublicSlotsOut:
     """A chain where each service has its own master (or any): every item is checked on its own."""
     try:
         item_masters = booking_service.item_candidates(db, business.id, services, staff_ids)
@@ -394,10 +398,7 @@ def _item_master_slots(db, business, services, staff_ids, date_from, date_to, lo
         timezone_name=business.timezone,
         horizon_days=business.booking_horizon_days,
         lead_time_minutes=business.booking_lead_time_minutes,
-        timings=[
-            ChainTiming(service.duration_minutes, service.buffer_before_minutes or 0, service.buffer_after_minutes or 0)
-            for service in services
-        ],
+        timings=booking_service.chain_timings(services, parallel),
         item_masters=item_masters,
         schedules=schedules,
         exceptions=exceptions,

@@ -16084,6 +16084,23 @@
             "title": "Marketing Consent",
             "type": "boolean"
           },
+          "parallel": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "boolean"
+                },
+                "maxItems": 20,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Per item of service_ids: runs together with the item before it (four hands); needs staff_ids",
+            "title": "Parallel"
+          },
           "phone": {
             "anyOf": [
               {
@@ -23856,6 +23873,12 @@
       "VisitItemIn": {
         "description": "One service in a chain. Price, duration and time are snapshotted by the server.",
         "properties": {
+          "parallel": {
+            "default": false,
+            "description": "Runs together with the item before it, with another master",
+            "title": "Parallel",
+            "type": "boolean"
+          },
           "service_id": {
             "exclusiveMinimum": 0.0,
             "title": "Service Id",
@@ -23899,6 +23922,11 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "parallel": {
+            "default": false,
+            "title": "Parallel",
+            "type": "boolean"
           },
           "position": {
             "title": "Position",
@@ -43909,7 +43937,7 @@
     },
     "/public/booking/{slug}/chain-slots": {
       "get": {
-        "description": "With staff_id (or neither) the whole chain goes to one master. With staff_ids each service gets its own: an id, or 0 for any master who does it; each slot then lists them in staff_ids.",
+        "description": "With staff_id (or neither) the whole chain goes to one master. With staff_ids each service gets its own: an id, or 0 for any master who does it; each slot then lists them in staff_ids. parallel (with staff_ids) marks items that run together with the one before them.",
         "operationId": "list_public_chain_slots_public_booking__slug__chain_slots_get",
         "parameters": [
           {
@@ -43971,6 +43999,27 @@
                 }
               ],
               "title": "Staff Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "parallel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "boolean"
+                  },
+                  "maxItems": 20,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Parallel"
             }
           },
           {

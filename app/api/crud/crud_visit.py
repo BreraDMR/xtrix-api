@@ -84,6 +84,7 @@ def existing_lines(visit: Visit) -> list[ChainLine]:
                 duration_minutes=max(1, item.duration_minutes or 1),
                 buffer_before_minutes=max(0, item.buffer_before_minutes or 0),
                 buffer_after_minutes=max(0, item.buffer_after_minutes or 0),
+                parallel=bool(item.parallel),
             )
             for item in sorted(visit.items, key=lambda row: row.position)
         ]
@@ -121,9 +122,9 @@ def prospective_update_lines(db: Session, visit: Visit, update: VisitUpdate) -> 
     data = update.model_dump(exclude_unset=True)
     lines = existing_lines(visit)
     if update.items is not None:
-        requested = [(item.service_id, item.specialist_id or visit.specialist_id)
+        requested = [(item.service_id, item.specialist_id or visit.specialist_id, bool(item.parallel))
                      for item in update.items]
-        stored = [(line.service_id, line.specialist_id) for line in lines]
+        stored = [(line.service_id, line.specialist_id, line.parallel) for line in lines]
         if requested == stored:
             return lines
         return lines_from_items(db, update.items, visit.specialist_id)

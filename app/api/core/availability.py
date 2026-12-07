@@ -37,6 +37,20 @@ class ChainTiming:
     duration_minutes: int
     buffer_before_minutes: int = 0
     buffer_after_minutes: int = 0
+    parallel: bool = False  # starts with the item before it ("four hands"); only with a master per item
+
+
+def timing_offsets(timings: Sequence[ChainTiming]) -> list[tuple[int, int]]:
+    """Minutes from the start to each item's start and end; parallel items share their group's start."""
+    out: list[tuple[int, int]] = []
+    group_start = group_end = 0
+    for timing in timings:
+        if not (timing.parallel and out):
+            group_start = group_end
+        end = group_start + max(1, timing.duration_minutes)
+        group_end = max(group_end, end)
+        out.append((group_start, end))
+    return out
 
 
 def salon_zone(name: str) -> ZoneInfo:
@@ -296,18 +310,22 @@ def pick_item_masters(
 ) -> Optional[list[int]]:
     """A master for every item of a chain that runs back to back from ``start``.
 
-    Items follow each other, so each one is checked on its own against its candidates; among
-    the free ones ``choose`` decides (default: the lowest id). None when an item has nobody.
+    Each item is checked on its own against its candidates (items of one visit don't block each
+    other), except that items running at the same time need different masters; among the free
+    ones ``choose`` decides (default: the lowest id). None when an item has nobody.
     """
-    if not timings or len(timings) != len(item_masters):
+    if not timings or len(timings) != len(item_masters) or timings[0].parallel:
         return None
     zone = salon_zone(timezone_name)
-    cursor = start
-    chosen = []
-    for timing, candidates in zip(timings, item_masters):
+    chosen: list[int] = []
+    group: list[int] = []
+    for timing, candidates, (offset, _end) in zip(timings, item_masters, timing_offsets(timings)):
+        if not timing.parallel:
+            group = []
+        cursor = start + timedelta(minutes=offset)
         free = [
             staff_id for staff_id in candidates
-            if chain_start_available(
+            if staff_id not in group and chain_start_available(
                 start=cursor, timings=[timing], timezone_name=timezone_name,
                 schedules=schedules, exceptions=exceptions, blocks=blocks, busy=busy,
                 staff_id=staff_id, lead_time_minutes=lead_time_minutes, now=now,
@@ -317,7 +335,7 @@ def pick_item_masters(
             return None
         day = cursor.replace(tzinfo=UTC).astimezone(zone).date()
         chosen.append(choose(free, day) if choose else min(free))
-        cursor += timedelta(minutes=max(1, timing.duration_minutes))
+        group.append(chosen[-1])
     return chosen
 
 

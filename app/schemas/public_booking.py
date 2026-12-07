@@ -149,6 +149,10 @@ class PublicBookingCreate(InputModel):
         None, min_length=1, max_length=20,
         description="A master per item of service_ids (null: any master who does that service); replaces staff_id",
     )
+    parallel: Optional[list[bool]] = Field(
+        None, min_length=1, max_length=20,
+        description="Per item of service_ids: runs together with the item before it (four hands); needs staff_ids",
+    )
     start: UtcDatetime
     full_name: str = Field(..., min_length=1, max_length=255)
     phone: Optional[str] = Field(None, max_length=50)
@@ -209,6 +213,16 @@ class PublicBookingCreate(InputModel):
         elif self.service_ids and self.staff_id is None:
             # a chain without staff_ids runs with one master, picked from the chain slots
             raise invalid("staff_required", "Choose a master for a chain of services")
+        if self.parallel is not None:
+            if self.staff_ids is None or len(self.parallel) != len(self.staff_ids) or self.parallel[0]:
+                raise invalid("staff_choice", "parallel needs staff_ids, one flag per item, and not on the first")
+            group: list[int] = []
+            for staff_id, together in zip(self.staff_ids, self.parallel):
+                group = group if together else []
+                if staff_id is not None and staff_id in group:
+                    raise invalid("staff_choice", "One master can't do two services at the same time")
+                if staff_id is not None:
+                    group.append(staff_id)
         if any(ord(char) < 32 or ord(char) == 127 for char in self.full_name):
             raise invalid("invalid_name", "The name can't contain line breaks or control characters")
         # a phone, an email or both - the salon needs at least one way to reach the guest

@@ -1,11 +1,12 @@
 """Ordered services inside one visit.
 
 The client sends only service ids (and optionally a master per item). The server snapshots
-name, price, duration and buffers, lays the items out back to back from the visit start,
+name, price, duration and buffers, lays the items out back to back from the visit start
+(an item marked ``parallel`` runs together with the one before it: "four hands"),
 and computes the one total stored in ``Visit.price``. Analytics, loyalty and payroll keep
 reading that total, so adding item rows never doubles revenue.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional, Sequence
@@ -37,6 +38,37 @@ class ChainLine:
     duration_minutes: int
     buffer_before_minutes: int = 0
     buffer_after_minutes: int = 0
+    parallel: bool = False  # starts together with the item before it, done by another master
+
+
+def layout(lines: Sequence[ChainLine]) -> list[tuple[int, int]]:
+    """Minutes from the visit start to each item's start and end.
+
+    Items run back to back; a parallel item starts with the group it joins, and the next
+    ordinary item waits until the longest item of that group is done.
+    """
+    out: list[tuple[int, int]] = []
+    group_start = group_end = 0
+    for line in lines:
+        if not (line.parallel and out):
+            group_start = group_end
+        end = group_start + max(1, line.duration_minutes)
+        group_end = max(group_end, end)
+        out.append((group_start, end))
+    return out
+
+
+def check_parallel(lines: Sequence[ChainLine]) -> None:
+    """A group of parallel items needs a different master for each of them."""
+    group: list[Optional[int]] = []
+    for index, line in enumerate(lines):
+        if line.parallel and index == 0:
+            raise ChainError("parallel_first_item", "The first service can't run together with a previous one")
+        if not line.parallel:
+            group = []
+        if line.specialist_id is not None and line.specialist_id in group:
+            raise ChainError("parallel_same_master", "One master can't do two services at the same time")
+        group.append(line.specialist_id)
 
 
 def money(value) -> Optional[Decimal]:
@@ -92,6 +124,16 @@ def lines_from_items(
     items: Sequence[VisitItemIn],
     default_specialist_id: int,
 ) -> list[ChainLine]:
+    lines = _lines_from_items(db, items, default_specialist_id)
+    check_parallel(lines)
+    return lines
+
+
+def _lines_from_items(
+    db: Session,
+    items: Sequence[VisitItemIn],
+    default_specialist_id: int,
+) -> list[ChainLine]:
     if not items:
         raise ChainError("items_required", "A visit needs at least one service")
     ids = {item.service_id for item in items}
@@ -104,9 +146,8 @@ def lines_from_items(
         service = services.get(item.service_id)
         if service is None:
             raise ChainError("service_not_found", "The selected service was not found")
-        lines.append(
-            service_line(service, item.specialist_id or default_specialist_id)
-        )
+        line = service_line(service, item.specialist_id or default_specialist_id)
+        lines.append(replace(line, parallel=bool(item.parallel)))
     return lines
 
 
@@ -119,14 +160,13 @@ def total_price(lines: Sequence[ChainLine]) -> Optional[Decimal]:
 
 
 def total_minutes(lines: Sequence[ChainLine]) -> int:
-    return sum(line.duration_minutes for line in lines)
+    """How long the whole visit runs (parallel items don't add up)."""
+    return max((end for _start, end in layout(lines)), default=0)
 
 
 def build_items(start: datetime, lines: Sequence[ChainLine]) -> list[VisitItem]:
     rows: list[VisitItem] = []
-    cursor = start
-    for position, line in enumerate(lines):
-        end = cursor + timedelta(minutes=max(1, line.duration_minutes))
+    for position, (line, (offset, finish)) in enumerate(zip(lines, layout(lines))):
         rows.append(
             VisitItem(
                 position=position,
@@ -137,11 +177,11 @@ def build_items(start: datetime, lines: Sequence[ChainLine]) -> list[VisitItem]:
                 duration_minutes=max(1, line.duration_minutes),
                 buffer_before_minutes=line.buffer_before_minutes,
                 buffer_after_minutes=line.buffer_after_minutes,
-                date_start=cursor,
-                date_end=end,
+                parallel=bool(line.parallel),
+                date_start=start + timedelta(minutes=offset),
+                date_end=start + timedelta(minutes=finish),
             )
         )
-        cursor = end
     return rows
 
 
@@ -165,10 +205,11 @@ def apply_chain(visit: Visit, lines: Sequence[ChainLine], start: datetime) -> No
     Existing rows are updated in place instead of delete+insert: a unique
     (visit_id, position) key would otherwise collide when the ORM inserts before deleting.
     """
+    check_parallel(lines)
     rows = build_items(start, lines)
     names = [line.service_name for line in lines if line.service_name]
     visit.date_start = start
-    visit.date_end = rows[-1].date_end
+    visit.date_end = max(row.date_end for row in rows)
     total = total_price(lines)
     visit.price = float(total) if total is not None else None
     visit.service_id = lines[0].service_id
@@ -195,6 +236,7 @@ def apply_chain(visit: Visit, lines: Sequence[ChainLine], start: datetime) -> No
             target.duration_minutes = row.duration_minutes
             target.buffer_before_minutes = row.buffer_before_minutes
             target.buffer_after_minutes = row.buffer_after_minutes
+            target.parallel = row.parallel
             target.date_start = row.date_start
             target.date_end = row.date_end
         else:

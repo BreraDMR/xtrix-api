@@ -25,11 +25,9 @@ def visit_slots(visit):
 
 
 def chain_slots(lines,start):
-    slots=[]
-    for line in lines:
-        end=start+timedelta(minutes=line.duration_minutes)
-        slots.append(ReleasedSlot(line.service_id,line.specialist_id,start,end));start=end
-    return tuple(slots)
+    from app.api.core.visit_chain import layout
+    return tuple(ReleasedSlot(line.service_id,line.specialist_id,start+timedelta(minutes=offset),start+timedelta(minutes=finish))
+                 for line,(offset,finish) in zip(lines,layout(lines)))
 
 
 def changed_slots(before,after,old_status,new_status):

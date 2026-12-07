@@ -12,6 +12,7 @@ from app.api.core import visitor_action_target as targets, visitor_reschedule_ta
 from app.api.core.visitor_action_facts import AuthorizedActionTarget, ServiceMasterPair, read_booking_manage_eligibility
 from app.api.core.visitor_cancel import _notification_facts
 from app.api.core.released_slots import ReleasedSlot,chain_slots
+from app.api.core.visit_chain import total_minutes
 from app.db.models.notification_outbox import NotificationOutbox
 from app.db.models.business import Business
 from app.db.models.visit import Visit
@@ -92,7 +93,7 @@ def _destination_window(business, lines, start, now):
         raise booking_manage_policy.BookingActionNotAllowed('public_slot_unavailable')
     zone = availability.salon_zone(business.timezone)
     first = start.replace(tzinfo=timezone.utc).astimezone(zone).date()
-    last = (start + timedelta(minutes=sum(line.duration_minutes for line in lines))).replace(
+    last = (start + timedelta(minutes=total_minutes(lines))).replace(
         tzinfo=timezone.utc).astimezone(zone).date()
     allowed_first, allowed_last, _ = availability.booking_window(
         first, last, business.timezone, business.booking_horizon_days, now=now)
