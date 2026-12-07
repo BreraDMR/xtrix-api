@@ -988,6 +988,20 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Salon może mieć najwyżej 200 zasobów",
         "de": "Ein Salon kann höchstens 200 Ressourcen haben",
     },
+    "group_full": {
+        "en": "This class has no free seats left",
+        "ru": "В этом занятии не осталось свободных мест",
+        "cs": "Na této lekci už nejsou volná místa",
+        "pl": "Na tych zajęciach nie ma już wolnych miejsc",
+        "de": "Für diesen Kurs sind keine Plätze mehr frei",
+    },
+    "group_alone": {
+        "en": "A group class is booked on its own, not together with other services",
+        "ru": "Групповое занятие записывается отдельно, не вместе с другими услугами",
+        "cs": "Skupinová lekce se rezervuje samostatně, ne spolu s jinými službami",
+        "pl": "Zajęcia grupowe rezerwuje się osobno, nie razem z innymi usługami",
+        "de": "Ein Gruppenkurs wird einzeln gebucht, nicht zusammen mit anderen Leistungen",
+    },
     "resource_busy": {
         "en": "A room or device this service needs is taken at that time",
         "ru": "Кабинет или оборудование для этой услуги в это время заняты",

@@ -67,12 +67,17 @@ def _fits(mine: Sequence[Block], others: Sequence[Block], quantity: int) -> bool
 
 
 def _used(db: Session, resource_ids: Sequence[int], start: datetime, end: datetime,
-          exclude_visit_id: Optional[int] = None) -> dict[int, list[Block]]:
-    """Blocks other visits hold on each resource around [start, end)."""
+          exclude_visit_id: Optional[int] = None, group_key: Optional[str] = None) -> dict[int, list[Block]]:
+    """Blocks other visits hold on each resource around [start, end).
+
+    A group session holds its room once, however many clients it has; ``group_key`` is the
+    session being joined, which already counts as ours.
+    """
     if not resource_ids:
         return {}
     query = (
-        db.query(ServiceResource.resource_id, VisitItem.visit_id, VisitItem.service_id, VisitItem.date_start,
+        db.query(ServiceResource.resource_id, VisitItem.visit_id, VisitItem.group_key, VisitItem.service_id,
+                 VisitItem.date_start,
                  VisitItem.date_end, VisitItem.buffer_before_minutes, VisitItem.buffer_after_minutes)
         .join(VisitItem, VisitItem.service_id == ServiceResource.service_id)
         .join(Visit, Visit.id == VisitItem.visit_id)
@@ -88,9 +93,18 @@ def _used(db: Session, resource_ids: Sequence[int], start: datetime, end: dateti
     )
     if exclude_visit_id is not None:
         query = query.filter(VisitItem.visit_id != exclude_visit_id)
-    grouped: dict[tuple[int, int], list[ItemSpan]] = {}
-    for resource_id, visit_id, service_id, item_start, item_end, before, after in query.all():
-        grouped.setdefault((resource_id, visit_id), []).append((service_id, item_start, item_end, before, after))
+    if group_key is not None:
+        query = query.filter(or_(VisitItem.group_key.is_(None), VisitItem.group_key != group_key))
+    grouped: dict[tuple[int, object], list[ItemSpan]] = {}
+    sessions: set[tuple[int, str]] = set()
+    for resource_id, visit_id, session, service_id, item_start, item_end, before, after in query.all():
+        if session is not None:
+            # one block per session, not per client
+            if (resource_id, session) in sessions:
+                continue
+            sessions.add((resource_id, session))
+        grouped.setdefault((resource_id, session or visit_id), []).append(
+            (service_id, item_start, item_end, before, after))
     out: dict[int, list[Block]] = {}
     for (resource_id, _visit_id), spans in grouped.items():
         out.setdefault(resource_id, []).extend(
@@ -100,7 +114,7 @@ def _used(db: Session, resource_ids: Sequence[int], start: datetime, end: dateti
 
 
 def check(db: Session, spans: Sequence[ItemSpan], *, masters: Iterable[int] = (),
-          exclude_visit_id: Optional[int] = None, lock: bool = True) -> bool:
+          exclude_visit_id: Optional[int] = None, lock: bool = True, group_key: Optional[str] = None) -> bool:
     """Whether one visit with these items fits every resource it takes.
 
     Writers pass ``lock``: the visit's masters are locked first (the same keys the visit rows
@@ -120,7 +134,7 @@ def check(db: Session, spans: Sequence[ItemSpan], *, masters: Iterable[int] = ()
     for resource_id in resource_ids:
         mine = _blocks([span for span in spans if resource_id in need.get(span[0], ())])
         used = _used(db, [resource_id], min(block[0] for block in mine), max(block[1] for block in mine),
-                     exclude_visit_id).get(resource_id, [])
+                     exclude_visit_id, group_key).get(resource_id, [])
         if not _fits(mine, used, quantity.get(resource_id, 1)):
             return False
     return True

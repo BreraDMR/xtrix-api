@@ -25,7 +25,9 @@ from app.api.core.availability import (
 )
 from app.api.core.clock import utcnow
 from app.api.core import attendance, campaign_service, notification_events, service_payment_service as payments, visit_currency
-from app.api.core.visit_chain import ChainError, apply_chain, layout, service_line, spans_for, total_minutes
+from app.api.core.visit_chain import (
+    ChainError, apply_chain, group_key, layout, service_line, spans_for, total_minutes,
+)
 from app.api.crud import crud_public_booking
 from app.db.models.public_booking import PublicBookingRequest
 from app.db.models.business import Business
@@ -174,7 +176,11 @@ def _chain_is_free(db: Session, business, services, staff_id: int, start) -> boo
 
 
 def snapshot_chain_is_free(db: Session, business, lines, start, exclude_visit_id=None) -> bool:
-    """Use the booked durations and buffers when moving an existing appointment."""
+    """Use the booked durations and buffers when moving an existing appointment.
+
+    A group class may join the session already running at ``start`` (its seats are checked on write).
+    """
+    session = group_key(lines[0], start) if len(lines) == 1 else None
     zone = salon_zone(business.timezone)
     local_start = start.replace(tzinfo=timezone.utc).astimezone(zone)
     local_end = (
@@ -190,7 +196,7 @@ def snapshot_chain_is_free(db: Session, business, lines, start, exclude_visit_id
         return False
     schedules, exceptions, blocks, busy = crud_public_booking.availability_sources(
         db, sorted({line.specialist_id for line in lines}), first, last, business.timezone,
-        exclude_visit_id=exclude_visit_id,
+        exclude_visit_id=exclude_visit_id, ignore_group_key=session,
     )
     for line, (offset, _end) in zip(lines, layout(lines)):
         if not chain_start_available(
@@ -203,7 +209,8 @@ def snapshot_chain_is_free(db: Session, business, lines, start, exclude_visit_id
         ):
             return False
     from app.api.core import resources
-    return resources.check(db, spans_for(lines, start), exclude_visit_id=exclude_visit_id, lock=False)
+    return resources.check(db, spans_for(lines, start), exclude_visit_id=exclude_visit_id, lock=False,
+                           group_key=session)
 
 
 def item_candidates(db: Session, business_id: int, services, staff_ids) -> list[list[int]]:

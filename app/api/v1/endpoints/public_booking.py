@@ -288,6 +288,13 @@ def list_public_slots(
     slots = _without_busy_resources(db, [service], [ChainTiming(
         service.duration_minutes, service.buffer_before_minutes or 0, service.buffer_after_minutes or 0,
     )], slots, first, last)
+    # a group class also offers the sessions already running with seats left (they hold their room)
+    taken = {slot.start for slot in slots}
+    slots = sorted(
+        [*slots, *(slot for slot in _open_sessions(db, business, service, master_ids, first, last, now)
+                   if slot.start not in taken)],
+        key=lambda slot: (slot.start, slot.staff_id),
+    )
 
     by_day: dict[date, list[PublicSlotOut]] = {first + timedelta(days=offset): [] for offset in range((last - first).days + 1)}
     for slot in slots:
@@ -445,6 +452,47 @@ def _item_master_slots(db, business, services, staff_ids, parallel, date_from, d
         timezone=business.timezone,
         days=[PublicDaySlotsOut(date=day, slots=by_day[day]) for day in sorted(by_day)],
     )
+
+
+def _open_sessions(db: Session, business, service, master_ids, first: date, last: date, now) -> list:
+    """Group sessions of this service between first and last that still have seats (H5)."""
+    seats = service.capacity or 1
+    if seats <= 1 or not master_ids:
+        return []
+    from datetime import datetime, time as day_time, timezone as tz
+
+    from sqlalchemy import func, or_
+
+    from app.api.core.availability import AvailableSlot, salon_zone
+    from app.db.models.visit import Visit
+    from app.db.models.visit_item import VisitItem
+
+    zone = salon_zone(business.timezone)
+    window_start = datetime.combine(first, day_time.min, tzinfo=zone).astimezone(tz.utc).replace(tzinfo=None)
+    window_end = datetime.combine(last + timedelta(days=1), day_time.min, tzinfo=zone).astimezone(tz.utc).replace(tzinfo=None)
+    current = now.astimezone(tz.utc).replace(tzinfo=None) if now.tzinfo else now
+    earliest = max(window_start, current + timedelta(minutes=max(0, business.booking_lead_time_minutes or 0)))
+    rows = (
+        db.query(VisitItem.specialist_id, VisitItem.date_start, func.count(func.distinct(VisitItem.visit_id)))
+        .join(Visit, Visit.id == VisitItem.visit_id)
+        .filter(
+            VisitItem.service_id == service.id,
+            VisitItem.group_key.isnot(None),
+            VisitItem.specialist_id.in_(master_ids),
+            Visit.deleted_at.is_(None),
+            Visit.archived_at.is_(None),
+            or_(Visit.status.is_(None), Visit.status != "cancelled"),
+            VisitItem.date_start >= earliest,
+            VisitItem.date_start < window_end,
+        )
+        .group_by(VisitItem.specialist_id, VisitItem.date_start)
+        .all()
+    )
+    return [
+        AvailableSlot(day=start.replace(tzinfo=tz.utc).astimezone(zone).date(), start=start, staff_id=staff_id)
+        for staff_id, start, count in rows
+        if count < seats
+    ]
 
 
 @router.post(

@@ -35,7 +35,7 @@ _PARENT = ('id', 'business_id', 'client_id', 'specialist_id', 'service_id', 'ser
            'status', 'date_start', 'date_end', 'price', 'currency_snapshot')
 _ITEM = ('id', 'position', 'service_id', 'specialist_id', 'service_name', 'price',
          'duration_minutes', 'buffer_before_minutes', 'buffer_after_minutes', 'date_start', 'date_end',
-         'parallel')
+         'parallel', 'group_key')
 
 
 def _snapshot(db, account_id, visit_id):
@@ -75,7 +75,7 @@ def _lines(signature):
             raise RescheduleUnavailable('Stored booking chain is inconsistent')
         lines.append(ChainLine(row['service_id'], row['specialist_id'], row['service_name'],
             row['price'], duration, row['buffer_before_minutes'], row['buffer_after_minutes'],
-            bool(row['parallel'])))
+            bool(row['parallel']), row['group_key'] is not None))
     # back to back, except items that run together with the one before them
     start = p['date_start']
     offsets = layout(lines)

@@ -85,6 +85,7 @@ def existing_lines(visit: Visit) -> list[ChainLine]:
                 buffer_before_minutes=max(0, item.buffer_before_minutes or 0),
                 buffer_after_minutes=max(0, item.buffer_after_minutes or 0),
                 parallel=bool(item.parallel),
+                group=item.group_key is not None,
             )
             for item in sorted(visit.items, key=lambda row: row.position)
         ]
@@ -110,10 +111,11 @@ def _business_for_visit(db: Session, specialist_id: int, business_id: Optional[i
 
 
 def assert_no_conflict(db: Session, intervals, exclude_id: Optional[int] = None) -> None:
-    for specialist_id, start, end in intervals:
+    for specialist_id, start, end, *rest in intervals:
         if specialist_id is None:
             continue
-        if find_overlapping_visit(db, specialist_id, start, end, exclude_id):
+        # clients of one group session share the master's time
+        if find_overlapping_visit(db, specialist_id, start, end, exclude_id, group_key=rest[0] if rest else None):
             raise ChainError("time_slot_taken", "This time is already booked")
 
 
@@ -672,7 +674,8 @@ def list_visits(
         else:
             raise
     return items, total
-def find_overlapping_visit(db: Session, specialist_id: int, start, end, exclude_id: Optional[int] = None):
+def find_overlapping_visit(db: Session, specialist_id: int, start, end, exclude_id: Optional[int] = None,
+                           group_key: Optional[str] = None):
     """A specialist can't be in two places at once.
 
     Production visits are represented by their items, so a master change inside a chain is
@@ -695,6 +698,8 @@ def find_overlapping_visit(db: Session, specialist_id: int, start, end, exclude_
     )
     if exclude_id:
         item_query = item_query.filter(Visit.id != exclude_id)
+    if group_key is not None:
+        item_query = item_query.filter(or_(VisitItem.group_key.is_(None), VisitItem.group_key != group_key))
     for item in item_query.all():
         occupied_start = item.date_start - timedelta(minutes=max(0, item.buffer_before_minutes or 0))
         occupied_end = item.date_end + timedelta(minutes=max(0, item.buffer_after_minutes or 0))

@@ -128,6 +128,9 @@ def reschedule_visit(db: Session, raw_session: str | None, visit_id: int,
         if not _slot_free(db, business, locked, new_start, visit_id):
             raise booking_manage_policy.BookingActionNotAllowed('public_slot_unavailable')
         _allowed(db, raw_session, locked, original, new_start)
+        if any(line.group for line in locked.lines):
+            # a group class moves through the salon or the booking link, which re-key the session
+            raise booking_manage_policy.BookingActionNotAllowed('public_slot_unavailable')
         # rooms and equipment (H5): checked again under their locks, the rows are moved directly below
         from app.api.core import resources
         from app.api.core.visit_chain import spans_for

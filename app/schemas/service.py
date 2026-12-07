@@ -14,6 +14,7 @@ class ServiceBase(BaseModel):
     buffer_after_minutes: BufferMinutes = Field(0, description="Reserved time after the visit, minutes")
     price: Optional[Money] = None
     is_active: Optional[bool] = True
+    capacity: int = Field(1, ge=1, le=200, description="Seats; more than one makes it a group class (one session, several clients)")
 class ServiceCreate(InputModel, ServiceBase):
     specialist_id: int  
     specialist_ids: Optional[List[int]] = Field(None, description="IDs of specialists who provide this service")
@@ -26,6 +27,7 @@ class ServiceUpdate(InputModel):
     buffer_after_minutes: BufferMinutes = 0
     price: Optional[Money] = None
     is_active: Optional[bool] = None
+    capacity: Optional[int] = Field(None, ge=1, le=200, description="Seats of a group class; 1 for an ordinary service")
     specialist_id: Optional[int] = None
     specialist_ids: Optional[List[int]] = Field(None, description="IDs of specialists who provide this service")
 class SpecialistBrief(BaseModel):

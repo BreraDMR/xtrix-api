@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional, Sequence
 
-from sqlalchemy import text
+from sqlalchemy import or_, text
 from sqlalchemy.orm import Session, object_session
 
 from app.db.models.service import Service
@@ -39,6 +39,7 @@ class ChainLine:
     buffer_before_minutes: int = 0
     buffer_after_minutes: int = 0
     parallel: bool = False  # starts together with the item before it, done by another master
+    group: bool = False  # a group class (H5): clients share one session of the master
 
 
 def layout(lines: Sequence[ChainLine]) -> list[tuple[int, int]]:
@@ -58,8 +59,17 @@ def layout(lines: Sequence[ChainLine]) -> list[tuple[int, int]]:
     return out
 
 
+def group_key(line: ChainLine, start: datetime) -> Optional[str]:
+    """The session a group-class item belongs to: the service, the master and the start."""
+    if not line.group:
+        return None
+    return f"{line.service_id}:{line.specialist_id}@{start:%Y-%m-%dT%H:%M}"
+
+
 def check_parallel(lines: Sequence[ChainLine]) -> None:
-    """A group of parallel items needs a different master for each of them."""
+    """A group of parallel items needs a different master for each of them; a group class goes alone."""
+    if len(lines) > 1 and any(line.group for line in lines):
+        raise ChainError("group_alone", "A group class is booked on its own, not together with other services")
     group: list[Optional[int]] = []
     for index, line in enumerate(lines):
         if line.parallel and index == 0:
@@ -96,6 +106,7 @@ def service_line(service: Service, specialist_id: Optional[int]) -> ChainLine:
         duration_minutes=int(service.duration_minutes),
         buffer_before_minutes=max(0, service.buffer_before_minutes or 0),
         buffer_after_minutes=max(0, service.buffer_after_minutes or 0),
+        group=(getattr(service, "capacity", 1) or 1) > 1,
     )
 
 
@@ -178,6 +189,7 @@ def build_items(start: datetime, lines: Sequence[ChainLine]) -> list[VisitItem]:
                 buffer_before_minutes=line.buffer_before_minutes,
                 buffer_after_minutes=line.buffer_after_minutes,
                 parallel=bool(line.parallel),
+                group_key=group_key(line, start + timedelta(minutes=offset)),
                 date_start=start + timedelta(minutes=offset),
                 date_end=start + timedelta(minutes=finish),
             )
@@ -188,15 +200,35 @@ def build_items(start: datetime, lines: Sequence[ChainLine]) -> list[VisitItem]:
 def item_intervals(
     start: datetime, lines: Sequence[ChainLine], with_buffers: bool = True
 ) -> list[tuple[Optional[int], datetime, datetime]]:
-    """(specialist_id, occupied start, occupied end) for conflict checks."""
+    """(specialist_id, occupied start, occupied end, group session) for conflict checks."""
     intervals = []
     for row in build_items(start, lines):
         before = timedelta(minutes=row.buffer_before_minutes) if with_buffers else timedelta()
         after = timedelta(minutes=row.buffer_after_minutes) if with_buffers else timedelta()
         intervals.append(
-            (row.specialist_id, row.date_start - before, row.date_end + after)
+            (row.specialist_id, row.date_start - before, row.date_end + after, row.group_key)
         )
     return intervals
+
+
+def _check_seats(session: Session, row: VisitItem, visit_id: Optional[int]) -> None:
+    """A group session takes no more clients than the service has seats (under the session lock)."""
+    session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))"), {"key": f"group:{row.group_key}"})
+    seats = session.query(Service.capacity).filter(Service.id == row.service_id).scalar() or 1
+    taken = (
+        session.query(VisitItem.visit_id)
+        .join(Visit, Visit.id == VisitItem.visit_id)
+        .filter(
+            VisitItem.group_key == row.group_key,
+            Visit.deleted_at.is_(None),
+            Visit.archived_at.is_(None),
+            or_(Visit.status.is_(None), Visit.status != "cancelled"),
+        )
+    )
+    if visit_id is not None:
+        taken = taken.filter(VisitItem.visit_id != visit_id)
+    if taken.distinct().count() >= seats:
+        raise ChainError("group_full", "This class has no free seats left")
 
 
 def spans_for(lines: Sequence[ChainLine], start: datetime):
@@ -237,7 +269,10 @@ def apply_chain(visit: Visit, lines: Sequence[ChainLine], start: datetime, db: O
         # rooms and equipment the services take (H5), locked after the masters
         from app.api.core import resources
         with session.no_autoflush:
-            if not resources.check(session, resources.spans_of(rows), masters=masters, exclude_visit_id=visit.id):
+            if rows[0].group_key:
+                _check_seats(session, rows[0], visit.id)
+            if not resources.check(session, resources.spans_of(rows), masters=masters, exclude_visit_id=visit.id,
+                                   group_key=rows[0].group_key):
                 raise ChainError("resource_busy", "A room or device this service needs is taken at that time")
     for position, row in enumerate(rows):
         if position < len(existing):
@@ -251,6 +286,7 @@ def apply_chain(visit: Visit, lines: Sequence[ChainLine], start: datetime, db: O
             target.buffer_before_minutes = row.buffer_before_minutes
             target.buffer_after_minutes = row.buffer_after_minutes
             target.parallel = row.parallel
+            target.group_key = row.group_key
             target.date_start = row.date_start
             target.date_end = row.date_end
         else:

@@ -20210,6 +20210,14 @@
             "title": "Buffer Before Minutes",
             "type": "integer"
           },
+          "capacity": {
+            "default": 1,
+            "description": "Seats; more than one makes it a group class (one session, several clients)",
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Capacity",
+            "type": "integer"
+          },
           "category": {
             "anyOf": [
               {
@@ -20322,6 +20330,14 @@
             "maximum": 1440.0,
             "minimum": 0.0,
             "title": "Buffer Before Minutes",
+            "type": "integer"
+          },
+          "capacity": {
+            "default": 1,
+            "description": "Seats; more than one makes it a group class (one session, several clients)",
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Capacity",
             "type": "integer"
           },
           "category": {
@@ -20700,6 +20716,20 @@
             "minimum": 0.0,
             "title": "Buffer Before Minutes",
             "type": "integer"
+          },
+          "capacity": {
+            "anyOf": [
+              {
+                "maximum": 200.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seats of a group class; 1 for an ordinary service",
+            "title": "Capacity"
           },
           "category": {
             "anyOf": [
