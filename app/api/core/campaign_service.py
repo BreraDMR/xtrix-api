@@ -100,6 +100,7 @@ def record_consent(
         )
     )
     db.execute(stmt)
+    _journal(db, business_id, client_id, channel, "subscribed", source, source_ref, now=now)
     return (
         db.query(MarketingConsent)
         .filter(
@@ -109,6 +110,21 @@ def record_consent(
         )
         .one()
     )
+
+
+# the consent text the client ticked, by where it was ticked (translation keys of the web)
+CONSENT_WORDING = {"public_booking": "booking.marketingConsent", "waitlist": "booking.marketingConsent"}
+
+
+def _journal(db: Session, business_id: int, client_id: int, channel: str, action: str, source: str,
+             source_ref: Optional[str] = None, campaign_id: Optional[int] = None,
+             now: Optional[datetime] = None) -> None:
+    """D6: every opt-in and opt-out goes into the journal next to the consent's current state."""
+    from app.db.models.marketing_consent_event import MarketingConsentEvent
+    db.add(MarketingConsentEvent(
+        business_id=business_id, client_id=client_id, channel=channel, action=action, source=source,
+        source_ref=source_ref, wording=CONSENT_WORDING.get(source) if action == "subscribed" else None,
+        campaign_id=campaign_id or None, created_at=now or utcnow()))
 
 
 def revoke_consent(
@@ -127,6 +143,8 @@ def revoke_consent(
     consent.revoked_source = source
     consent.revoked_campaign_id = campaign_id
     consent.updated_at = now
+    _journal(db, consent.business_id, consent.client_id, consent.channel, "unsubscribed", source,
+             campaign_id=campaign_id, now=now)
     db.flush()
     return consent
 

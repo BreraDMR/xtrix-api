@@ -142,6 +142,18 @@ class MarketingConsentOut(BaseModel):
     revoked_source: Optional[str] = None
 
 
+class MarketingConsentEventOut(BaseModel):
+    """One opt-in or opt-out (D6)."""
+    action: Literal["subscribed", "unsubscribed"]
+    channel: str
+    source: str
+    source_ref: Optional[str] = None
+    wording: Optional[str] = Field(None, description="Translation key of the consent text the client ticked")
+    campaign_id: Optional[int] = None
+    created_at: UtcDatetime
+    model_config = ConfigDict(from_attributes=True)
+
+
 class PublicUnsubscribeOut(BaseModel):
     business_name: str
     email: str
