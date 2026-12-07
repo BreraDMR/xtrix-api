@@ -25,7 +25,7 @@ def test_downgrade_refuses_while_a_salon_has_channel_keys(db):
             command.downgrade(config, "0108_invoice_bank_transfer")
         with db.get_bind().connect() as conn:
             assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() \
-                == "0128_client_segments"
+                == "0129_campaign_audience_filters"
     finally:
         db.rollback()
         command.upgrade(config, "head")
