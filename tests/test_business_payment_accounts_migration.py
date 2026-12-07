@@ -23,7 +23,7 @@ def test_downgrade_refuses_while_a_salon_has_an_account(db):
         with pytest.raises(DBAPIError):
             command.downgrade(config, "0101_telegram_login_codes")
         with db.get_bind().connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0131_marketing_consent_events"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0132_visit_reviews"
     finally:
         db.rollback()
         command.upgrade(config, "head")

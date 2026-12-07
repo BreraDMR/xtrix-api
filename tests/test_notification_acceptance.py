@@ -129,7 +129,9 @@ def test_settings_are_off_by_default_and_never_show_provider_secrets(client, mak
     assert current["provider_ready"] is True
     assert SECRET not in response.text and "smtp.test.invalid" not in response.text
     assert set(current) == {"channel", "reminder_time", "is_enabled", "provider_ready", "available_channels",
-                            "birthday_greetings_enabled", "visit_followups_enabled", "crm_visit_messages_enabled"}
+                            "birthday_greetings_enabled", "visit_followups_enabled", "crm_visit_messages_enabled",
+                            "review_requests_enabled", "google_review_url"}
+    assert current["review_requests_enabled"] is False and current["google_review_url"] is None
 
 
 def test_switch_cannot_be_turned_on_without_a_provider(client, make_user, headers_for, monkeypatch):
