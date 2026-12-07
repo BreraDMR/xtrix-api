@@ -9,6 +9,7 @@ class Service(Base):
             "buffer_before_minutes >= 0 AND buffer_after_minutes >= 0",
             name="ck_service_buffers_non_negative",
         ),
+        CheckConstraint("capacity >= 1", name="ck_services_capacity"),
     )
     id = Column(Integer, primary_key=True, index=True)
     specialist_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)  
@@ -20,6 +21,8 @@ class Service(Base):
     # time around the visit reserved on the calendar, 0 keeps legacy services as they were
     buffer_before_minutes = Column(Integer, nullable=False, default=0, server_default="0")
     buffer_after_minutes = Column(Integer, nullable=False, default=0, server_default="0")
+    # H5: seats; more than one makes it a group class whose clients share one session
+    capacity = Column(Integer, nullable=False, default=1, server_default="1")
     price = Column(Float, nullable=True, index=True)
     is_active = Column(Boolean, default=True, index=True)
     created_at = Column(DateTime, default=utcnow, index=True)

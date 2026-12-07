@@ -34,6 +34,8 @@ class VisitItem(Base):
     buffer_after_minutes = Column(Integer, nullable=False, default=0, server_default="0")
     # "four hands": starts together with the item before it, with another master
     parallel = Column(Boolean, nullable=False, default=False, server_default=false())
+    # H5: the group session ("service:master@start") of a group class; items of one session may overlap
+    group_key = Column(String(80), nullable=True, index=True)
     date_start = Column(DateTime, nullable=False, index=True)
     date_end = Column(DateTime, nullable=False, index=True)
 
