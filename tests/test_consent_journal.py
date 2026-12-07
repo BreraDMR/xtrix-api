@@ -65,3 +65,25 @@ def test_the_journal_stays_in_its_salon(client, db, make_user, headers_for):
     staff = headers_for(db.get(User, employee["employee_user_id"]))
     # as the consent itself: the owner's
     assert client.get(f"/businesses/me/clients/{first['client_id']}/marketing-consent/history", headers=staff).status_code == 403
+
+
+def test_merging_a_duplicate_moves_its_consent_history_and_undo_puts_it_back(client, db, make_user, headers_for):
+    salon = _salon(client, make_user, headers_for, "Journalmerge")
+    h, bid, keep = salon["headers"], salon["business_id"], salon["client_id"]
+    dup = client.post("/clients/", json={"full_name": "Journalmerge Client", "contact_email": "journalmerge2@example.com"},
+                      headers=h).json()["id"]
+    consent = campaign_service.record_consent(db, business_id=bid, client_id=dup, source="public_booking", source_ref="8")
+    campaign_service.revoke_consent(db, consent, source="unsubscribe_link")
+    db.commit()
+
+    merged = client.post("/businesses/me/client-duplicates/merge", json={"keep": keep, "merge": dup}, headers=h)
+    assert merged.status_code == 200, merged.text
+    history = client.get(f"/businesses/me/clients/{keep}/marketing-consent/history", headers=h).json()
+    assert [(e["action"], e["source"]) for e in history] == [("unsubscribed", "unsubscribe_link"),
+                                                             ("subscribed", "public_booking")]
+
+    undone = client.post(f"/businesses/me/client-duplicates/merges/{merged.json()['id']}/undo", headers=h)
+    assert undone.status_code == 200, undone.text
+    db.expire_all()
+    assert db.query(MarketingConsentEvent).filter_by(business_id=bid, client_id=dup).count() == 2
+    assert db.query(MarketingConsentEvent).filter_by(business_id=bid, client_id=keep).count() == 0
