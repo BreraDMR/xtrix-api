@@ -170,7 +170,7 @@ def test_downgrade_refuses_while_a_salon_switched_something(db, client, ab):
         with pytest.raises(DBAPIError):
             command.downgrade(config, "0097_contacts_client_contacts")
         with db.get_bind().connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0130_client_merges"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0131_marketing_consent_events"
     finally:
         db.rollback()
         command.upgrade(config, "head")
