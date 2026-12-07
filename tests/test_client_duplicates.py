@@ -28,12 +28,23 @@ def _groups(client, headers):
     return {(group["reason"], frozenset(item["id"] for item in group["clients"])) for group in response.json()}
 
 
-def test_finds_duplicates_by_phone_email_and_name_with_birthday(client, make_user, headers_for):
+def _local_phone(db, client_id, phone):
+    # the API takes +country numbers only; a bare local one comes from an import
+    from app.db.models.client import Client
+    db.get(Client, client_id).contact_phone = phone
+    db.commit()
+
+
+def test_finds_duplicates_by_phone_email_and_name_with_birthday(client, db, make_user, headers_for):
     salon = _salon(client, make_user, headers_for, "Dupfind")
-    a = _client(client, salon, full_name="Jana Nova", contact_phone="+420 777 123 456")
-    b = _client(client, salon, full_name="Jana N.", contact_phone="777123456")
+    a = _client(client, salon, full_name="Jana Nova", contact_phone="+420777123456")
+    b = _client(client, salon, full_name="Jana N.")
+    _local_phone(db, b, "777 123 456")
     c = _client(client, salon, full_name="Olga Kral", contact_email="Olga@Example.com")
-    d = _client(client, salon, full_name="Olga K", contact_email="olga@example.com ")
+    d = _client(client, salon, full_name="Olga K")
+    from app.db.models.client import Client
+    db.get(Client, d).contact_email = "olga@example.com "   # an old card: the API refuses a second one today
+    db.commit()
     e = _client(client, salon, full_name="Eva  Mala", birth_date="1990-05-01")
     f = _client(client, salon, full_name="eva mala", birth_date="1990-05-01")
     _client(client, salon, full_name="Eva Mala", birth_date="1991-05-01")      # same name, another birthday
@@ -46,7 +57,8 @@ def test_preview_says_what_moves_and_what_clashes(client, db, make_user, headers
     salon = _salon(client, make_user, headers_for, "Duppreview")
     h = salon["headers"]
     keep = _client(client, salon, full_name="Keep Me", contact_phone="+420777100200")
-    dup = _client(client, salon, full_name="Dup Me", contact_phone="777100200", contact_email="dup@example.com")
+    dup = _client(client, salon, full_name="Dup Me", contact_email="dup@example.com")
+    _local_phone(db, dup, "777100200")
     client.put(f"/clients/{keep}/profile", json={"tags": ["vip"]}, headers=h)
     client.put(f"/clients/{dup}/profile", json={"tags": ["VIP", "blonde"]}, headers=h)
     client.post(f"/clients/{dup}/notes", json={"body": "Allergic to latex"}, headers=h)
