@@ -53,6 +53,30 @@ router = APIRouter()
 settings_router = APIRouter()
 
 
+def _without_busy_resources(db: Session, services, timings, slots, first: date, last: date):
+    """Drop starts where a room or device the services take is full (H5)."""
+    from datetime import datetime, time as day_time
+
+    from app.api.core import resources
+    from app.api.core.availability import timing_offsets
+
+    fits = resources.slot_filter(
+        db, [service.id for service in services],
+        datetime.combine(first - timedelta(days=1), day_time.min), datetime.combine(last + timedelta(days=2), day_time.min),
+    )
+    if fits is None:
+        return slots
+    offsets = timing_offsets(timings)
+    return [
+        slot for slot in slots
+        if fits([
+            (service.id, slot.start + timedelta(minutes=offset), slot.start + timedelta(minutes=finish),
+             timing.buffer_before_minutes, timing.buffer_after_minutes)
+            for service, timing, (offset, finish) in zip(services, timings, offsets)
+        ])
+    ]
+
+
 def _resolve_published(db: Session, slug: str, locale: str) -> tuple[PublicBookingSettings, Business]:
     """One answer for unknown and disabled links: neither reveals that the salon exists."""
     settings = crud_public_booking.get_enabled_by_slug(db, normalize_slug(slug))
@@ -261,6 +285,9 @@ def list_public_slots(
         )
     else:
         slots = slots_for(master_ids)
+    slots = _without_busy_resources(db, [service], [ChainTiming(
+        service.duration_minutes, service.buffer_before_minutes or 0, service.buffer_after_minutes or 0,
+    )], slots, first, last)
 
     by_day: dict[date, list[PublicSlotOut]] = {first + timedelta(days=offset): [] for offset in range((last - first).days + 1)}
     for slot in slots:
@@ -364,6 +391,7 @@ def list_public_chain_slots(
         busy=busy,
         now=now,
     )
+    slots = _without_busy_resources(db, services, timings, slots, first, last)
 
     by_day: dict[date, list[PublicSlotOut]] = {
         first + timedelta(days=offset): []
@@ -407,6 +435,7 @@ def _item_master_slots(db, business, services, staff_ids, parallel, date_from, d
         now=now,
         choose=lambda ids, day: booking_service.least_loaded(ids, busy, day, business.timezone),
     )
+    slots = _without_busy_resources(db, services, booking_service.chain_timings(services, parallel), slots, first, last)
     by_day: dict[date, list[PublicSlotOut]] = {
         first + timedelta(days=offset): [] for offset in range((last - first).days + 1)
     }

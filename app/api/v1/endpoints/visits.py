@@ -44,7 +44,7 @@ def _visit_response(visit, include_financials: bool):
 
 
 def _chain_error(exc: ChainError, locale: str):
-    status = 409 if exc.code == "time_slot_taken" else 422
+    status = 409 if exc.code in ("time_slot_taken", "resource_busy") else 422
     raise HTTPException(
         status_code=status,
         detail={"code": exc.code, "message": _(exc.code, locale)},

@@ -210,7 +210,7 @@ def create_visit(
         status=data.get("status") or "planned",
         payment_method=data.get("payment_method"),
     )
-    apply_chain(visit, lines, data["date_start"])
+    apply_chain(visit, lines, data["date_start"], db=db)
     try:
         db.add(visit)
         db.flush()
@@ -301,7 +301,7 @@ def update_visit(
                         raise visit_settlement_guard.VisitPriceChangeBlocked('visit_price_currency_explicit_required')
                 start = data.get("date_start") or visit.date_start
                 assert_no_conflict(db, item_intervals(start, lines), exclude_id=visit.id)
-                apply_chain(visit, lines, start)
+                apply_chain(visit, lines, start, db=db)
                 if same_chain and not explicit_price:
                     visit.price = before["price"]
 

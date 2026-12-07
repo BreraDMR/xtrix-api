@@ -17,7 +17,7 @@ from app.api.core import public_booking_service as booking_service
 from app.api.core.clock import utcnow
 from app.api.core.i18n import _
 from app.api.crud import crud_public_booking, crud_visit
-from app.api.core.visit_chain import apply_chain
+from app.api.core.visit_chain import ChainError, apply_chain
 from app.api.core.visit_event_keys import cancellation_event_key
 from app.api.middleware.rate_limit import (
     PUBLIC_BOOKING_MANAGE_ACTION_LIMIT,
@@ -171,7 +171,11 @@ def reschedule_managed_booking(
     release_event_key = (
         f"visit:{visit.id}:rescheduled:{previous_start.isoformat()}>{new_start.isoformat()}:{utcnow().isoformat()}"
     )
-    apply_chain(visit, lines, new_start)
+    try:
+        apply_chain(visit, lines, new_start)
+    except ChainError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=_("public_slot_unavailable", locale))
     db.add(
         VisitEvent(
             business_id=visit.business_id,

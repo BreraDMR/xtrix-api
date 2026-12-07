@@ -15,7 +15,7 @@ from app.api.v1.endpoints import (
     questionnaire_answers, questionnaire_attachments, public_booking_manage, service_payments,
     notification_settings, notification_deliveries, business_features, password_reset, client_portal, waitlist, gifts,
     campaigns, reviews, visit_series, calendar_feed, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push, telegram, platform, payment_connect,
-    channel_accounts, message_templates, salon_telegram, inbox, bulkgate_reports, client_fields, client_tags, client_segments, client_duplicates,
+    channel_accounts, message_templates, salon_telegram, inbox, bulkgate_reports, client_fields, resources, client_tags, client_segments, client_duplicates,
 )
 from app.api.core import error_handlers
 from app.api.core.features import require_feature
@@ -250,6 +250,7 @@ app.include_router(
 )
 app.include_router(message_templates.router, prefix="/businesses/me/message-templates", tags=["businesses"])
 app.include_router(client_fields.router, prefix="/businesses/me/client-fields", tags=["businesses"])
+app.include_router(resources.router, prefix="/businesses/me/resources", tags=["businesses"])
 app.include_router(client_tags.router, prefix="/businesses/me/client-tags", tags=["businesses"])
 app.include_router(client_segments.router, prefix="/businesses/me/client-segments", tags=["businesses"])
 app.include_router(client_duplicates.router, prefix="/businesses/me/client-duplicates", tags=["businesses"])

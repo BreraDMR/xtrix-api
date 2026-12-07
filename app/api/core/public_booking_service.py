@@ -25,7 +25,7 @@ from app.api.core.availability import (
 )
 from app.api.core.clock import utcnow
 from app.api.core import attendance, campaign_service, notification_events, service_payment_service as payments, visit_currency
-from app.api.core.visit_chain import apply_chain, layout, service_line, total_minutes
+from app.api.core.visit_chain import ChainError, apply_chain, layout, service_line, spans_for, total_minutes
 from app.api.crud import crud_public_booking
 from app.db.models.public_booking import PublicBookingRequest
 from app.db.models.business import Business
@@ -202,7 +202,8 @@ def snapshot_chain_is_free(db: Session, business, lines, start, exclude_visit_id
             lead_time_minutes=business.booking_lead_time_minutes,
         ):
             return False
-    return True
+    from app.api.core import resources
+    return resources.check(db, spans_for(lines, start), exclude_visit_id=exclude_visit_id, lock=False)
 
 
 def item_candidates(db: Session, business_id: int, services, staff_ids) -> list[list[int]]:
@@ -243,12 +244,21 @@ def pick_for_items(db: Session, business, services, item_masters, start, paralle
     schedules, exceptions, blocks, busy = crud_public_booking.availability_sources(
         db, sorted({staff_id for ids in item_masters for staff_id in ids}), first, last, business.timezone,
     )
-    return pick_item_masters(
+    picked = pick_item_masters(
         start=start, timings=timings, item_masters=item_masters, timezone_name=business.timezone,
         schedules=schedules, exceptions=exceptions, blocks=blocks, busy=busy,
         lead_time_minutes=business.booking_lead_time_minutes,
         choose=lambda ids, day: least_loaded(ids, busy, day, business.timezone),
     )
+    if picked is None:
+        return None
+    from app.api.core import resources
+    spans = [
+        (service.id, start + timedelta(minutes=offset), start + timedelta(minutes=finish), timing.buffer_before_minutes,
+         timing.buffer_after_minutes)
+        for service, timing, (offset, finish) in zip(services, timings, timing_offsets(timings))
+    ]
+    return picked if resources.check(db, spans, lock=False) else None
 
 
 def _common_masters(db: Session, business_id: int, services) -> set[int]:
@@ -412,7 +422,12 @@ def submit_booking(
         currency_snapshot=currency,
         status="planned",
     )
-    apply_chain(visit, lines, start)
+    try:
+        apply_chain(visit, lines, start, db=db)
+    except ChainError:
+        # a room or device the services need was taken meanwhile
+        db.rollback()
+        raise SlotUnavailable()
     db.add(visit)
     db.flush()
 

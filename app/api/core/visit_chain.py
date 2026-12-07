@@ -199,7 +199,16 @@ def item_intervals(
     return intervals
 
 
-def apply_chain(visit: Visit, lines: Sequence[ChainLine], start: datetime) -> None:
+def spans_for(lines: Sequence[ChainLine], start: datetime):
+    """(service, start, end, buffers) of each item, for the resource check (H5)."""
+    return [
+        (line.service_id, start + timedelta(minutes=offset), start + timedelta(minutes=finish),
+         line.buffer_before_minutes, line.buffer_after_minutes)
+        for line, (offset, finish) in zip(lines, layout(lines))
+    ]
+
+
+def apply_chain(visit: Visit, lines: Sequence[ChainLine], start: datetime, db: Optional[Session] = None) -> None:
     """Replace the visit's items and recompute every legacy field from them.
 
     Existing rows are updated in place instead of delete+insert: a unique
@@ -220,11 +229,16 @@ def apply_chain(visit: Visit, lines: Sequence[ChainLine], start: datetime) -> No
     existing = list(visit.items)
     # Take all masters in one order before writing any step of the chain.
     masters = {row.specialist_id for row in [*existing, *rows] if row.specialist_id is not None}
-    session = object_session(visit)
+    session = object_session(visit) or db
     if session is not None:
         for master_id in sorted(masters):
             session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))"),
                             {"key": f"visit-slot:{master_id}"})
+        # rooms and equipment the services take (H5), locked after the masters
+        from app.api.core import resources
+        with session.no_autoflush:
+            if not resources.check(session, resources.spans_of(rows), masters=masters, exclude_visit_id=visit.id):
+                raise ChainError("resource_busy", "A room or device this service needs is taken at that time")
     for position, row in enumerate(rows):
         if position < len(existing):
             target = existing[position]
