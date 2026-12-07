@@ -87,6 +87,9 @@ def test_a_telegram_chat_needs_a_phone(client, db, salon, make_user, headers_for
     assert first["is_error"] is True and "phone" in first["content"]
     [visit] = _visits(db, salon)
     assert db.get(Client, visit.client_id).contact_phone == "+420777666777"
+    # a phone typed in a chat proves nothing: the conversation is not tied to that client's card
+    conversation = db.query(Conversation).filter_by(channel="telegram").one()
+    assert conversation.client_id is None
 
 
 def test_a_taken_time_is_refused_without_breaking_the_round(client, db, salon, make_user, headers_for, claude, sent):  # noqa: F811
