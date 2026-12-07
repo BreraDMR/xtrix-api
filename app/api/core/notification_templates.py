@@ -197,6 +197,24 @@ def marketing_footer(language: Optional[str], team: str, link: str) -> str:
     return _UNSUBSCRIBE[language].replace("{team}", team).replace("{link}", link)
 
 
+# D6: under a visit email to a client subscribed to the salon's marketing - turns off marketing only
+_OPT_OUT = {
+    "en": "Unsubscribe from {team} offers: {link}",
+    "ru": "Отписаться от предложений {team}: {link}",
+    "cs": "Odhlásit nabídky od {team}: {link}",
+    "pl": "Wypisz się z ofert {team}: {link}",
+    "de": "Angebote von {team} abbestellen: {link}",
+}
+
+
+def _visit_opt_out(db: Session, row: NotificationOutbox, visit: Visit) -> Optional[str]:
+    """The unsubscribe link for a visit email, only if the client gets the salon's marketing emails."""
+    if row.channel != "email":
+        return None
+    consent = campaign_service.subscribed_consent(db, row.business_id or visit.business_id, visit.client_id, "email")
+    return campaign_service.unsubscribe_link(consent.id) if consent is not None else None
+
+
 class NotificationTemplateError(Exception):
     pass
 
@@ -222,13 +240,13 @@ def _manage_link(db: Session, visit: Visit) -> str:
     return f"{settings.frontend_url.rstrip('/')}/manage#token={quote(raw, safe='')}"
 
 
-def _html(body: str, link: str) -> str:
-    anchor = f'<a href="{escape(link, quote=True)}">{escape(link)}</a>'
+def _html(body: str, link: str, *more_links: str) -> str:
+    links = [one for one in (link, *more_links) if one]
     paragraphs = []
     for paragraph in body.split("\n\n"):
         escaped = escape(paragraph)
-        if link:
-            escaped = escaped.replace(escape(link), anchor)
+        for one in links:
+            escaped = escaped.replace(escape(one), f'<a href="{escape(one, quote=True)}">{escape(one)}</a>')
         paragraphs.append(f"<p>{escaped}</p>")
     return "<html><body>" + "".join(paragraphs) + "</body></html>"
 
@@ -301,7 +319,11 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
     }
     subject, body = salon_template(db, row.business_id, row.kind, language)
     subject = fill(subject, values)
-    body = with_footer(fill(body, values), language)
+    body = fill(body, values)
+    opt_out = _visit_opt_out(db, row, visit)
+    if opt_out:
+        body = f"{body.rstrip()}\n\n{_OPT_OUT[language].replace('{team}', team).replace('{link}', opt_out)}"
+    body = with_footer(body, language)
     if row.channel == "telegram":
         # a chat gets the subject as its first line and no HTML; the reminder asks for a confirmation
         buttons = None
@@ -315,7 +337,7 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
         recipient=row.recipient,
         subject=subject,
         text=body,
-        html=_html(body, link),
+        html=_html(body, link, opt_out or ""),
     )
 
 
