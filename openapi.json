@@ -4730,6 +4730,35 @@
         "title": "ClientSearchOut",
         "type": "object"
       },
+      "ClientSegmentCountOut": {
+        "properties": {
+          "clients": {
+            "description": "Clients in the segment among those the user can see",
+            "title": "Clients",
+            "type": "integer"
+          },
+          "key": {
+            "enum": [
+              "new",
+              "returning",
+              "lost",
+              "sleeping",
+              "no_next_visit",
+              "birthday_week",
+              "vip",
+              "no_show"
+            ],
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "clients"
+        ],
+        "title": "ClientSegmentCountOut",
+        "type": "object"
+      },
       "ClientSpecialistRelationCreate": {
         "properties": {
           "business_id": {
@@ -29399,6 +29428,64 @@
         ]
       }
     },
+    "/businesses/me/client-segments/builtin": {
+      "get": {
+        "operationId": "builtin_counts_businesses_me_client_segments_builtin_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ClientSegmentCountOut"
+                  },
+                  "title": "Response Builtin Counts Businesses Me Client Segments Builtin Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Builtin Counts",
+        "tags": [
+          "businesses"
+        ]
+      }
+    },
     "/businesses/me/client-tags": {
       "get": {
         "operationId": "list_tags_businesses_me_client_tags_get",
@@ -33671,6 +33758,34 @@
             }
           },
           {
+            "description": "Only clients in this ready-made segment",
+            "in": "query",
+            "name": "segment",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "new",
+                    "returning",
+                    "lost",
+                    "sleeping",
+                    "no_next_visit",
+                    "birthday_week",
+                    "vip",
+                    "no_show"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only clients in this ready-made segment",
+              "title": "Segment"
+            }
+          },
+          {
             "in": "header",
             "name": "Accept-Language",
             "required": false,
@@ -33956,6 +34071,32 @@
             }
           },
           {
+            "in": "query",
+            "name": "segment",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "new",
+                    "returning",
+                    "lost",
+                    "sleeping",
+                    "no_next_visit",
+                    "birthday_week",
+                    "vip",
+                    "no_show"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Segment"
+            }
+          },
+          {
             "in": "header",
             "name": "Accept-Language",
             "required": false,
@@ -34158,6 +34299,32 @@
                 }
               ],
               "title": "Tag"
+            }
+          },
+          {
+            "in": "query",
+            "name": "segment",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "new",
+                    "returning",
+                    "lost",
+                    "sleeping",
+                    "no_next_visit",
+                    "birthday_week",
+                    "vip",
+                    "no_show"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Segment"
             }
           },
           {

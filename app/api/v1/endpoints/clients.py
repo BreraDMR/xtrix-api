@@ -10,6 +10,7 @@ from app.api.core.pagination import MAX_PAGE, PaginationParams, PaginatedRespons
 from app.api.core.qr_code import generate_qr_code_base64, parse_qr_code_data, verify_qr_code_hash
 from app.api.crud import crud_client, crud_visit
 from app.db.models.user import User
+from app.schemas.client_segment import ClientSegmentKey
 from app.schemas.client import ClientCreate, ClientListItemOut, ClientOut, ClientUpdate, ClientSearchOut, BasicMedicalInfo, ClientContactOut
 from app.schemas.qr_code import QRCodeGenerateResponse, QRCodeAccessRequest, ClientHistoryResponse
 from app.api.middleware.rate_limit import limiter, EXPORT_LIMIT, SENSITIVE_LIMIT
@@ -203,6 +204,19 @@ def _tag_scope(db: Session, current_user: User, scope: dict, tag: Optional[str])
     return {**scope, "accessible_client_ids": matching if visible is None else visible & matching}
 
 
+def _segment_scope(db: Session, current_user: User, scope: dict, segment: Optional[str]) -> dict:
+    """Narrow the visible cards to a ready-made segment of the user's salon (D3)."""
+    if not segment:
+        return scope
+    from app.api.core import client_segments as segments_core
+    from app.api.core.permissions import get_user_business_id
+    business_id = get_user_business_id(current_user, db)
+    matching = segments_core.members_by_segment(
+        db, business_id, None if business_id else current_user.id)[segment]
+    visible = scope["accessible_client_ids"]
+    return {**scope, "accessible_client_ids": matching if visible is None else visible & matching}
+
+
 def _with_field_columns(db: Session, current_user: User, clients, export_data: list[dict]) -> list[dict]:
     """A column per active salon field, after the standard ones (D1.3)."""
     from app.api.core import client_fields as fields_core
@@ -250,6 +264,7 @@ def list_clients(
     field_id: Optional[int] = Query(None, description="Only clients with this salon field filled"),
     field_value: Optional[str] = Query(None, max_length=200, description="...and matching this value"),
     tag: Optional[str] = Query(None, max_length=40, description="Only clients with this tag, any case"),
+    segment: Optional[ClientSegmentKey] = Query(None, description="Only clients in this ready-made segment"),
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
     locale: str = Depends(deps.get_locale),
@@ -260,8 +275,8 @@ def list_clients(
     pagination = PaginationParams(page=page, per_page=per_page)
     clients, total = crud_client.list_clients(
         db,
-        **_tag_scope(db, current_user, _field_scope(
-            db, current_user, _client_list_scope(db, current_user), field_id, field_value, locale), tag),
+        **_segment_scope(db, current_user, _tag_scope(db, current_user, _field_scope(
+            db, current_user, _client_list_scope(db, current_user), field_id, field_value, locale), tag), segment),
         phone=phone,
         name=name,
         search=q,
@@ -459,10 +474,10 @@ def update_client(
     logger.info(f"Client updated successfully: id={result.id}")
     return result.model_dump() if hasattr(result, 'model_dump') else result
 def _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_order, field_id=None, field_value=None,
-                    locale="en", tag=None):
+                    locale="en", tag=None, segment=None):
     # same rows as GET /clients/ with the same filters, just every page at once
-    scope = _tag_scope(db, current_user, _field_scope(
-        db, current_user, _client_list_scope(db, current_user), field_id, field_value, locale), tag)
+    scope = _segment_scope(db, current_user, _tag_scope(db, current_user, _field_scope(
+        db, current_user, _client_list_scope(db, current_user), field_id, field_value, locale), tag), segment)
     clients, _total = crud_client.list_clients(
         db, **scope, phone=phone, name=name, search=q,
         gender=gender, sort_by=sort_by, sort_order=sort_order,
@@ -481,13 +496,14 @@ def export_clients_csv(
     field_id: Optional[int] = None,
     field_value: Optional[str] = Query(None, max_length=200),
     tag: Optional[str] = Query(None, max_length=40),
+    segment: Optional[ClientSegmentKey] = None,
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
     locale: str = Depends(deps.get_locale),
 ):
     from app.api.core.export import export_to_csv, prepare_client_export_data
     clients = _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_order, field_id, field_value,
-                              locale, tag)
+                              locale, tag, segment)
     export_data = _with_field_columns(db, current_user, clients, prepare_client_export_data(clients))
     return export_to_csv(export_data, filename="clients_export.csv")
 @router.get("/export/excel")
@@ -503,13 +519,14 @@ def export_clients_excel(
     field_id: Optional[int] = None,
     field_value: Optional[str] = Query(None, max_length=200),
     tag: Optional[str] = Query(None, max_length=40),
+    segment: Optional[ClientSegmentKey] = None,
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
     locale: str = Depends(deps.get_locale),
 ):
     from app.api.core.export import export_to_excel, prepare_client_export_data
     clients = _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_order, field_id, field_value,
-                              locale, tag)
+                              locale, tag, segment)
     export_data = _with_field_columns(db, current_user, clients, prepare_client_export_data(clients))
     return export_to_excel(export_data, filename="clients_export.xlsx", sheet_name="Clients")
 @router.post("/{client_id}/qr-code/generate", response_model=QRCodeGenerateResponse)
