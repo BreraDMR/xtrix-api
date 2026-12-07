@@ -88,6 +88,8 @@ def build_tenant(client, make_user, headers_for, name, phone_prefix):
         "label": f"{name} Allergy", "kind": "text"}, headers=h), "client field")
     _ok(client.put(f"/clients/{t['client']['id']}/fields", json={
         "values": {str(t["client_field"]["id"]): f"{name} latex"}}, headers=h), "client field value")
+    t["resource"] = _ok(client.post("/businesses/me/resources", json={
+        "name": f"{name} Cabinet", "quantity": 5, "service_ids": [t["service"]["id"]]}, headers=h), "resource")
     t["client_segment"] = _ok(client.post("/businesses/me/client-segments", json={
         "name": f"{name} Regulars", "filters": {"q": f"{name} Klientka"}}, headers=h), "client segment")
     twin_a = _ok(client.post("/clients/", json={"full_name": f"{name} Twin"}, headers=h), "twin")
