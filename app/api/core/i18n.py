@@ -1457,6 +1457,13 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Karta klienta może mieć najwyżej 20 tagów",
         "de": "Eine Kundenkarte kann höchstens 20 Tags haben",
     },
+    "campaign_audience_required": {
+        "en": "Choose who gets the campaign",
+        "ru": "Выберите, кому уйдёт рассылка",
+        "cs": "Vyberte, komu kampaň přijde",
+        "pl": "Wybierz, kto otrzyma kampanię",
+        "de": "Wählen Sie, wer die Kampagne erhält",
+    },
     "client_segment_not_found": {
         "en": "Segment not found",
         "ru": "Сегмент не найден",

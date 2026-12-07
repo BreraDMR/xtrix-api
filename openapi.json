@@ -1842,6 +1842,16 @@
       "CampaignIn": {
         "additionalProperties": false,
         "properties": {
+          "audience_filters": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClientSegmentFilters"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "body": {
             "maxLength": 10000,
             "minLength": 1,
@@ -1874,8 +1884,11 @@
             "title": "Scheduled At"
           },
           "segment_kind": {
-            "const": "no_visits",
             "default": "no_visits",
+            "enum": [
+              "no_visits",
+              "client_filters"
+            ],
             "title": "Segment Kind",
             "type": "string"
           },
@@ -1896,6 +1909,18 @@
       },
       "CampaignOut": {
         "properties": {
+          "audience_filters": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audience Filters"
+          },
           "audience_hash": {
             "anyOf": [
               {
@@ -2050,12 +2075,30 @@
             "title": "Campaign Id",
             "type": "integer"
           },
+          "channel": {
+            "const": "email",
+            "default": "email",
+            "title": "Channel",
+            "type": "string"
+          },
           "content_hash": {
             "title": "Content Hash",
             "type": "string"
           },
+          "estimated_cost": {
+            "default": "0",
+            "description": "Provider cost of sending, in the provider's currency; email is free",
+            "title": "Estimated Cost",
+            "type": "string"
+          },
           "excluded_after_confirmation": {
             "title": "Excluded After Confirmation",
+            "type": "integer"
+          },
+          "excluded_count": {
+            "default": 0,
+            "description": "In the segment but left out: no marketing consent or no email",
+            "title": "Excluded Count",
             "type": "integer"
           },
           "limit": {
@@ -2088,6 +2131,18 @@
           "requires_confirmation": {
             "title": "Requires Confirmation",
             "type": "boolean"
+          },
+          "segment_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clients in the segment before consent and email (client_filters)",
+            "title": "Segment Count"
           },
           "send_ready": {
             "title": "Send Ready",
@@ -2246,6 +2301,16 @@
       "CampaignUpdate": {
         "additionalProperties": false,
         "properties": {
+          "audience_filters": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClientSegmentFilters"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "body": {
             "anyOf": [
               {
@@ -2300,7 +2365,10 @@
           "segment_kind": {
             "anyOf": [
               {
-                "const": "no_visits",
+                "enum": [
+                  "no_visits",
+                  "client_filters"
+                ],
                 "type": "string"
               },
               {
@@ -5107,6 +5175,7 @@
       },
       "ClientTagApplyIn": {
         "additionalProperties": false,
+        "description": "Either the ticked clients or everyone the list's filters match (a segment, D4) - never both.",
         "properties": {
           "add": {
             "items": {
@@ -5119,13 +5188,30 @@
             "type": "array"
           },
           "client_ids": {
-            "items": {
-              "type": "integer"
-            },
-            "maxItems": 500,
-            "minItems": 1,
-            "title": "Client Ids",
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 500,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Ids"
+          },
+          "filters": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClientSegmentFilters"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "remove": {
             "items": {
@@ -5138,9 +5224,6 @@
             "type": "array"
           }
         },
-        "required": [
-          "client_ids"
-        ],
         "title": "ClientTagApplyIn",
         "type": "object"
       },

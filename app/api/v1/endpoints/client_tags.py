@@ -80,9 +80,17 @@ def apply_tags(
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     if not payload.add and not payload.remove:
         raise HTTPException(status_code=422, detail=_("client_tags_nothing_to_do", locale))
-    wanted = set(payload.client_ids)
-    if not wanted <= _visible(db, current_user):
-        raise HTTPException(status_code=404, detail=_("client_not_found", locale))
+    if payload.client_ids is not None:
+        wanted = set(payload.client_ids)
+        if not wanted <= _visible(db, current_user):
+            raise HTTPException(status_code=404, detail=_("client_not_found", locale))
+    else:
+        # everyone in the segment that this user sees (D4)
+        from app.api.core.client_filters import matching_client_ids
+        wanted = matching_client_ids(db, business_id, payload.filters.model_dump(exclude_none=True),
+                                     within=_visible(db, current_user))
+        if not wanted:
+            return ClientTagChangedOut(changed=0)
     rows = {row.client_id: row for row in tags_core.relations(db, business_id, wanted)}
     if set(rows) != wanted:
         raise HTTPException(status_code=404, detail=_("client_not_found", locale))

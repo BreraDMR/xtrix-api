@@ -150,6 +150,9 @@ def create_campaign(
     locale: str = Depends(deps.get_locale),
 ):
     business_id = notification_business_id(db, current_user, locale)
+    campaign_service.check_audience(
+        db, business_id, payload.segment_kind,
+        payload.audience_filters.model_dump(exclude_none=True) if payload.audience_filters is not None else None, locale)
     campaign = campaign_service.create_campaign(db, business_id, current_user.id, payload)
     db.commit()
     db.refresh(campaign)
