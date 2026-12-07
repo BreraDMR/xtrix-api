@@ -10,10 +10,10 @@ def test_resources_roll_back_and_forth(db):
     try:
         command.downgrade(config, "0135_visit_item_parallel")
         tables = inspect(db.get_bind()).get_table_names()
-        assert "resources" not in tables and "service_resources", "business_owners" not in tables
+        assert "resources" not in tables and "service_resources" not in tables
         command.upgrade(config, "head")
         tables = inspect(db.get_bind()).get_table_names()
-        assert "resources" in tables and "service_resources", "business_owners" in tables
+        assert "resources" in tables and "service_resources" in tables
     finally:
         db.rollback()
         command.upgrade(config, "head")
