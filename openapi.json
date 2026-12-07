@@ -35233,6 +35233,74 @@
         ]
       }
     },
+    "/employees/{employee_id}/salary/{salary_id}/pdf": {
+      "get": {
+        "operationId": "get_salary_pdf_employees__employee_id__salary__salary_id__pdf_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "employee_id",
+            "required": true,
+            "schema": {
+              "title": "Employee Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "salary_id",
+            "required": true,
+            "schema": {
+              "title": "Salary Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "A salary calculation as a PDF (F4)",
+        "tags": [
+          "employees"
+        ]
+      }
+    },
     "/expenses/": {
       "get": {
         "operationId": "list_expenses_expenses__get",

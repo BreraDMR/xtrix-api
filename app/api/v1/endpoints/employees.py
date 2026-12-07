@@ -1,5 +1,5 @@
 from typing import Optional, List
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.private_routes import NoStoreRoute
@@ -985,6 +985,36 @@ def salary_discrepancies(employee_id: int, salary_id: int, db: Session = Depends
                          current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
     salary = _managed_salary(db, current_user, employee_id, salary_id, locale)
     return crud_salary.salary_discrepancies(db, salary.id)
+
+
+@router.get("/{employee_id}/salary/{salary_id}/pdf", summary="A salary calculation as a PDF (F4)",
+            response_class=Response, responses={200: {"content": {"application/pdf": {}}}})
+@_salary_operation
+def get_salary_pdf(
+    employee_id: int,
+    salary_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    from app.api.core.payroll_pdf import render_salary_pdf
+    from app.db.models.business import Business
+    from app.db.models.salary_calculation_line import SalaryCalculationLine
+    employee = _employee_for_viewer(db, current_user, employee_id, locale)
+    salary = crud_salary.get_salary_calculation(db=db, salary_id=salary_id, employee_id=employee_id)
+    if not salary:
+        raise HTTPException(status_code=404, detail=_("salary_calculation_not_found", locale))
+    lines = db.query(SalaryCalculationLine).filter(SalaryCalculationLine.salary_calculation_id == salary.id).order_by(
+        SalaryCalculationLine.visit_date, SalaryCalculationLine.id).all()
+    business = db.get(Business, salary.business_id_snapshot) if salary.business_id_snapshot else None
+    payments = [p for p in crud_salary.list_salary_payments(db, salary.id) if p.status == 'completed']
+    content = render_salary_pdf(
+        salary, master=employee.employee_user.full_name if employee.employee_user else '',
+        salon=business.name if business else '', lines=lines, adjustments=crud_salary.list_salary_adjustments(db, salary.id),
+        payments=payments, locale=locale)
+    name = f"salary-{salary.period_start:%Y%m%d}-{salary.period_end:%Y%m%d}.pdf"
+    return Response(content=content, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
 
 @router.get("/{employee_id}/salary/{salary_id}/lines", response_model=List[SalaryLineOut],
