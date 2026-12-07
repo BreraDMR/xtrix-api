@@ -36,6 +36,9 @@ def create_business(
     new_business = crud_business.create_business(db=db, business_in=business)
     if current_user.role == "business_owner":
         new_business.owner_user_id = current_user.id
+        # the founder is the first owner and the super owner (I0)
+        from app.db.models.business_owner import BusinessOwner
+        db.add(BusinessOwner(business_id=new_business.id, user_id=current_user.id))
     current_user.business_id = new_business.id
     db.add(current_user)
     db.commit()
@@ -66,12 +69,15 @@ def list_businesses(
     return [BusinessOut.model_validate(b) for b in businesses]
 def _owned_salons(db: Session, current_user: User):
     from app.db.models.business import Business
-    from sqlalchemy import or_
+    from sqlalchemy import or_, select
     if current_user.role != "business_owner":
         return []
+    from app.db.models.business_owner import BusinessOwner
+    co_owned = select(BusinessOwner.business_id).where(BusinessOwner.user_id == current_user.id)
     return (db.query(Business)
             .filter(Business.deleted_at.is_(None),
-                    or_(Business.owner_user_id == current_user.id, Business.id == current_user.business_id))
+                    or_(Business.owner_user_id == current_user.id, Business.id == current_user.business_id,
+                        Business.id.in_(co_owned)))
             .order_by(Business.id).all())
 
 

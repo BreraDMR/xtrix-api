@@ -208,10 +208,45 @@ def require_business_id(current_user: User, db: Session, locale: str) -> int:
 # --- so "the owners of salon X" and "the staff of salon X" can't come from users.business_id alone ---
 
 def salon_owner_clause(business_id: int):
-    """Users who own salon X: the account pointing at it, or the owner recorded on the salon."""
+    """Users who own salon X: the account pointing at it, the owner recorded on the salon, or a co-owner (I0)."""
     from app.db.models.business import Business
+    from app.db.models.business_owner import BusinessOwner
     recorded = select(Business.owner_user_id).where(Business.id == business_id).scalar_subquery()
-    return or_(User.business_id == business_id, User.id == recorded)
+    members = select(BusinessOwner.user_id).where(BusinessOwner.business_id == business_id)
+    return or_(User.business_id == business_id, User.id == recorded, User.id.in_(members))
+
+
+# --- co-owners (I0): several owners of one salon with equal rights; the super owner is the recorded one ---
+
+def super_owner_id(db: Session, business_id: Optional[int]) -> Optional[int]:
+    """The salon's super owner: they manage the owners and pay."""
+    if not business_id:
+        return None
+    from app.db.models.business import Business
+    return db.query(Business.owner_user_id).filter(Business.id == business_id).scalar()
+
+
+def is_co_owner(db: Session, user_id: int, business_id: Optional[int]) -> bool:
+    """An owner of the salon who is not its super owner."""
+    if not business_id:
+        return False
+    from app.db.models.business_owner import BusinessOwner
+    member = db.query(BusinessOwner.user_id).filter(
+        BusinessOwner.business_id == business_id, BusinessOwner.user_id == user_id).first() is not None
+    return member and super_owner_id(db, business_id) not in (None, user_id)
+
+
+def acting_owner_id(db: Session, user: User) -> int:
+    """Whose owner account a co-owner works on in the salon they are in now: the super owner's.
+
+    Everything keyed by an owner's id (subscription, staff rows, services of the salon) belongs to the
+    salon's super owner; a co-owner reaches it through here. Anyone else is themself."""
+    business_id = getattr(user, "business_id", None)
+    if user.role != "business_owner" or not is_co_owner(db, user.id, business_id):
+        return user.id
+    boss_id = super_owner_id(db, business_id)
+    boss = db.query(User.id).filter(User.id == boss_id, User.deleted_at.is_(None)).first()
+    return boss_id if boss else user.id
 
 
 def salon_staff_clause(business_id: int):

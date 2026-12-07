@@ -166,3 +166,16 @@ class SharedClientOut(BaseModel):
     contact_phone: Optional[str] = None
     contact_email: Optional[str] = None
     salon_name: str
+
+
+class SalonOwnerOut(BaseModel):
+    """An owner of the salon (I0); the super owner manages the owners and pays."""
+    id: int
+    full_name: Optional[str] = None
+    email: Optional[str] = None
+    is_super: bool
+    is_me: bool
+
+
+class SalonOwnerAdd(BaseModel):
+    email: str = Field(..., min_length=3, max_length=254)
