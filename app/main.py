@@ -19,6 +19,7 @@ from app.api.v1.endpoints import (
 )
 from app.api.core import error_handlers
 from app.api.core.features import require_feature
+from app.api.core.section_access import require_section
 from app.api.middleware.rate_limit import DefaultRateLimitMiddleware, limiter, rate_limit_exceeded_handler
 from app.api.middleware.trailing_slash import TrailingSlashMiddleware
 app = FastAPI(
@@ -206,14 +207,16 @@ app.include_router(channel_accounts.router, prefix="/channels", tags=["channels"
 app.include_router(salon_telegram.router, prefix="/public/telegram", tags=["channels"])
 app.include_router(inbox.router, prefix="/inbox", tags=["inbox"])
 app.include_router(bulkgate_reports.router, prefix="/public/bulkgate", tags=["channels"])
-app.include_router(analytics.router, prefix="/analytics", tags=["analytics"])
+app.include_router(analytics.router, prefix="/analytics", tags=["analytics"],
+                   dependencies=[Depends(require_section("reports"))])
 app.include_router(audit.router, prefix="/audit", tags=["audit"])
 app.include_router(archiving.router, prefix="/archiving", tags=["archiving"])
 app.include_router(specialist_profiles.router, prefix="/specialist-profiles", tags=["specialist-profiles"])
 app.include_router(client_relations.router, prefix="/client-relations", tags=["client-relations"])
 app.include_router(employees.router, prefix="/employees", tags=["employees"])
 app.include_router(businesses.router, prefix="/businesses", tags=["businesses"])
-app.include_router(products.router, prefix="/products", tags=["products"])
+app.include_router(products.router, prefix="/products", tags=["products"],
+                   dependencies=[Depends(require_section("stock", write_level="edit"))])
 app.include_router(expenses.router, prefix="/expenses", tags=["expenses"])
 app.include_router(loyalty.router, prefix="/loyalty", tags=["loyalty"], dependencies=[Depends(require_feature("loyalty"))])
 app.include_router(user_preferences.router, prefix="/user-preferences", tags=["user-preferences"])

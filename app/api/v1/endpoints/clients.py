@@ -1,6 +1,7 @@
 from datetime import date
 from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from app.api.core.section_access import require_section
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core import audit_service
@@ -544,7 +545,7 @@ def _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_orde
         gender=gender, sort_by=sort_by, sort_order=sort_order,
     )
     return clients
-@router.get("/export/csv")
+@router.get("/export/csv", dependencies=[Depends(require_section("export"))])
 @limiter.limit(EXPORT_LIMIT)
 def export_clients_csv(
     request: Request,
@@ -567,7 +568,7 @@ def export_clients_csv(
                               locale, tag, segment)
     export_data = _with_salon_columns(db, current_user, clients, prepare_client_export_data(clients))
     return export_to_csv(export_data, filename="clients_export.csv")
-@router.get("/export/excel")
+@router.get("/export/excel", dependencies=[Depends(require_section("export"))])
 @limiter.limit(EXPORT_LIMIT)
 def export_clients_excel(
     request: Request,

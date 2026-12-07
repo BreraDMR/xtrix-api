@@ -99,5 +99,8 @@ def staff_flag(db: Session, staff, business_id: Optional[int], flag: str) -> Opt
     role = resolve(db, getattr(staff, "role_ref", None), business_id)
     if role is None:
         return None
+    if flag == "can_view_financials" and role.hide_amounts:
+        # "hide amounts" hides money whatever the money section says
+        return False
     section, level = FLAG_SECTIONS[flag]
     return allows(normalize(dict(role.sections or {})), section, level)

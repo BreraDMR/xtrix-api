@@ -8,6 +8,7 @@ from app.api.core import visit_settlement_guard
 from datetime import datetime, timedelta, time
 from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Path
+from app.api.core.section_access import require_section
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core import attendance, audit_service, client_contacts
@@ -346,7 +347,7 @@ def _export_visits(db, current_user, locale, *, client_id, specialist_id, date_f
         date_from=date_from, date_to=date_to, include_deleted=False, include_archived=False, **filters,
     )
     return visits
-@router.get("/export/csv")
+@router.get("/export/csv", dependencies=[Depends(require_section("export"))])
 @limiter.limit(EXPORT_LIMIT)
 def export_visits_csv(
     request: Request,
@@ -369,7 +370,7 @@ def export_visits_csv(
     include_financials = can_view_financials(current_user, db)
     export_data = prepare_visit_export_data([_visit_response(v, include_financials) for v in visits])
     return export_to_csv(export_data, filename="visits_export.csv")
-@router.get("/export/excel")
+@router.get("/export/excel", dependencies=[Depends(require_section("export"))])
 @limiter.limit(EXPORT_LIMIT)
 def export_visits_excel(
     request: Request,

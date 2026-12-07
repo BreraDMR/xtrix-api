@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from app.api.core.section_access import require_section
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.private_routes import NoStoreRoute
@@ -195,7 +196,7 @@ def get_payments_statistics(
         date_to=date_to,
     )
     return PaymentStatisticsResponse(**stats)
-@router.post("/reports/export")
+@router.post("/reports/export", dependencies=[Depends(require_section("export"))])
 @limiter.limit(EXPORT_LIMIT)
 def export_report(
     request: Request,
