@@ -46,6 +46,10 @@ def switch_feature(
 ):
     # same rule as notification settings: the salon owner (or an admin), never staff
     business_id = notification_business_id(db, current_user, locale)
+    feature = features.REGISTRY.get(key)
+    if feature is not None and feature.paid and payload.enabled and current_user.role != "admin":
+        # a paid feature is switched on by the platform when the salon pays; the owner may switch it off
+        raise HTTPException(status_code=403, detail={"code": "feature_paid", "message": _("feature_paid", locale)})
     features.set_enabled(db, business_id, key, payload.enabled, locale)
     db.commit()
     return next(item for item in _list(db, business_id) if item.key == key)

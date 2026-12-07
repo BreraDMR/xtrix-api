@@ -34,6 +34,8 @@ class Business(Base):
     noshow_rule_period_months = Column(Integer, nullable=False, default=6, server_default="6")
     noshow_rule_tag = Column(String(40), nullable=False, default="no-show", server_default="no-show")
     noshow_rule_block_online = Column(Boolean, nullable=False, default=False, server_default="false")
+    # C10: the AI administrator in chats - suggest (the staff send) or auto; the paid feature ai_admin switches it on
+    ai_admin_mode = Column(String(8), nullable=False, default='suggest', server_default='suggest')
     # a demo / load-test salon (scripts/seed_load_salon.py); never set through the API
     is_demo = Column(Boolean, nullable=False, default=False, server_default="false")
     # client cards are shared with the owner's other salons that share too (N3); off = this salon keeps its own
