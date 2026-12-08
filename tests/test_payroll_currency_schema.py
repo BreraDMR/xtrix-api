@@ -182,6 +182,9 @@ def test_payment_expense_link_is_unique_and_restricts_delete(db, payroll):
         command.downgrade(Config('alembic.ini'),'0085_loyalty_discount_snapshot')
 
 
+NEWER_THAN_0085 = {'promo_code_id'}
+
+
 def test_payroll_roundtrip_preserves_prior_known_wallet_and_discount_data(db, monkeypatch):
     from app.api.core import loyalty_logic
     from tests import test_loyalty_visit_quote_lock as quote
@@ -190,7 +193,9 @@ def test_payroll_roundtrip_preserves_prior_known_wallet_and_discount_data(db, mo
     bind=db.get_bind();db.rollback()
     def snapshot():
         with bind.connect() as conn:
-            return {table: [float_money_row(table, r) for r in conn.execute(text(f'SELECT * FROM {table} ORDER BY id')).mappings()]
+            # columns newer than 0085 come and go with their own migrations
+            return {table: [{k: v for k, v in float_money_row(table, r).items() if k not in NEWER_THAN_0085}
+                            for r in conn.execute(text(f'SELECT * FROM {table} ORDER BY id')).mappings()]
                     for table in ('client_cashback_balances','loyalty_transactions')}
     before=snapshot()
     try:
