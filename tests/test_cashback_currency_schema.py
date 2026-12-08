@@ -30,7 +30,7 @@ from tests import test_visitor_confirm_core as core
 from tests.money_columns import as_float_money
 
 world=core.world
-NEW_COLUMNS={'cashback_currency','cashback_amount_exact','cashback_balance_after_exact','discount_currency','discount_amount_exact'}
+NEW_COLUMNS={'cashback_currency','cashback_amount_exact','cashback_balance_after_exact','discount_currency','discount_amount_exact','promo_code_id'}
 
 
 def old_rows(bind):
@@ -38,7 +38,7 @@ def old_rows(bind):
     with bind.connect() as conn:
         return {table.name:sorted(json.dumps(dict(row),sort_keys=True,default=str) for row in conn.execute(
             select(*[as_float_money(c) for c in table.c if not((table.name=='visit_items' and c.name in {'parallel','group_key'}) or (table.name=='services' and c.name=='capacity') or table.name=='loyalty_transactions' and c.name in NEW_COLUMNS or (table.name=='employees' and c.name in {'base_salary_currency','base_salary_exact','business_id','role_ref'}) or (table.name=='salary_calculations' and c.name in {'currency','salary_period_id','business_id_snapshot','total_revenue_exact','commission_amount_exact','base_salary_exact','total_salary_exact','adjustments_total_exact','total_with_adjustments_exact','paid_amount_exact'}) or (table.name in {'salary_adjustments','salary_payments'} and c.name in {'currency','amount_exact'}) or (table.name=='expenses' and c.name=='salary_payment_id') or (table.name=='businesses' and c.name in {'specialist_type', 'late_cancel_window_hours', 'noshow_rule_enabled', 'noshow_rule_threshold', 'noshow_rule_period_months', 'noshow_rule_tag', 'noshow_rule_block_online', 'is_demo', 'owner_user_id', 'share_clients', 'billing_name', 'billing_address', 'ico', 'dic'}) or (table.name=='visits' and c.name in {'late_cancel','series_id','source','utm_source','utm_medium','utm_campaign'}) or (table.name=='client_business_relations' and c.name=='online_booking_blocked_at'))])).mappings())
-            for table in metadata.sorted_tables if table.name not in {'alembic_version','client_cashback_balances','salary_periods','financial_archives','financial_archive_jobs','released_slot_jobs','visit_price_corrections','visitor_proof_mail_jobs','visit_settlement_entries', 'visitor_push_tokens','client_contacts','business_features','telegram_links','telegram_link_tokens','telegram_updates','telegram_login_codes','business_payment_accounts', 'invoice_series', 'invoices', 'telegram_join_requests', 'business_channel_accounts', 'message_templates', 'client_telegram_links', 'client_telegram_link_tokens', 'salon_telegram_updates', 'conversations', 'conversation_messages', 'client_fields', 'client_field_values', 'client_tag_colors', 'client_segments', 'client_merges', 'marketing_consent_events', 'visit_reviews', 'visit_series', 'calendar_feeds', 'resources', 'service_resources','business_owners','salon_roles','money_accounts','money_account_entries','stock_locations','stock_levels','stock_movements','product_sales','salon_plans'}}
+            for table in metadata.sorted_tables if table.name not in {'alembic_version','client_cashback_balances','salary_periods','financial_archives','financial_archive_jobs','released_slot_jobs','visit_price_corrections','visitor_proof_mail_jobs','visit_settlement_entries', 'visitor_push_tokens','client_contacts','business_features','telegram_links','telegram_link_tokens','telegram_updates','telegram_login_codes','business_payment_accounts', 'invoice_series', 'invoices', 'telegram_join_requests', 'business_channel_accounts', 'message_templates', 'client_telegram_links', 'client_telegram_link_tokens', 'salon_telegram_updates', 'conversations', 'conversation_messages', 'client_fields', 'client_field_values', 'client_tag_colors', 'client_segments', 'client_merges', 'marketing_consent_events', 'visit_reviews', 'visit_series', 'calendar_feeds', 'resources', 'service_resources','business_owners','salon_roles','money_accounts','money_account_entries','stock_locations','stock_levels','stock_movements','product_sales','salon_plans','promo_codes'}}
 
 
 def test_0083_0084_roundtrip_keeps_legacy_amounts_and_does_not_guess_units(db,world):
@@ -48,7 +48,7 @@ def test_0083_0084_roundtrip_keeps_legacy_amounts_and_does_not_guess_units(db,wo
     db.add(LoyaltyTransaction(client_id=world['client'],business_id=world['business'],visit_id=world['visit'],
         transaction_type='earned',points_amount=7,cashback_amount=old_amount,points_balance_after=7,cashback_balance_after=old_amount))
     db.commit();bind=db.get_bind();config=Config('alembic.ini');db.rollback()
-    assert ScriptDirectory.from_config(config).get_heads()==['0146_salon_plans']
+    assert ScriptDirectory.from_config(config).get_heads()==['0147_promo_codes']
     before=old_rows(bind)
     try:
         for _ in range(2):
@@ -87,7 +87,7 @@ def test_known_wallet_data_blocks_destructive_schema_downgrade(db,world):
     config=Config('alembic.ini')
     with pytest.raises(DBAPIError):command.downgrade(config,'0083_manual_payment_marker')
     with db.get_bind().connect() as conn:
-        assert conn.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == '0146_salon_plans'
+        assert conn.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == '0147_promo_codes'
         assert conn.execute(text('SELECT currency,balance FROM client_cashback_balances')).one()==('CZK',Decimal('12.34'))
 
 

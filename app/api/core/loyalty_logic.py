@@ -359,6 +359,9 @@ def use_points_for_visit(
         money_context.prec = 40
         money_context.rounding = ROUND_DOWN
         cap = (quote * percent / 100).quantize(Decimal('0.01'), rounding=ROUND_DOWN)
+        # promo codes (I6a) already on this visit take their part of the same cap
+        from app.api.core.promo_codes import discounted
+        cap = max(cap - discounted(db, visit.id, unit), Decimal('0')) if unit else cap
         cash = min(requested_cash, cap)
         points_money = min(requested_points * rate, cap - cash).quantize(Decimal('0.01'), rounding=ROUND_DOWN)
         points = float(points_money / rate) if points_money and rate else 0.0

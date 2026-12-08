@@ -56,6 +56,7 @@ from app.db.models.salon_role import SalonRole
 from app.db.models.money_account import MoneyAccount, MoneyAccountEntry
 from app.db.models.stock import ProductSale, StockLevel, StockLocation, StockMovement
 from app.db.models.salon_plan import SalonPlan
+from app.db.models.promo_code import PromoCode
 from app.db.models.client_tag import ClientTagColor
 from app.db.models.client_segment import ClientSegment
 from app.db.models.client_merge import ClientMerge

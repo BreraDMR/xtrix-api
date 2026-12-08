@@ -71,10 +71,14 @@ class LoyaltyTransaction(Base):
             AND discount_amount_exact IS NOT NULL AND discount_amount_exact > 0
             AND discount_amount_exact <= 9999999999999999.99 AND transaction_type = 'spent'
             AND points_amount <= 0 AND coalesce(cashback_amount_exact, 0) <= 0
-        AND (points_amount < 0 OR coalesce(cashback_amount_exact, 0) < 0)
+        AND (points_amount < 0 OR coalesce(cashback_amount_exact, 0) < 0 OR promo_code_id IS NOT NULL)
             AND discount_amount_exact >= -coalesce(cashback_amount_exact, 0)
             AND (cashback_currency IS NULL OR cashback_currency = discount_currency))""",
-        name='ck_loyalty_discount_snapshot'),)
+        name='ck_loyalty_discount_snapshot'), CheckConstraint(
+        # a promo code row (I6a) is a discount only: no points, no cashback
+        """promo_code_id IS NULL OR (transaction_type = 'spent' AND points_amount = 0
+        AND coalesce(cashback_amount, 0) = 0 AND cashback_amount_exact IS NULL AND discount_amount_exact IS NOT NULL)""",
+        name='ck_loyalty_promo_code_discount'),)
     discount_currency = Column(String(3), nullable=True)
     discount_amount_exact = Column(Numeric(18, 2), nullable=True)
     # Legacy float amounts remain untouched and have no inferred unit.
@@ -92,6 +96,7 @@ class LoyaltyTransaction(Base):
     cashback_balance_after = Column(LegacyMoney, nullable=True, default=0.0)
     visit_id = Column(Integer, ForeignKey("visits.id", ondelete="SET NULL"), nullable=True, index=True)
     promotion_id = Column(Integer, ForeignKey("loyalty_promotions.id", ondelete="SET NULL"), nullable=True, index=True)
+    promo_code_id = Column(Integer, ForeignKey("promo_codes.id", ondelete="RESTRICT"), nullable=True, index=True)
     level_id = Column(Integer, ForeignKey("loyalty_levels.id", ondelete="SET NULL"), nullable=True, index=True)
     description = Column(Text, nullable=True)
     expiry_date = Column(Date, nullable=True, index=True)

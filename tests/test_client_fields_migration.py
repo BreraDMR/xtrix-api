@@ -21,7 +21,7 @@ def test_downgrade_refuses_while_salons_have_fields(db, client, make_user, heade
         with pytest.raises(DBAPIError):
             command.downgrade(config, "0114_language_cs")
         with db.get_bind().connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0146_salon_plans"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0147_promo_codes"
     finally:
         db.rollback()
         command.upgrade(config, "head")
