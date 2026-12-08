@@ -1,11 +1,12 @@
-"""The salon's money accounts (I3): cash desk, bank, terminal; transfers, manual entries, statements."""
-from datetime import date
+"""The salon's money accounts (I3): cash desk, bank, terminal; transfers, manual entries, statements, bank imports."""
+from datetime import date, datetime, time
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
 
 from app.api import deps
+from app.api.core import bank_statements
 from app.api.core import money_accounts as core
 from app.api.core.clock import utcnow
 from app.api.core.i18n import _
@@ -13,7 +14,7 @@ from app.db.models.business import Business
 from app.db.models.money_account import MoneyAccount, MoneyAccountEntry
 from app.db.models.user import User
 from app.schemas.money_account import (MoneyAccountCreate, MoneyAccountOut, MoneyAccountUpdate, MoneyEntryIn,
-                                       MoneyTransferIn, StatementOut)
+                                       MoneyTransferIn, StatementImportOut, StatementOut)
 
 router = APIRouter()
 
@@ -141,3 +142,33 @@ def get_statement(account_id: int, date_from: Optional[date] = Query(None), date
                   locale: str = Depends(deps.get_locale)):
     salon = _salon(db, current_user, locale)
     return core.statement(db, _account(db, salon, account_id, locale), date_from, date_to)
+
+
+@router.post("/{account_id}/import", response_model=StatementImportOut,
+             summary="Reconcile a bank statement (CSV or ABO/GPC) and, when applied, store the unexplained lines")
+async def import_statement(account_id: int, file: UploadFile = File(..., description="CSV or GPC, up to 1 MB"),
+                           apply: bool = Query(False, description="Store the `new` lines as the account's entries"),
+                           db: Session = Depends(deps.get_db), current_user: User = Depends(deps.get_current_user),
+                           locale: str = Depends(deps.get_locale)):
+    content = await file.read(bank_statements.MAX_BYTES + 1)
+    salon = _salon(db, current_user, locale, lock=apply)
+    account = _account(db, salon, account_id, locale)
+    try:
+        kind, bank_lines = bank_statements.parse(content)
+    except bank_statements.StatementError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=_(exc.code, locale)) from None
+    rows = core.reconcile(db, account, bank_lines)
+    created = 0
+    if apply:
+        for row in rows:
+            if row["status"] != "new" or row["amount"] == 0:
+                continue
+            db.add(MoneyAccountEntry(business_id=salon.id, account_id=account.id, kind="import", amount=row["amount"],
+                                     note=row["note"], external_ref=row["external_ref"],
+                                     occurred_at=datetime.combine(row["date"], time(12)),
+                                     created_by_id=current_user.id))
+            created += 1
+        db.commit()
+    count = {status: sum(1 for row in rows if row["status"] == status) for status in ("matched", "new", "duplicate")}
+    return StatementImportOut(format=kind, lines=rows, matched=count["matched"], new=count["new"],
+                              duplicates=count["duplicate"], created=created)

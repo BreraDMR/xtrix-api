@@ -986,6 +986,21 @@
         "title": "BlockSlotUpdate",
         "type": "object"
       },
+      "Body_import_statement_businesses_me_accounts__account_id__import_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "CSV or GPC, up to 1 MB",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_import_statement_businesses_me_accounts__account_id__import_post",
+        "type": "object"
+      },
       "Body_transcribe_assistant_transcribe_post": {
         "properties": {
           "file": {
@@ -9892,6 +9907,81 @@
           "duplicate_policy"
         ],
         "title": "ImportConfirmIn",
+        "type": "object"
+      },
+      "ImportLine": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "external_ref": {
+            "description": "The bank's id of the line, or a fingerprint when the file has none",
+            "title": "External Ref",
+            "type": "string"
+          },
+          "match_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "visit",
+                  "expense",
+                  "transfer",
+                  "entry"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Kind"
+          },
+          "match_ref_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Ref Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "status": {
+            "enum": [
+              "matched",
+              "new",
+              "duplicate",
+              "other_currency"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "amount",
+          "external_ref",
+          "status"
+        ],
+        "title": "ImportLine",
         "type": "object"
       },
       "ImportMappingIn": {
@@ -22119,6 +22209,52 @@
         "title": "SpecialistType",
         "type": "string"
       },
+      "StatementImportOut": {
+        "properties": {
+          "created": {
+            "description": "Entries stored now (only when applied)",
+            "title": "Created",
+            "type": "integer"
+          },
+          "duplicates": {
+            "title": "Duplicates",
+            "type": "integer"
+          },
+          "format": {
+            "enum": [
+              "csv",
+              "gpc"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ImportLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "matched": {
+            "title": "Matched",
+            "type": "integer"
+          },
+          "new": {
+            "title": "New",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "format",
+          "lines",
+          "matched",
+          "new",
+          "duplicates",
+          "created"
+        ],
+        "title": "StatementImportOut",
+        "type": "object"
+      },
       "StatementLine": {
         "properties": {
           "amount": {
@@ -22150,7 +22286,8 @@
               "visit",
               "expense",
               "transfer",
-              "entry"
+              "entry",
+              "import"
             ],
             "title": "Kind",
             "type": "string"
@@ -30647,6 +30784,91 @@
           }
         ],
         "summary": "Manual income (+) or outgoing (-) with a reason",
+        "tags": [
+          "businesses"
+        ]
+      }
+    },
+    "/businesses/me/accounts/{account_id}/import": {
+      "post": {
+        "operationId": "import_statement_businesses_me_accounts__account_id__import_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Store the `new` lines as the account's entries",
+            "in": "query",
+            "name": "apply",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Store the `new` lines as the account's entries",
+              "title": "Apply",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_statement_businesses_me_accounts__account_id__import_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementImportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Reconcile a bank statement (CSV or ABO/GPC) and, when applied, store the unexplained lines",
         "tags": [
           "businesses"
         ]

@@ -11,6 +11,7 @@ from app.schemas.limits import Currency
 AccountKind = Literal["cash", "bank", "card", "other"]
 Method = Literal["cash", "card", "transfer", "other"]
 Amount = Decimal
+Day = date
 
 
 class MoneyAccountCreate(BaseModel):
@@ -55,7 +56,7 @@ class MoneyEntryIn(BaseModel):
 
 
 class StatementLine(BaseModel):
-    kind: Literal["visit", "expense", "transfer", "entry"]
+    kind: Literal["visit", "expense", "transfer", "entry", "import"]
     ref_id: int
     date: UtcDatetime
     amount: Decimal
@@ -68,3 +69,22 @@ class StatementOut(BaseModel):
     opening_balance: Decimal
     closing_balance: Decimal
     lines: list[StatementLine]
+
+
+class ImportLine(BaseModel):
+    date: Day
+    amount: Decimal
+    note: Optional[str] = None
+    external_ref: str = Field(..., description="The bank's id of the line, or a fingerprint when the file has none")
+    status: Literal["matched", "new", "duplicate", "other_currency"]
+    match_kind: Optional[Literal["visit", "expense", "transfer", "entry"]] = None
+    match_ref_id: Optional[int] = None
+
+
+class StatementImportOut(BaseModel):
+    format: Literal["csv", "gpc"]
+    lines: list[ImportLine]
+    matched: int
+    new: int
+    duplicates: int
+    created: int = Field(..., description="Entries stored now (only when applied)")

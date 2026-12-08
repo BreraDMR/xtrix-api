@@ -3,16 +3,17 @@
 An account's money is its opening balance and, from its opening date on:
 - completed visits paid by one of its payment methods, in its currency (stored price, as the finance report reads it);
 - expenses paid by one of its methods, in its currency;
-- its own entries (transfers and manual income or outgoings).
+- its own entries (transfers, manual income or outgoings, imported bank lines).
 Visits and expenses stay where they are; changing one changes the balance right away.
 """
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Optional
 
 from sqlalchemy import Numeric, String, and_, case, cast
 from sqlalchemy.orm import Session
 
+from app.api.core.bank_statements import BankLine
 from app.api.core.money_slices import quote_cents, quote_currency
 from app.db.models.expense import Expense
 from app.db.models.money_account import MoneyAccount, MoneyAccountEntry
@@ -58,11 +59,12 @@ def _entry_rows(db: Session, account: MoneyAccount, until: Optional[datetime]):
     query = db.query(MoneyAccountEntry).filter(MoneyAccountEntry.account_id == account.id)
     if until is not None:
         query = query.filter(MoneyAccountEntry.occurred_at < until)
-    return [("entry" if entry.kind == "manual" else "transfer", entry.id, entry.occurred_at,
+    return [(_ENTRY_KINDS.get(entry.kind, entry.kind), entry.id, entry.occurred_at,
              Decimal(entry.amount).quantize(CENT), entry) for entry in query]
 
 
-_ORDER = {"visit": 0, "expense": 1, "transfer": 2, "entry": 3}
+_ENTRY_KINDS = {"manual": "entry", "transfer": "transfer", "import": "import"}
+_ORDER = {"visit": 0, "expense": 1, "transfer": 2, "entry": 3, "import": 4}
 
 
 def movements(db: Session, account: MoneyAccount, until: Optional[datetime] = None) -> list[dict]:
@@ -114,3 +116,41 @@ def method_taken(db: Session, business_id: int, methods: list[str], except_id: O
 
 
 
+
+
+MATCH_DAYS = 3
+
+
+def reconcile(db: Session, account: MoneyAccount, bank_lines: list[BankLine]) -> list[dict]:
+    """What each bank line is for the account.
+
+    `duplicate` - imported before; `other_currency` - not the account's currency; `matched` - a movement the
+    account already has (same amount, within three days, nearest day first; one movement explains one line);
+    `new` - nothing explains it.
+    """
+    known = movements(db, account)
+    imported = {entry.external_ref for entry in db.query(MoneyAccountEntry.external_ref).filter(
+        MoneyAccountEntry.account_id == account.id, MoneyAccountEntry.external_ref.is_not(None))}
+    free = [line for line in known if line["kind"] != "import"]
+    used: set[tuple[str, int]] = set()
+    window = timedelta(days=MATCH_DAYS)
+    result = []
+    for bank in bank_lines:
+        row = {"date": bank.day, "amount": bank.amount, "note": bank.note, "external_ref": bank.external_ref,
+               "match_kind": None, "match_ref_id": None}
+        if bank.external_ref in imported:
+            row["status"] = "duplicate"
+        elif bank.currency and bank.currency != account.currency:
+            row["status"] = "other_currency"
+        else:
+            day = datetime.combine(bank.day, time(12))
+            candidates = [line for line in free if (line["kind"], line["ref_id"]) not in used
+                          and line["amount"] == bank.amount and abs(line["date"] - day) <= window + timedelta(hours=12)]
+            if candidates:
+                best = min(candidates, key=lambda line: abs(line["date"].date() - bank.day))
+                used.add((best["kind"], best["ref_id"]))
+                row.update(status="matched", match_kind=best["kind"], match_ref_id=best["ref_id"])
+            else:
+                row["status"] = "new"
+        result.append(row)
+    return result

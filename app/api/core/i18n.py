@@ -1014,6 +1014,18 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Przelew jest możliwy między dwoma różnymi kontami w tej samej walucie",
         "de": "Geld wird zwischen zwei verschiedenen Konten in derselben Währung bewegt",
     },
+    "statement_unreadable": {
+        "en": "Can't read this file as a bank statement: CSV with a date and an amount column, or ABO/GPC",
+        "ru": "Не удалось прочитать файл как выписку: нужен CSV со столбцами даты и суммы или ABO/GPC",
+        "cs": "Soubor nelze přečíst jako výpis: CSV se sloupcem data a částky, nebo ABO/GPC",
+        "pl": "Nie można odczytać pliku jako wyciągu: CSV z kolumną daty i kwoty albo ABO/GPC",
+        "de": "Die Datei lässt sich nicht als Kontoauszug lesen: CSV mit Datums- und Betragsspalte oder ABO/GPC",
+    },
+    "statement_too_large": {
+        "en": "The statement is too large: up to 1 MB and 2000 lines", "ru": "Выписка слишком большая: до 1 МБ и 2000 строк",
+        "cs": "Výpis je příliš velký: nejvýše 1 MB a 2000 řádků", "pl": "Wyciąg jest za duży: do 1 MB i 2000 wierszy",
+        "de": "Der Auszug ist zu groß: höchstens 1 MB und 2000 Zeilen",
+    },
     "account_entry_zero": {
         "en": "The amount can't be zero", "ru": "Сумма не может быть нулевой", "cs": "Částka nemůže být nulová",
         "pl": "Kwota nie może być zerowa", "de": "Der Betrag darf nicht null sein",

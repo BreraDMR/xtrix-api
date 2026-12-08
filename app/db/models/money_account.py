@@ -1,9 +1,9 @@
 """The salon's money accounts (I3): cash desk, bank, card terminal - and their own movements.
 
 Visits and expenses are not copied here: they land on the account of their payment method when the
-balance is read. Only what exists nowhere else is stored: transfers and manual income or outgoings.
+balance is read. Only what exists nowhere else is stored: transfers, manual income or outgoings and imported bank lines.
 """
-from sqlalchemy import JSON, CheckConstraint, Column, Date, DateTime, ForeignKey, Integer, Numeric, String
+from sqlalchemy import JSON, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, text
 
 from app.api.core.clock import utcnow
 from app.db.base import Base
@@ -34,7 +34,10 @@ class MoneyAccountEntry(Base):
     __tablename__ = "money_account_entries"
     __table_args__ = (
         CheckConstraint("amount <> 0", name="ck_money_account_entries_amount"),
-        CheckConstraint("kind IN ('transfer', 'manual')", name="ck_money_account_entries_kind"),
+        CheckConstraint("kind IN ('transfer', 'manual', 'import')", name="ck_money_account_entries_kind"),
+        # a bank statement line is imported once (I3c)
+        Index("uq_money_account_entries_external_ref", "account_id", "external_ref", unique=True,
+              postgresql_where=text("external_ref IS NOT NULL")),
     )
 
     id = Column(Integer, primary_key=True)
@@ -45,6 +48,8 @@ class MoneyAccountEntry(Base):
     # a transfer: the other account of the pair
     counterpart_account_id = Column(Integer, ForeignKey("money_accounts.id", ondelete="SET NULL"), nullable=True)
     note = Column(String(300), nullable=True)
+    # an imported bank line: the bank's id of it, or a fingerprint when the file has none
+    external_ref = Column(String(64), nullable=True)
     occurred_at = Column(DateTime, nullable=False, default=utcnow, index=True)
     created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
