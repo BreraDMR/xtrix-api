@@ -259,8 +259,8 @@ def acting_owner_id(db: Session, user: User) -> int:
         return cached[1]
     from app.db.models.business import Business
     from app.db.models.business_owner import BusinessOwner
-    salon = db.get(Business, business_id)
-    boss_id = salon.owner_user_id if salon is not None else None
+    # one column, not the whole salon object: this runs on every request of an owner
+    boss_id = db.query(Business.owner_user_id).filter(Business.id == business_id).scalar()
     acting = user.id
     if boss_id not in (None, user.id):
         member = db.query(BusinessOwner.user_id).filter(
