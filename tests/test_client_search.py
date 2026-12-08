@@ -194,8 +194,10 @@ def test_typos_never_resolve_a_client_on_their_own():
 
 
 def test_typo_matches_rank_below_real_ones():
-    rows = [(1, "Jon Smit"), (2, "John Smith")]
+    rows = [(1, "Jonh Smit"), (2, "John Smith")]
     assert rank_in_text("book John Smith", rows, limit=10) == [2, 1]
+    # "Jon Smit" shares only one word (with a typo) - with John Smith named in full it is dropped
+    assert rank_in_text("book John Smith", [(1, "Jon Smit"), (2, "John Smith")], limit=10) == [2]
 
 
 def test_a_full_name_in_the_text_drops_people_who_share_only_part_of_it():

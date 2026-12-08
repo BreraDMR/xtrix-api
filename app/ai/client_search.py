@@ -206,7 +206,8 @@ přesuň zruš návštěva rezervace prosím ano radši taky stejný stejně""".
 def rank_in_text(text: str, clients: Iterable[Row], *, limit: int) -> list[int]:
     """Ids of clients a free-text request may mean, best first: the full name in the text, then
     every word of the name found without typos, then with typos, then more exact words, then more
-    words; ties by id."""
+    words; ties by id. Once somebody's full name is in the text, clients matching only some of
+    their name words are dropped - "Beta Twin" is not a candidate when "Beta Klientka" was named."""
     all_words = name_words(text)
     tw = list(dict.fromkeys(w for w in all_words if len(w) >= MIN_WORD and not w.isdecimal()
                             and w not in _PLAIN))[:MAX_TEXT_WORDS]
@@ -223,6 +224,8 @@ def rank_in_text(text: str, clients: Iterable[Row], *, limit: int) -> list[int]:
         strong = sum(1 for lv in levels if lv > TYPO)
         key = (_contains(all_words, nw), strong == len(nw), hits == len(nw), exact, strong, hits)
         scored.append((tuple(-int(k) for k in key), cid))
+    if any(key[0] for key, _ in scored):
+        scored = [(key, cid) for key, cid in scored if key[2]]
     scored.sort()
     return [cid for _, cid in scored[:limit]]
 
