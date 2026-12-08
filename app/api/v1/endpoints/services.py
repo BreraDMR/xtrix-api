@@ -10,7 +10,14 @@ from app.db.models.service import Service
 from app.db.models.user import User
 from app.schemas.service import ServiceCreate, ServiceOut, ServiceUpdate
 from app.api.middleware.rate_limit import limiter, EXPORT_LIMIT
-from app.api.core.permissions import owner_staff_clause
+from app.api.core.permissions import get_user_business_id, owner_staff_clause
+from app.api.core import features
+
+
+def _check_seats(db: Session, business_id: Optional[int], capacity: Optional[int], locale: str) -> None:
+    """More than one seat makes a group class (H5) - only while the salon has them on."""
+    if business_id and capacity is not None and capacity > 1:
+        features.ensure_enabled(db, business_id, "group_classes", locale)
 router = APIRouter()
 def _service_out(service: Service) -> dict:
     """Service as a dict plus everyone who provides it (the linked specialists, or the owner of the service)."""
@@ -43,6 +50,7 @@ def create_service(
         service.specialist_id = current_user.id
     _check_specialists(db, current_user, [service.specialist_id] + (service.specialist_ids or []), locale)
     business_id = current_user.business_id if hasattr(current_user, 'business_id') else None
+    _check_seats(db, get_user_business_id(current_user, db), service.capacity, locale)
     result = crud_service.create_service(db, service, business_id=business_id)
     result = crud_service.get_service(db, result.id)
     return _service_out(result)
@@ -134,6 +142,7 @@ def update_service(
     if not check_service_access(db, current_user, service):
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     _check_specialists(db, current_user, [payload.specialist_id] + (payload.specialist_ids or []), locale)
+    _check_seats(db, service.business_id, payload.capacity, locale)
     result = crud_service.update_service(db, service, payload)
     result = crud_service.get_service(db, result.id)
     return _service_out(result)
