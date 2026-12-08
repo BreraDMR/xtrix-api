@@ -101,9 +101,6 @@ def build_tenant(client, make_user, headers_for, name, phone_prefix):
         headers=h), "money account")
     t["stock_location"] = _ok(client.post("/stock/locations", json={"name": f"{name} Back room"}, headers=h),
                               "stock location")
-    _ok(client.post("/stock/transfers", json={"product_id": t["product"]["id"], "from_location_id": None,
-                                              "to_location_id": t["stock_location"]["id"], "quantity": 1},
-                    headers=h), "stock on the location")
     return t
 
 
