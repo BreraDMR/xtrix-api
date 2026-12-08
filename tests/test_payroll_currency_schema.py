@@ -182,7 +182,7 @@ def test_payment_expense_link_is_unique_and_restricts_delete(db, payroll):
         command.downgrade(Config('alembic.ini'),'0085_loyalty_discount_snapshot')
 
 
-NEWER_THAN_0085 = {'promo_code_id'}
+NEWER_THAN_0085 = {'promo_code_id', 'referral_client_id'}
 
 
 def test_payroll_roundtrip_preserves_prior_known_wallet_and_discount_data(db, monkeypatch):
