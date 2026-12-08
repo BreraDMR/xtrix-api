@@ -16,6 +16,7 @@ from app.db.models.gift import GiftCertificate, GiftLedgerEntry, GiftOffer, Gift
 from app.db.models.service_payment import ServicePaymentAttempt, ServicePaymentRefund
 from app.db.models.user import User
 from app.db.models.visit import Visit
+from tests.money_columns import as_float_money
 
 NOW = datetime(2026, 10, 26, 12)
 REVISION = "0082_visit_currency_snapshot"
@@ -143,7 +144,7 @@ def previous_columns_snapshot(bind):
                 continue
             columns = [column for column in table.c if not ((table.name == "visit_items" and column.name in {"parallel", "group_key"}) or (table.name == "services" and column.name == "capacity") or (table.name == "visits" and column.name in {"series_id", "currency_snapshot", "manual_payment_recorded_at"}) or (table.name == "loyalty_transactions" and column.name in {"cashback_currency", "cashback_amount_exact", "cashback_balance_after_exact", "discount_currency", "discount_amount_exact"}) or (table.name == "employees" and column.name in {"base_salary_currency", "base_salary_exact", "business_id", "role_ref"}) or (table.name == "salary_calculations" and column.name in {"currency", "salary_period_id", "business_id_snapshot", "total_revenue_exact", "commission_amount_exact", "base_salary_exact", "total_salary_exact", "adjustments_total_exact", "total_with_adjustments_exact", "paid_amount_exact"}) or (table.name in {"salary_adjustments", "salary_payments"} and column.name in {"currency", "amount_exact"}) or (table.name == "expenses" and column.name == "salary_payment_id") or (table.name == "gift_ledger_entries" and column.name in {"coverage_currency", "coverage_amount_exact"}) or (table.name == "businesses" and column.name in {"specialist_type", "late_cancel_window_hours", "noshow_rule_enabled", "noshow_rule_threshold", "noshow_rule_period_months", "noshow_rule_tag", "noshow_rule_block_online", "is_demo", "owner_user_id", "share_clients", "billing_name", "billing_address", "ico", "dic"}) or (table.name == "visits" and column.name == "late_cancel") or (table.name == "client_business_relations" and column.name == "online_booking_blocked_at"))]
             result[table.name] = sorted(json.dumps(dict(row), sort_keys=True, default=str)
-                for row in connection.execute(select(*columns)).mappings())
+                for row in connection.execute(select(*[as_float_money(column) for column in columns])).mappings())
         return result
 
 
