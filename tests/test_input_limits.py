@@ -18,6 +18,7 @@ ALLOWED = {
     ("POST", "/employees/{employee_id}/salary/{salary_id}/adjustments", "amount"),  # penalties are negative
     ("POST", "/clients/", "location_lon"),  # -100 is a real longitude
     ("PUT", "/clients/{client_id}", "location_lon"),
+    ("POST", "/businesses/me/accounts/{account_id}/entries", "amount"),  # a manual outgoing is negative (I3)
 }
 
 
