@@ -1,7 +1,8 @@
 """The old money columns from binary FLOAT to NUMERIC (I3d).
 
-Stored values are converted as PostgreSQL prints them (`double precision::numeric`), no rounding to cents:
-history is not recalculated. Python keeps reading floats (`Numeric(asdecimal=False)`), so the code and the API
+Stored values are converted through their exact text form (`double precision::text::numeric`: PostgreSQL
+prints the shortest digits that read back as the same float), no rounding to cents: history is not
+recalculated, and the downgrade gives back the very same floats. Python keeps reading floats (`Numeric(asdecimal=False)`), so the code and the API
 do not change; sums in SQL become exact.
 """
 from alembic import op
@@ -36,18 +37,18 @@ COLUMNS = (
 )
 
 
-def _alter(target):
+def _alter(target, via=''):
     tables = {}
     for table, column in COLUMNS:
         tables.setdefault(table, []).append(column)
     for table, columns in tables.items():
         # one rewrite per table
         op.execute(f'ALTER TABLE {table} ' + ', '.join(
-            f'ALTER COLUMN {column} TYPE {target} USING {column}::{target}' for column in columns))
+            f'ALTER COLUMN {column} TYPE {target} USING {column}{via}::{target}' for column in columns))
 
 
 def upgrade():
-    _alter('numeric')
+    _alter('numeric', via='::text')
 
 
 def downgrade():
