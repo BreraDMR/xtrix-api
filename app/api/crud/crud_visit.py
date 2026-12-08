@@ -586,7 +586,10 @@ def list_visits(
     if client_id:
         q = q.filter(Visit.client_id == client_id)
     if specialist_id:
-        q = q.filter(Visit.specialist_id == specialist_id)
+        # a chain or four-hands visit belongs to every master on its lines, not only the first one
+        from app.db.models.visit_item import VisitItem
+        q = q.filter(or_(Visit.specialist_id == specialist_id,
+                         Visit.items.any(VisitItem.specialist_id == specialist_id)))
     if range_sql:
         q = q.filter(text(range_sql[5:])).params(**range_params)
     if search:
