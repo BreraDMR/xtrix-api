@@ -1026,6 +1026,36 @@ messages: Dict[str, Dict[str, str]] = {
         "cs": "Výpis je příliš velký: nejvýše 1 MB a 2000 řádků", "pl": "Wyciąg jest za duży: do 1 MB i 2000 wierszy",
         "de": "Der Auszug ist zu groß: höchstens 1 MB und 2000 Zeilen",
     },
+    "stock_location_not_found": {
+        "en": "There is no such stock location in this salon", "ru": "Такого склада в салоне нет",
+        "cs": "Takový sklad v salonu není", "pl": "W tym salonie nie ma takiego magazynu",
+        "de": "Dieses Lager gibt es in diesem Salon nicht",
+    },
+    "stock_location_name_taken": {
+        "en": "A stock location with this name already exists", "ru": "Склад с таким названием уже есть",
+        "cs": "Sklad s tímto názvem už existuje", "pl": "Magazyn o tej nazwie już istnieje",
+        "de": "Ein Lager mit diesem Namen gibt es schon",
+    },
+    "stock_location_not_empty": {
+        "en": "Move the stock out of this location first", "ru": "Сначала переместите товар с этого склада",
+        "cs": "Nejdřív ze skladu přesuňte zboží", "pl": "Najpierw przenieś towar z tego magazynu",
+        "de": "Verlagern Sie zuerst die Ware aus diesem Lager",
+    },
+    "stock_not_enough": {
+        "en": "There is not that much at this location", "ru": "На этом складе столько нет",
+        "cs": "Na tomto skladu tolik není", "pl": "W tym magazynie nie ma tyle",
+        "de": "So viel ist in diesem Lager nicht vorhanden",
+    },
+    "stock_transfer_invalid": {
+        "en": "Stock moves between two different locations", "ru": "Перемещать можно между двумя разными складами",
+        "cs": "Přesouvat lze mezi dvěma různými sklady", "pl": "Przesunięcie jest możliwe między dwoma różnymi magazynami",
+        "de": "Ware wird zwischen zwei verschiedenen Lagern verlagert",
+    },
+    "stock_count_repeated": {
+        "en": "Each product once per count", "ru": "Каждый товар — один раз за пересчёт",
+        "cs": "Každé zboží jednou za inventuru", "pl": "Każdy produkt raz na inwentaryzację",
+        "de": "Jedes Produkt einmal pro Inventur",
+    },
     "account_entry_zero": {
         "en": "The amount can't be zero", "ru": "Сумма не может быть нулевой", "cs": "Částka nemůže být nulová",
         "pl": "Kwota nie może być zerowa", "de": "Der Betrag darf nicht null sein",

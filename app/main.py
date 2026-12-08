@@ -15,7 +15,7 @@ from app.api.v1.endpoints import (
     questionnaire_answers, questionnaire_attachments, public_booking_manage, service_payments,
     notification_settings, notification_deliveries, business_features, password_reset, client_portal, waitlist, gifts,
     campaigns, reviews, visit_series, calendar_feed, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push, telegram, platform, payment_connect,
-    channel_accounts, message_templates, salon_telegram, inbox, bulkgate_reports, client_fields, resources, business_owners, salon_roles, money_accounts, client_tags, client_segments, client_duplicates,
+    channel_accounts, message_templates, salon_telegram, inbox, bulkgate_reports, client_fields, resources, business_owners, salon_roles, money_accounts, stock, client_tags, client_segments, client_duplicates,
 )
 from app.api.core import error_handlers
 from app.api.core.features import require_feature
@@ -216,6 +216,8 @@ app.include_router(client_relations.router, prefix="/client-relations", tags=["c
 app.include_router(employees.router, prefix="/employees", tags=["employees"])
 app.include_router(businesses.router, prefix="/businesses", tags=["businesses"])
 app.include_router(products.router, prefix="/products", tags=["products"],
+                   dependencies=[Depends(require_section("stock", write_level="edit"))])
+app.include_router(stock.router, prefix="/stock", tags=["products"],
                    dependencies=[Depends(require_section("stock", write_level="edit"))])
 app.include_router(expenses.router, prefix="/expenses", tags=["expenses"])
 app.include_router(loyalty.router, prefix="/loyalty", tags=["loyalty"], dependencies=[Depends(require_feature("loyalty"))])
