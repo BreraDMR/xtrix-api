@@ -54,6 +54,11 @@ def test_existing_salons_keep_every_feature_on(client, ab):
     ("campaigns", "get", "/businesses/me/campaigns"),
     ("questionnaires", "get", "/businesses/me/questionnaires/"),
     ("assistant", "get", "/assistant/status"),
+    ("client_fields", "get", "/businesses/me/client-fields"),
+    ("client_segments", "get", "/businesses/me/client-segments"),
+    ("reviews", "get", "/businesses/me/reviews"),
+    ("visit_series", "get", "/visits/series/999999"),
+    ("resources", "get", "/businesses/me/resources"),
 ])
 def test_a_switched_off_feature_answers_403_until_switched_back(client, ab, key, method, path):
     a, _ = ab
@@ -174,3 +179,18 @@ def test_downgrade_refuses_while_a_salon_switched_something(db, client, ab):
     finally:
         db.rollback()
         command.upgrade(config, "head")
+
+
+def test_group_classes_off_keeps_new_services_to_one_seat(client, ab):
+    a, _ = ab
+    body = {"name": "Yoga", "price": 10, "duration_minutes": 60, "specialist_id": a["owner"].id, "capacity": 6}
+    assert _switch(client, a["headers"], "group_classes", False).status_code == 200
+    off = client.post("/services/", json=body, headers=a["headers"])
+    assert off.status_code == 403 and off.json()["error"]["type"] == "FeatureDisabled"
+    # an ordinary service, and changing a service without touching its seats, are not group classes
+    ok = client.post("/services/", json={**body, "capacity": 1}, headers=a["headers"])
+    assert ok.status_code in (200, 201), ok.text
+    assert client.put(f"/services/{ok.json()['id']}", json={"capacity": 4}, headers=a["headers"]).status_code == 403
+    assert client.put(f"/services/{ok.json()['id']}", json={"price": 12}, headers=a["headers"]).status_code == 200
+    assert _switch(client, a["headers"], "group_classes", True).status_code == 200
+    assert client.post("/services/", json=body, headers=a["headers"]).status_code in (200, 201)
