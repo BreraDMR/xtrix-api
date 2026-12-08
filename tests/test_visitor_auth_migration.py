@@ -58,7 +58,7 @@ def test_0079_0080_roundtrip_has_one_head_and_keeps_all_previous_rows(db, make_u
     bind = db.get_bind()
     before = before_auth_rows(bind)
     config = Config("alembic.ini")
-    assert ScriptDirectory.from_config(config).get_heads() == ["0147_promo_codes"]
+    assert ScriptDirectory.from_config(config).get_heads() == ["0148_referrals"]
     try:
         command.downgrade(config, "0079_visitor_accounts")
         assert not (NEW_TABLES & set(inspect(bind).get_table_names()))

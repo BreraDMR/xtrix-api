@@ -485,6 +485,14 @@ def update_visit(
             result.loyalty_warning = _("visit_loyalty_review_required", locale)
             if isinstance(e, CashbackError):
                 result.loyalty_warning += " " + _(e.reason, locale)
+        try:
+            # I6b: a referred client's first completed visit pays whoever brought them
+            from app.api.core import referrals
+            referrals.reward_on_completion(db, result)
+        except Exception as e:
+            from app.api.core.logger import logger
+            db.rollback()
+            logger.error(f"Error paying the referral reward for visit {result.id}: {e}")
     released = getattr(result, '_released_slots', ())
     if released:
         try:
