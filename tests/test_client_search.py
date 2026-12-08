@@ -198,6 +198,14 @@ def test_typo_matches_rank_below_real_ones():
     assert rank_in_text("book John Smith", rows, limit=10) == [2, 1]
 
 
+def test_a_full_name_in_the_text_drops_people_who_share_only_part_of_it():
+    # "Beta Twin" has only the first name in common; with Beta Klientka named in full it is noise
+    rows = [(1, "Beta Twin"), (2, "Beta Klientka"), (3, "Beta Twin copy")]
+    assert rank_in_text("Запиши Beta Klientka на массаж", rows, limit=10) == [2]
+    # without a full name in the text, partial matches are still the model's candidates
+    assert rank_in_text("перенеси Beta на пятницу", rows, limit=10) == [1, 2, 3]
+
+
 @pytest.mark.parametrize("query, who", [
     ("Elena Kuznetsova", "Елена Кузнецова"),     # English spelling: ц -> ts
     ("Dmitry Orlov", "Дмитрий Орлов"),
