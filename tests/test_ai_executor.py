@@ -68,12 +68,14 @@ def test_slot_search_uses_local_working_hours(db, ab):
     from app.db.models.business import Business
     db.get(Business, a["business"]["id"]).timezone = "Europe/Prague"
     db.commit()
-    # Prague is UTC+1 in winter: the first 09:00 local slot is 08:00 UTC
-    not_before = datetime(2026, 12, 1, 0, 0, tzinfo=timezone.utc)
+    # Prague is UTC+1 in winter: the first 09:00 local slot is 08:00 UTC. A fixed date would slip into the
+    # past (the search never starts before now), so take the first Tuesday of next January.
+    day = datetime(datetime.now(timezone.utc).year + 1, 1, 1, tzinfo=timezone.utc)
+    day += timedelta(days=(1 - day.weekday()) % 7)
     result = run(db, a["owner"], {"action": "find_free_slot", "duration_minutes": 30,
-                                  "not_before": not_before.isoformat()}, tz="Europe/Prague")
+                                  "not_before": day.isoformat()}, tz="Europe/Prague")
     assert result.ok, result.to_dict()
-    assert result.results[0].data["start"] == "2026-12-01T08:00:00Z"
+    assert result.results[0].data["start"] == day.replace(hour=8).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 CROSS_TENANT = [
