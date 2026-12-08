@@ -193,4 +193,10 @@ def test_group_classes_off_keeps_new_services_to_one_seat(client, ab):
     assert client.put(f"/services/{ok.json()['id']}", json={"capacity": 4}, headers=a["headers"]).status_code == 403
     assert client.put(f"/services/{ok.json()['id']}", json={"price": 12}, headers=a["headers"]).status_code == 200
     assert _switch(client, a["headers"], "group_classes", True).status_code == 200
-    assert client.post("/services/", json=body, headers=a["headers"]).status_code in (200, 201)
+    group = client.post("/services/", json=body, headers=a["headers"])
+    assert group.status_code in (200, 201)
+    # a group class made while it was on can still be edited with its seats unchanged (the form sends them)
+    assert _switch(client, a["headers"], "group_classes", False).status_code == 200
+    kept = client.put(f"/services/{group.json()['id']}", json={"price": 12, "capacity": 6}, headers=a["headers"])
+    assert kept.status_code == 200, kept.text
+    assert client.put(f"/services/{group.json()['id']}", json={"capacity": 8}, headers=a["headers"]).status_code == 403

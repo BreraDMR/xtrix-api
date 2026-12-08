@@ -142,7 +142,7 @@ def update_service(
     if not check_service_access(db, current_user, service):
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     _check_specialists(db, current_user, [payload.specialist_id] + (payload.specialist_ids or []), locale)
-    _check_seats(db, service.business_id, payload.capacity, locale)
+    _check_seats(db, service.business_id, payload.capacity if payload.capacity != service.capacity else None, locale)
     result = crud_service.update_service(db, service, payload)
     result = crud_service.get_service(db, result.id)
     return _service_out(result)
