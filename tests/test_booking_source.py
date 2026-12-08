@@ -50,7 +50,8 @@ def test_the_report_counts_visits_and_revenue_by_source_and_campaign(client, mak
     visit = db.query(Visit).filter(Visit.id == booked["id"]).one()
     visit.status, visit.price, visit.currency_snapshot = "completed", 650, "EUR"
     legacy = Visit(client_id=visit.client_id, specialist_id=salon["owner"].id, business_id=visit.business_id,
-                   date_start=visit.date_start, status="completed", price=100, currency_snapshot="EUR")
+                   date_start=visit.date_start - timedelta(days=1), status="completed", price=100,
+                   currency_snapshot="EUR")
     db.add(legacy)
     db.commit()
     body = _ok(_report(client, salon), "report")
