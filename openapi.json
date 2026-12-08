@@ -14928,6 +14928,9 @@
               }
             ],
             "title": "Total Payments"
+          },
+          "transfer_payments": {
+            "$ref": "#/components/schemas/PaymentMethodStats"
           }
         },
         "required": [
@@ -14936,6 +14939,7 @@
           "payments_by_method",
           "card_payments",
           "cash_payments",
+          "transfer_payments",
           "other_payments"
         ],
         "title": "PaymentStatisticsResponse",
@@ -25606,7 +25610,7 @@
                 "type": "null"
               }
             ],
-            "description": "Payment method: card|cash|other",
+            "description": "Payment method: card|cash|transfer|other",
             "title": "Payment Method"
           },
           "photo_url": {
@@ -26021,7 +26025,7 @@
                 "type": "null"
               }
             ],
-            "description": "Payment method: card|cash|other",
+            "description": "Payment method: card|cash|transfer|other",
             "title": "Payment Method"
           },
           "photo_url": {
@@ -27054,7 +27058,7 @@
                 "type": "null"
               }
             ],
-            "description": "Payment method: card|cash|other",
+            "description": "Payment method: card|cash|transfer|other",
             "title": "Payment Method"
           },
           "photo_url": {

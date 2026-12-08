@@ -143,6 +143,7 @@ class PaymentStatisticsResponse(BaseModel):
     payments_by_method: Dict[str, PaymentMethodStats]
     card_payments: PaymentMethodStats
     cash_payments: PaymentMethodStats
+    transfer_payments: PaymentMethodStats
     other_payments: PaymentMethodStats
     currency: str | None = None
     by_currency: List[PaymentCurrencyValue] = Field(default_factory=list)
