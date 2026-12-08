@@ -1051,6 +1051,20 @@ messages: Dict[str, Dict[str, str]] = {
         "cs": "Přesouvat lze mezi dvěma různými sklady", "pl": "Przesunięcie jest możliwe między dwoma różnymi magazynami",
         "de": "Ware wird zwischen zwei verschiedenen Lagern verlagert",
     },
+    "sale_price_required": {
+        "en": "This product has no price: enter the price of the sale", "ru": "У товара нет цены: укажите цену продажи",
+        "cs": "Zboží nemá cenu: zadejte prodejní cenu", "pl": "Produkt nie ma ceny: podaj cenę sprzedaży",
+        "de": "Das Produkt hat keinen Preis: geben Sie den Verkaufspreis an",
+    },
+    "sale_not_found": {
+        "en": "There is no such sale in this salon", "ru": "Такой продажи в салоне нет",
+        "cs": "Takový prodej v salonu není", "pl": "W tym salonie nie ma takiej sprzedaży",
+        "de": "Diesen Verkauf gibt es in diesem Salon nicht",
+    },
+    "sale_already_voided": {
+        "en": "This sale is already voided", "ru": "Эта продажа уже отменена", "cs": "Tento prodej je už zrušen",
+        "pl": "Ta sprzedaż jest już anulowana", "de": "Dieser Verkauf ist bereits storniert",
+    },
     "stock_count_repeated": {
         "en": "Each product once per count", "ru": "Каждый товар — один раз за пересчёт",
         "cs": "Každé zboží jednou za inventuru", "pl": "Każdy produkt raz na inwentaryzację",

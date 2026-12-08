@@ -56,7 +56,7 @@ class MoneyEntryIn(BaseModel):
 
 
 class StatementLine(BaseModel):
-    kind: Literal["visit", "expense", "transfer", "entry", "import"]
+    kind: Literal["visit", "sale", "expense", "transfer", "entry", "import"]
     ref_id: int
     date: UtcDatetime
     amount: Decimal
@@ -77,7 +77,7 @@ class ImportLine(BaseModel):
     note: Optional[str] = None
     external_ref: str = Field(..., description="The bank's id of the line, or a fingerprint when the file has none")
     status: Literal["matched", "new", "duplicate", "other_currency"]
-    match_kind: Optional[Literal["visit", "expense", "transfer", "entry"]] = None
+    match_kind: Optional[Literal["visit", "sale", "expense", "transfer", "entry"]] = None
     match_ref_id: Optional[int] = None
 
 

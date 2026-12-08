@@ -1,10 +1,12 @@
-"""Stock locations, receipts, transfers, counts and the stock journal (I4a).
+"""Stock locations, receipts, transfers, counts, the stock journal (I4a) and product sales (I4b).
 
 `products.quantity` stays the salon's total, so the old ways of adding and writing off stock keep working
 (they take from the main location). The main location is implicit: total minus the extra locations.
 """
 from decimal import Decimal
 from typing import List, Optional
+
+from datetime import date, datetime, time
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import func
@@ -16,13 +18,17 @@ from app.api.core.i18n import _
 from app.api.core.permissions import require_business_id
 from app.db.models.business import Business
 from app.db.models.product import Product
-from app.db.models.stock import StockLevel, StockLocation, StockMovement
+from app.db.models.client_business_relation import ClientBusinessRelation
+from app.db.models.stock import ProductSale, StockLevel, StockLocation, StockMovement
+from app.db.models.visit import Visit
 from app.db.models.user import User
-from app.schemas.stock import (ProductStockLevelsOut, StockCountIn, StockCountResult, StockLevelOut, StockLocationIn,
+from app.schemas.stock import (ProductSaleIn, ProductSaleOut, ProductSaleVoidIn, ProductStockLevelsOut, StockCountIn, StockCountResult, StockLevelOut, StockLocationIn,
                                StockLocationOut, StockMovementOut, StockReceiptIn, StockTransferIn)
 
 router = APIRouter()
 writer = deps.role_required("admin", "business_owner")
+# selling happens at the reception: staff too, as writing a product off today
+seller = deps.role_required("admin", "business_owner", "specialist", "employee")
 
 
 def _qty(value) -> Decimal:
@@ -215,3 +221,106 @@ def movements(product_id: Optional[int] = Query(None), limit: int = Query(100, g
     if product_id is not None:
         query = query.filter(StockMovement.product_id == product_id)
     return query.order_by(StockMovement.id.desc()).limit(limit).all()
+
+
+def _sale_out(sale: ProductSale) -> ProductSaleOut:
+    return ProductSaleOut(id=sale.id, product_id=sale.product_id, location_id=sale.location_id, client_id=sale.client_id,
+                          visit_id=sale.visit_id, quantity=_qty(sale.quantity), unit_price=sale.unit_price,
+                          total=sale.total, currency=sale.currency, payment_method=sale.payment_method, note=sale.note,
+                          sold_at=sale.sold_at, voided=sale.voided_at is not None, void_reason=sale.void_reason)
+
+
+def _same_sale(sale: ProductSale, body: ProductSaleIn) -> bool:
+    return (sale.product_id == body.product_id and sale.location_id == body.location_id
+            and _qty(sale.quantity) == _qty(body.quantity) and sale.payment_method == body.payment_method
+            and (body.unit_price is None or Decimal(sale.unit_price) == body.unit_price)
+            and sale.client_id == body.client_id and sale.visit_id == body.visit_id)
+
+
+@router.post("/sales", response_model=ProductSaleOut, status_code=201,
+             responses={200: {"description": "The same client_request_id again: the sale made before"}},
+             summary="Sell a product: stock off a location, money onto the account of the payment method")
+def sell(body: ProductSaleIn, response: Response, db: Session = Depends(deps.get_db),
+         current_user: User = Depends(seller), locale: str = Depends(deps.get_locale)):
+    business_id = require_business_id(current_user, db, locale)
+    salon = db.query(Business).filter(Business.id == business_id).with_for_update().first()
+    if body.client_request_id:
+        before = db.query(ProductSale).filter(ProductSale.business_id == business_id,
+                                              ProductSale.client_request_id == body.client_request_id).first()
+        if before is not None:
+            if not _same_sale(before, body):
+                raise HTTPException(status_code=409, detail=_("request_conflict", locale))
+            response.status_code = 200
+            return _sale_out(before)
+    product = _product(db, business_id, body.product_id, locale)
+    location = _location(db, business_id, body.location_id, locale)
+    if body.client_id is not None and db.query(ClientBusinessRelation).filter(
+            ClientBusinessRelation.client_id == body.client_id,
+            ClientBusinessRelation.business_id == business_id).first() is None:
+        raise HTTPException(status_code=404, detail=_("client_not_found", locale))
+    if body.visit_id is not None and db.query(Visit).filter(Visit.id == body.visit_id,
+                                                           Visit.business_id == business_id).first() is None:
+        raise HTTPException(status_code=404, detail=_("visit_not_found", locale))
+    price = body.unit_price
+    if price is None:
+        if product.price_per_unit is None:
+            raise HTTPException(status_code=422, detail=_("sale_price_required", locale))
+        price = Decimal(str(product.price_per_unit)).quantize(Decimal("0.01"))
+    if _held(db, business_id, location, product) < body.quantity:
+        raise HTTPException(status_code=409, detail=_("stock_not_enough", locale))
+    _change(db, business_id, location, product, -body.quantity)
+    _set_total(product, -body.quantity)
+    now = utcnow()
+    sale = ProductSale(business_id=business_id, product_id=product.id, location_id=body.location_id,
+                       client_id=body.client_id, visit_id=body.visit_id, quantity=body.quantity, unit_price=price,
+                       total=(price * body.quantity).quantize(Decimal("0.01")), currency=salon.currency or "EUR",
+                       payment_method=body.payment_method, note=body.note.strip() if body.note else None,
+                       client_request_id=body.client_request_id, sold_by_id=current_user.id, sold_at=now)
+    db.add(sale)
+    db.add(StockMovement(business_id=business_id, product_id=product.id, kind="sale",
+                         from_location_id=body.location_id, quantity=body.quantity, unit_cost=price,
+                         currency=sale.currency, created_by_id=current_user.id, occurred_at=now))
+    db.commit()
+    db.refresh(sale)
+    return _sale_out(sale)
+
+
+@router.post("/sales/{sale_id}/void", response_model=ProductSaleOut, summary="Void a sale: stock back, money off")
+def void_sale(sale_id: int, body: ProductSaleVoidIn, db: Session = Depends(deps.get_db),
+              current_user: User = Depends(writer), locale: str = Depends(deps.get_locale)):
+    business_id = require_business_id(current_user, db, locale)
+    sale = (db.query(ProductSale).filter(ProductSale.id == sale_id, ProductSale.business_id == business_id)
+            .with_for_update().first())
+    if sale is None:
+        raise HTTPException(status_code=404, detail=_("sale_not_found", locale))
+    if sale.voided_at is not None:
+        raise HTTPException(status_code=409, detail=_("sale_already_voided", locale))
+    product = _product(db, business_id, sale.product_id, locale)
+    # an archived location gives the stock back to the main one
+    location = db.query(StockLocation).filter(StockLocation.id == sale.location_id,
+                                              StockLocation.archived_at.is_(None)).first() if sale.location_id else None
+    quantity = _qty(sale.quantity)
+    _change(db, business_id, location, product, quantity)
+    _set_total(product, quantity)
+    now = utcnow()
+    sale.voided_at = now
+    sale.void_reason = body.reason.strip()
+    db.add(StockMovement(business_id=business_id, product_id=product.id, kind="return",
+                         to_location_id=location.id if location else None, quantity=quantity,
+                         note=sale.void_reason, created_by_id=current_user.id, occurred_at=now))
+    db.commit()
+    db.refresh(sale)
+    return _sale_out(sale)
+
+
+@router.get("/sales", response_model=List[ProductSaleOut], summary="Product sales, newest first")
+def list_sales(date_from: Optional[date] = Query(None), date_to: Optional[date] = Query(None),
+               limit: int = Query(100, ge=1, le=500), db: Session = Depends(deps.get_db),
+               current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
+    business_id = require_business_id(current_user, db, locale)
+    query = db.query(ProductSale).filter(ProductSale.business_id == business_id)
+    if date_from:
+        query = query.filter(ProductSale.sold_at >= datetime.combine(date_from, time.min))
+    if date_to:
+        query = query.filter(ProductSale.sold_at <= datetime.combine(date_to, time.max))
+    return [_sale_out(sale) for sale in query.order_by(ProductSale.id.desc()).limit(limit)]

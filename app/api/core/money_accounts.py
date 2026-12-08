@@ -3,6 +3,7 @@
 An account's money is its opening balance and, from its opening date on:
 - completed visits paid by one of its payment methods, in its currency (stored price, as the finance report reads it);
 - expenses paid by one of its methods, in its currency;
+- product sales paid by one of its methods, in its currency, unless voided (I4b);
 - its own entries (transfers, manual income or outgoings, imported bank lines).
 Visits and expenses stay where they are; changing one changes the balance right away.
 """
@@ -16,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.api.core.bank_statements import BankLine
 from app.api.core.money_slices import quote_cents, quote_currency
 from app.db.models.expense import Expense
+from app.db.models.stock import ProductSale
 from app.db.models.money_account import MoneyAccount, MoneyAccountEntry
 from app.db.models.visit import Visit
 
@@ -55,6 +57,19 @@ def _expense_rows(db: Session, account: MoneyAccount, until: Optional[datetime])
     return [("expense", row.id, row.expense_date, -Decimal(row.amount).quantize(CENT)) for row in query]
 
 
+def _sale_rows(db: Session, account: MoneyAccount, until: Optional[datetime]):
+    methods = list(account.payment_methods or [])
+    if not methods:
+        return []
+    query = (db.query(ProductSale.id, ProductSale.sold_at, ProductSale.total)
+             .filter(ProductSale.business_id == account.business_id, ProductSale.voided_at.is_(None),
+                     ProductSale.payment_method.in_(methods), ProductSale.currency == account.currency,
+                     ProductSale.sold_at >= _start(account)))
+    if until is not None:
+        query = query.filter(ProductSale.sold_at < until)
+    return [("sale", row.id, row.sold_at, Decimal(row.total).quantize(CENT)) for row in query]
+
+
 def _entry_rows(db: Session, account: MoneyAccount, until: Optional[datetime]):
     query = db.query(MoneyAccountEntry).filter(MoneyAccountEntry.account_id == account.id)
     if until is not None:
@@ -64,11 +79,12 @@ def _entry_rows(db: Session, account: MoneyAccount, until: Optional[datetime]):
 
 
 _ENTRY_KINDS = {"manual": "entry", "transfer": "transfer", "import": "import"}
-_ORDER = {"visit": 0, "expense": 1, "transfer": 2, "entry": 3, "import": 4}
+_ORDER = {"visit": 0, "sale": 1, "expense": 2, "transfer": 3, "entry": 4, "import": 5}
 
 
 def movements(db: Session, account: MoneyAccount, until: Optional[datetime] = None) -> list[dict]:
-    rows = [*_visit_rows(db, account, until), *_expense_rows(db, account, until), *_entry_rows(db, account, until)]
+    rows = [*_visit_rows(db, account, until), *_sale_rows(db, account, until), *_expense_rows(db, account, until),
+            *_entry_rows(db, account, until)]
     lines = []
     for row in rows:
         kind, ref, when, amount = row[:4]
