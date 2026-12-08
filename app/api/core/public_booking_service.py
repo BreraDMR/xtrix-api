@@ -428,6 +428,10 @@ def submit_booking(
         business_id=business.id,
         currency_snapshot=currency,
         status="planned",
+        source="online",
+        utm_source=payload.utm_source,
+        utm_medium=payload.utm_medium,
+        utm_campaign=payload.utm_campaign,
     )
     try:
         apply_chain(visit, lines, start, db=db)

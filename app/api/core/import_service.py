@@ -1589,6 +1589,7 @@ def _execute_row(
             service_id=service.id if service is not None else None,
             business_id=scope.business_id,
             currency_snapshot=currency,
+            source="import",
             date_start=start,
             date_end=start + timedelta(minutes=duration),
             service_name=(service.name if service is not None else visit_data.get("service_name")),
