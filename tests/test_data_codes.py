@@ -93,6 +93,11 @@ def test_migration_turns_old_russian_rows_into_codes(client, make_user, headers_
                      {"id": a["employee"]["id"]})
         conn.execute(text("UPDATE employees SET base_salary_currency = NULL, base_salary_exact = NULL WHERE id = :id"),
                      {"id": a["employee"]["id"]})
+        # the world's client merge (D5), client fields (D1) and saved segments (D3) are newer than 0040 too,
+        # and their migrations refuse to roll back while they are live
+        conn.execute(text("UPDATE client_merges SET undone_at = now() WHERE undone_at IS NULL"))
+        for table in ("client_field_values", "client_fields", "client_segments"):
+            conn.execute(text(f"DELETE FROM {table}"))
     cfg = Config("alembic.ini")
     before = ScriptDirectory.from_config(cfg).get_revision("0040_data_codes").down_revision
     command.downgrade(cfg, before)
