@@ -53,11 +53,11 @@ def salon(client, make_user, headers_for):
 
 @pytest.fixture
 def bank(client, salon):
-    return _ok(_account(client, salon, "Bank", "bank", ["transfer"], opening="1000"))
+    return _ok(_account(client, salon, "Bank", "bank", ["transfer", "other"], opening="1000"))
 
 
 def test_a_csv_statement_matches_what_the_account_knows_and_offers_the_rest(client, salon, bank):
-    _visit(client, salon, 3, price=800, status="completed", payment_method="transfer")
+    _visit(client, salon, 3, price=800, status="completed", payment_method="other")
     _expense(client, salon, 250, "transfer", days_ago=5)
     csv = ("Datum;Částka;Zpráva;ID transakce\n"
            f"{_day(2).strftime('%d.%m.%Y')};800,00;Haircut paid;A-1\n"            # the visit, a day later
@@ -91,7 +91,7 @@ def test_a_csv_statement_matches_what_the_account_knows_and_offers_the_rest(clie
 
 
 def test_one_movement_explains_one_line_only(client, salon, bank):
-    _visit(client, salon, 2, price=500, status="completed", payment_method="transfer")
+    _visit(client, salon, 2, price=500, status="completed", payment_method="other")
     csv = ("date,amount,note\n"
            f"{_day(2).isoformat()},500,First\n"
            f"{_day(2).isoformat()},500,Second\n").encode("utf-8")
@@ -100,7 +100,7 @@ def test_one_movement_explains_one_line_only(client, salon, bank):
 
 
 def test_a_gpc_statement(client, salon, bank):
-    _visit(client, salon, 3, price=650, status="completed", payment_method="transfer")
+    _visit(client, salon, 3, price=650, status="completed", payment_method="other")
     gpc = "\r\n".join([
         _gpc_header(_day(1)),
         _gpc_line(111, 65000, 2, _day(3), "PLATBA ZA STRIHANI", vs="2026001"),
