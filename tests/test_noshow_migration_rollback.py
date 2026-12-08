@@ -27,7 +27,7 @@ def test_downgrade_refuses_while_a_salon_set_its_rule(db, values):
         with pytest.raises(DBAPIError):
             command.downgrade(config, "0095_notif_message_switches")
         with db.get_bind().connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0143_stock_locations"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0144_product_sales"
     finally:
         db.rollback()
         command.upgrade(config, "head")
