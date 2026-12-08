@@ -39,7 +39,7 @@ def _ids(a):
         "ws_id": a["work"]["id"], "block_id": a["block"]["id"], "level_id": a["level"]["id"],
         "promotion_id": a["promotion"]["id"], "program_id": a["program"]["id"],
         "business_id": a["business"]["id"], "employee_id": a["employee"]["id"],
-        "salary_id": a["salary"]["id"], "field_id": a["client_field"]["id"], "segment_id": a["client_segment"]["id"], "merge_record_id": a["client_merge"]["id"], "series_id": a["visit_series"]["series_id"], "adjustment_id": a["adjustment"]["id"], "payment_id": a["payment"]["id"], "resource_id": a["resource"]["id"],
+        "salary_id": a["salary"]["id"], "field_id": a["client_field"]["id"], "segment_id": a["client_segment"]["id"], "merge_record_id": a["client_merge"]["id"], "adjustment_id": a["adjustment"]["id"], "payment_id": a["payment"]["id"], "resource_id": a["resource"]["id"],
         "account_id": a["money_account"]["id"], "from_account_id": a["money_account"]["id"], "to_account_id": a["money_account"]["id"],
         "location_id": a["stock_location"]["id"], "from_location_id": a["stock_location"]["id"], "to_location_id": a["stock_location"]["id"],
         "specialist_id": a["owner"].id, "owner_id": a["owner"].id, "business_owner_id": a["owner"].id,
@@ -47,6 +47,7 @@ def _ids(a):
         "entity_id": a["client"]["id"], "subscription_id": 1, "plan_id": 1, "session_id": "cs_test",
         # only the isolation world has an invoice; other sweeps fall back to an unknown id
         **({"invoice_id": a["invoice"]["id"]} if "invoice" in a else {}),
+        **({"series_id": a["visit_series"]["series_id"]} if "visit_series" in a else {}),
         **({"channel_account_id": a["channel_account"]["id"]} if "channel_account" in a else {}),
         **({"conversation_id": a["conversation"]["id"]} if "conversation" in a else {}),
     }
