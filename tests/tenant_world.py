@@ -96,6 +96,14 @@ def build_tenant(client, make_user, headers_for, name, phone_prefix):
     twin_b = _ok(client.post("/clients/", json={"full_name": f"{name} Twin copy"}, headers=h), "twin copy")
     t["client_merge"] = _ok(client.post("/businesses/me/client-duplicates/merge", json={
         "keep": twin_a["id"], "merge": twin_b["id"]}, headers=h), "client merge")
+    t["money_account"] = _ok(client.post("/businesses/me/accounts", json={
+        "name": f"{name} Cash desk", "kind": "cash", "payment_methods": ["cash"], "opening_balance": "100"},
+        headers=h), "money account")
+    t["stock_location"] = _ok(client.post("/stock/locations", json={"name": f"{name} Back room"}, headers=h),
+                              "stock location")
+    _ok(client.post("/stock/transfers", json={"product_id": t["product"]["id"], "from_location_id": None,
+                                              "to_location_id": t["stock_location"]["id"], "quantity": 1},
+                    headers=h), "stock on the location")
     return t
 
 
