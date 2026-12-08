@@ -1,6 +1,7 @@
-from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
 from app.db.base import Base
+from app.db.types import LegacyMoney
 from app.api.core.clock import utcnow
 class Service(Base):
     __tablename__ = "services"
@@ -23,7 +24,7 @@ class Service(Base):
     buffer_after_minutes = Column(Integer, nullable=False, default=0, server_default="0")
     # H5: seats; more than one makes it a group class whose clients share one session
     capacity = Column(Integer, nullable=False, default=1, server_default="1")
-    price = Column(Float, nullable=True, index=True)
+    price = Column(LegacyMoney, nullable=True, index=True)
     is_active = Column(Boolean, default=True, index=True)
     created_at = Column(DateTime, default=utcnow, index=True)
     deleted_at = Column(DateTime, nullable=True, index=True)  

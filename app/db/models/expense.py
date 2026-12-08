@@ -1,6 +1,7 @@
-from sqlalchemy import CheckConstraint, Numeric, UniqueConstraint, Column, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import CheckConstraint, Numeric, UniqueConstraint, Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
 from app.db.base import Base
+from app.db.types import LegacyMoney
 from app.api.core.clock import utcnow
 class Expense(Base):
     __tablename__ = "expenses"
@@ -9,7 +10,7 @@ class Expense(Base):
     id = Column(Integer, primary_key=True, index=True)
     business_id = Column(Integer, ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True)
     category_id = Column(Integer, ForeignKey("expense_categories.id", ondelete="SET NULL"), nullable=True, index=True)
-    amount = Column(Float, nullable=False, index=True)
+    amount = Column(LegacyMoney, nullable=False, index=True)
     currency = Column(String, default="EUR", nullable=False, index=True)
     description = Column(Text, nullable=True)
     expense_date = Column(DateTime, nullable=False, index=True)  

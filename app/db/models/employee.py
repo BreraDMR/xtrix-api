@@ -1,6 +1,7 @@
 from sqlalchemy import CheckConstraint, Numeric, UniqueConstraint, Column, DateTime, Integer, String, Boolean, ForeignKey, Float, JSON, Text
 from sqlalchemy.orm import relationship
 from app.db.base import Base
+from app.db.types import LegacyMoney
 from app.api.core.clock import utcnow
 class Employee(Base):
     __tablename__ = "employees"
@@ -17,7 +18,7 @@ class Employee(Base):
     # I1: a ready role ("admin", "master", ...) or "custom:<salon_roles.id>"; none = the old flags
     role_ref = Column(String(40), nullable=True)
     commission_percentage = Column(Float, nullable=True, default=0.0)  
-    base_salary = Column(Float, nullable=True, default=0.0)  
+    base_salary = Column(LegacyMoney, nullable=True, default=0.0)  
     is_active = Column(Boolean, default=True, nullable=False, index=True)
     hired_at = Column(DateTime, default=utcnow, nullable=False, index=True)
     fired_at = Column(DateTime, nullable=True, index=True)

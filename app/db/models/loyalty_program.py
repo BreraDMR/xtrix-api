@@ -1,6 +1,7 @@
 from sqlalchemy import CheckConstraint, Numeric, Column, DateTime, Float, ForeignKey, Integer, String, Boolean, Text, Date
 from sqlalchemy.orm import relationship
 from app.db.base import Base
+from app.db.types import LegacyMoney
 from app.api.core.clock import utcnow
 class LoyaltyProgram(Base):
     __tablename__ = "loyalty_programs"
@@ -29,7 +30,7 @@ class LoyaltyLevel(Base):
     program_id = Column(Integer, ForeignKey("loyalty_programs.id", ondelete="CASCADE"), nullable=False, index=True)
     name = Column(String, nullable=False, index=True)  
     level_number = Column(Integer, nullable=False, index=True)  
-    min_spending = Column(Float, nullable=False, index=True)  
+    min_spending = Column(LegacyMoney, nullable=False, index=True)  
     points_multiplier = Column(Float, nullable=True, default=1.0)  
     cashback_multiplier = Column(Float, nullable=True, default=1.0)  
     benefits = Column(Text, nullable=True)  
@@ -48,7 +49,7 @@ class LoyaltyPromotion(Base):
     bonus_points = Column(Float, nullable=True)  
     discount_percent = Column(Float, nullable=True)  
     service_ids = Column(Text, nullable=True)  
-    min_amount = Column(Float, nullable=True)  
+    min_amount = Column(LegacyMoney, nullable=True)  
     start_date = Column(Date, nullable=False, index=True)
     end_date = Column(Date, nullable=False, index=True)
     client_id = Column(Integer, ForeignKey("clients.id", ondelete="CASCADE"), nullable=True, index=True)
@@ -86,9 +87,9 @@ class LoyaltyTransaction(Base):
     program_id = Column(Integer, ForeignKey("loyalty_programs.id", ondelete="SET NULL"), nullable=True, index=True)
     transaction_type = Column(String, nullable=False, index=True)
     points_amount = Column(Float, nullable=False)
-    cashback_amount = Column(Float, nullable=True, default=0.0)
+    cashback_amount = Column(LegacyMoney, nullable=True, default=0.0)
     points_balance_after = Column(Float, nullable=False)
-    cashback_balance_after = Column(Float, nullable=True, default=0.0)
+    cashback_balance_after = Column(LegacyMoney, nullable=True, default=0.0)
     visit_id = Column(Integer, ForeignKey("visits.id", ondelete="SET NULL"), nullable=True, index=True)
     promotion_id = Column(Integer, ForeignKey("loyalty_promotions.id", ondelete="SET NULL"), nullable=True, index=True)
     level_id = Column(Integer, ForeignKey("loyalty_levels.id", ondelete="SET NULL"), nullable=True, index=True)

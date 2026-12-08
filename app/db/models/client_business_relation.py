@@ -1,6 +1,7 @@
 from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 from app.db.base import Base
+from app.db.types import LegacyMoney
 from app.api.core.clock import utcnow
 class ClientBusinessRelation(Base):
     __tablename__ = "client_business_relations"
@@ -13,7 +14,7 @@ class ClientBusinessRelation(Base):
     preferences = Column(Text, nullable=True)  
     inventory = Column(JSON, nullable=True)  
     loyalty_points = Column(Float, default=0.0, nullable=False, index=True)  
-    loyalty_cashback = Column(Float, default=0.0, nullable=False, index=True)  
+    loyalty_cashback = Column(LegacyMoney, default=0.0, nullable=False, index=True)  
     loyalty_level_id = Column(Integer, ForeignKey("loyalty_levels.id", ondelete="SET NULL"), nullable=True, index=True)  
     created_at = Column(DateTime, default=utcnow, index=True)
     # set = this client can't book online here (no-show rule or staff), cleared by staff

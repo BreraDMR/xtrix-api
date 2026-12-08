@@ -1,6 +1,7 @@
-from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Integer, String
+from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, ForeignKey, Integer, String
 from sqlalchemy.orm import relationship
 from app.db.base import Base
+from app.db.types import LegacyMoney
 from app.api.core.clock import utcnow
 class Visit(Base):
     __tablename__ = "visits"
@@ -22,7 +23,7 @@ class Visit(Base):
     service_name = Column(String, nullable=True)  
     note = Column(String, nullable=True)
     photo_url = Column(String, nullable=True)
-    price = Column(Float, nullable=True, index=True)
+    price = Column(LegacyMoney, nullable=True, index=True)
     # NULL means the currency of these stored prices is not known.
     currency_snapshot = Column(String(3), nullable=True)
     # Database-owned evidence survives later status or payment-method edits.
