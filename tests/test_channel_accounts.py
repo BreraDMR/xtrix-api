@@ -44,7 +44,7 @@ def test_the_owner_saves_smtp_keys_and_never_reads_them_back(client, db, keys, o
     assert body["accounts"] == [{"id": r.json()["id"], "channel": "email", "provider": "smtp",
                                  "sender": "hello@linie.example", "status": "unverified",
                                  "credential_fields": ["host", "password", "port", "username"],
-                                 "last_error": None, "delivery_report_url": None}]
+                                 "last_error": None, "delivery_report_url": None, "whatsapp_templates": None}]
 
     row = db.query(BusinessChannelAccount).one()
     assert row.business_id == owner["business_id"] and row.key_id == "a1"

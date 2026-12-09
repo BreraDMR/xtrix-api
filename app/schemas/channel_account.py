@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.api.core import channel_accounts
 
@@ -40,8 +40,11 @@ class ChannelAccountOut(BaseModel):
     # which keys are stored; their values are never returned
     credential_fields: list[str]
     last_error: str | None = None
-    # BulkGate: paste this into the application's "URL delivery reports"; empty without PUBLIC_API_URL
+    # the address to paste into the provider: BulkGate's delivery reports (C7), Twilio's webhook for incoming
+    # messages and statuses (C6); null without PUBLIC_API_URL
     delivery_report_url: str | None = None
+    # C6: WhatsApp through Twilio - the salon's approved templates per notification kind
+    whatsapp_templates: dict[str, "WhatsAppTemplate"] | None = None
 
 
 class ChannelAccountsOut(BaseModel):
@@ -69,3 +72,19 @@ class ChannelAccountTestOut(BaseModel):
     result: str
     error: str | None = None
     account: ChannelAccountOut
+
+
+class WhatsAppTemplate(BaseModel):
+    """An approved Twilio content template (C6): its ContentSid and which values fill {{1}}, {{2}}... in order."""
+    model_config = ConfigDict(extra="forbid")
+    content_sid: str = Field(..., pattern=r"^HX[0-9a-f]{32}$")
+    variables: list[Literal["name", "when", "service", "team", "link"]] = Field(default_factory=list, max_length=10)
+
+
+class WhatsAppTemplatesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    templates: dict[Literal["booking_created", "booking_reminder", "booking_changed", "booking_cancelled"],
+                    WhatsAppTemplate] = Field(default_factory=dict)
+
+
+ChannelAccountOut.model_rebuild()

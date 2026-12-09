@@ -14,7 +14,7 @@ def test_downgrade_keeps_the_tags_on_the_cards_and_goes_up_again(db, client, mak
     db.rollback()
     config = Config("alembic.ini")
     try:
-        command.downgrade(config, "0116_client_field_flags")
+        command.downgrade(config, "0126_ai_admin")
         assert "client_tag_colors" not in inspect(db.get_bind()).get_table_names()
         with db.get_bind().connect() as conn:
             tags = conn.execute(text("SELECT tags FROM client_business_relations WHERE client_id = :c"),

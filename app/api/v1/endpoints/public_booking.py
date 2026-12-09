@@ -245,46 +245,13 @@ def list_public_slots(
             raise HTTPException(status_code=404, detail=_("public_staff_unavailable", locale))
     master_ids = [person.id for person in people]
 
+    from app.api.core.booking_slots import free_slots
+    # the endpoint's own clock, so a test can pin "now" here
     now = utcnow()
-    first, last, _today = booking_window(
-        date_from,
-        last_requested,
-        business.timezone,
-        business.booking_horizon_days,
-        now=now,
-    )
+    first, last, slots = free_slots(db, business, service, people, date_from, last_requested, now=now)
     if last < first or not master_ids:
         return PublicSlotsOut(timezone=business.timezone, days=[])
 
-    schedules, exceptions, blocks, busy = crud_public_booking.availability_sources(
-        db, master_ids, first, last, business.timezone
-    )
-
-    def slots_for(ids):
-        return collect_slots(
-            date_from=first,
-            date_to=last,
-            timezone_name=business.timezone,
-            horizon_days=business.booking_horizon_days,
-            lead_time_minutes=business.booking_lead_time_minutes,
-            duration_minutes=service.duration_minutes,
-            buffer_before_minutes=service.buffer_before_minutes or 0,
-            buffer_after_minutes=service.buffer_after_minutes or 0,
-            master_ids=ids,
-            schedules=schedules,
-            exceptions=exceptions,
-            blocks=blocks,
-            busy=busy,
-            now=now,
-        )
-
-    if staff_id is None and len(master_ids) > 1:
-        # "any master": every time someone is free, shown with the master the booking would get
-        slots = booking_service.any_master_slots(
-            {master: slots_for([master]) for master in master_ids}, busy, business.timezone,
-        )
-    else:
-        slots = slots_for(master_ids)
     slots = _without_busy_resources(db, [service], [ChainTiming(
         service.duration_minutes, service.buffer_before_minutes or 0, service.buffer_after_minutes or 0,
     )], slots, first, last)

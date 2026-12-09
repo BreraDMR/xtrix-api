@@ -182,6 +182,11 @@ class TwilioConfig:
     sms_from: str
     # whatsapp:+420...
     whatsapp_from: str
+    # C6: where Twilio posts delivery statuses for a salon's own account; empty - none asked
+    status_callback: str = ""
+    # C6: a salon's approved WhatsApp templates {kind: {content_sid, variables}}; None - the platform's account,
+    # which keeps sending text as before
+    whatsapp_templates: dict | None = None
 
 
 class TwilioTransport:
@@ -219,11 +224,23 @@ class TwilioTransport:
                 if not to.startswith("+"):
                     to = f"+{to}"
                 to = f"whatsapp:{to}"
+        content = {"Body": message.text}
+        whatsapp = (message.data or {}).get("whatsapp") if message.channel == "whatsapp" else None
+        if whatsapp and config.whatsapp_templates is not None and not whatsapp.get("window_open"):
+            # outside WhatsApp's 24-hour window only an approved template goes (C6)
+            template = config.whatsapp_templates.get(whatsapp.get("kind"))
+            if not template:
+                return DeliveryResult("skipped", self.name, error="whatsapp_template_missing")
+            values = whatsapp.get("values") or {}
+            content = {"ContentSid": template["content_sid"], "ContentVariables": json.dumps(
+                {str(index): str(values.get(name) or "") for index, name in enumerate(template["variables"], 1)},
+                ensure_ascii=False)}
         url = f"https://api.twilio.com/2010-04-01/Accounts/{config.sid}/Messages.json"
         try:
             resp = requests.post(
                 url,
-                data={"From": sender, "To": to, "Body": message.text},
+                data={"From": sender, "To": to, **content,
+                      **({"StatusCallback": config.status_callback} if config.status_callback else {})},
                 auth=(config.sid, config.token),
                 timeout=10,
             )

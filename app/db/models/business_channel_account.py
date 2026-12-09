@@ -3,6 +3,7 @@
 The keys are one AES-GCM blob (app.api.core.channel_accounts); only the sender is kept in clear.
 """
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, LargeBinary, String, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 
 from app.api.core.clock import utcnow
 from app.db.base import Base
@@ -27,5 +28,7 @@ class BusinessChannelAccount(Base):
     last_error = Column(String(255), nullable=True)
     # a bot's webhook secret (C2), as sha256: Telegram sends the secret back with every update
     webhook_secret_hash = Column(String(64), nullable=True)
+    # C6: not secret - {"whatsapp_templates": {kind: {content_sid, variables}}}
+    options = Column(JSONB, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)

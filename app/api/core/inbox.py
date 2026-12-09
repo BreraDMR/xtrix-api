@@ -30,6 +30,16 @@ def _conversation(db: Session, business_id: int, channel: str, chat_id: str) -> 
     ).with_for_update()).scalar_one()
 
 
+def window_open(db: Session, business_id: int, channel: str, chat_id: str, hours: int = 24) -> bool:
+    """C6: the client wrote on this channel within the last day - WhatsApp lets the business answer freely."""
+    from datetime import timedelta
+    since = utcnow() - timedelta(hours=hours)
+    return db.query(ConversationMessage.id).join(Conversation, Conversation.id == ConversationMessage.conversation_id).filter(
+        Conversation.business_id == business_id, Conversation.channel == channel,
+        Conversation.external_chat_id == chat_id, ConversationMessage.direction == "in",
+        ConversationMessage.created_at >= since).first() is not None
+
+
 def record_inbound(db: Session, business_id: int, channel: str, chat_id: str, text: str, *,
                    title: str = "", client_id: Optional[int] = None) -> ConversationMessage:
     """The client's message; the caller commits."""
@@ -46,6 +56,11 @@ def record_inbound(db: Session, business_id: int, channel: str, chat_id: str, te
     message = ConversationMessage(conversation_id=conversation.id, direction="in", text=text[:MAX_TEXT],
                                   status="received", created_at=now)
     db.add(message)
+    if not conversation.ai_paused and conversation.ai_pending_since is None:
+        from app.api.core import features
+        if features.is_enabled(db, business_id, "ai_admin"):
+            # C10: the worker hands it to the AI administrator
+            conversation.ai_pending_since = now
     db.flush()
     return message
 
@@ -69,6 +84,9 @@ def reply(db: Session, conversation: Conversation, user: User, text: str) -> Con
     """Send the answer now and keep it with what happened; the caller commits."""
     result = _send(db, conversation, text)
     now = utcnow()
+    # C10: a person answered - the AI stays out of this conversation until someone resumes it
+    conversation.ai_paused = True
+    conversation.ai_pending_since = None
     message = ConversationMessage(conversation_id=conversation.id, direction="out", text=text, user_id=user.id,
                                   status=result.status, error=(result.error or None) and result.error[:100],
                                   created_at=now)

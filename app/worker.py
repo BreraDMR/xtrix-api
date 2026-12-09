@@ -68,11 +68,18 @@ def _env_int(name: str, default: int) -> int:
 def deliver_batch(limit: int) -> dict:
     db = SessionLocal()
     try:
-        return notification_worker.run_once(
+        stats = notification_worker.run_once(
             db, lambda row: notification_templates.send_outbox_message(db, row), limit=limit
         )
     finally:
         db.close()
+    # C10: clients' chat messages waiting for the AI administrator, as often as the outbox is drained
+    try:
+        from app.ai import chat_admin
+        chat_admin.run_scheduled()
+    except Exception as exc:
+        logger.error(f"AI administrator round failed: {exc}", exc_info=True)
+    return stats
 
 
 def run_jobs(jobs: dict[str, Callable[[], object]]) -> bool:

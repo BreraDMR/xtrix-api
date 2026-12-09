@@ -3,7 +3,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = '0127_client_tag_colors'
-down_revision = '0116_client_field_flags'
+down_revision = '0126_ai_admin'
 branch_labels = None
 depends_on = None
 

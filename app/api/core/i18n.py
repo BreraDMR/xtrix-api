@@ -1926,6 +1926,21 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Nie znaleziono notatki",
         "de": "Notiz nicht gefunden",
     },
+    "whatsapp_templates_twilio_only": {
+        "en": "WhatsApp templates are set on a WhatsApp account through Twilio",
+        "ru": "Шаблоны WhatsApp задаются у подключения WhatsApp через Twilio",
+        "cz": "Šablony WhatsApp se nastavují u připojení WhatsApp přes Twilio",
+    },
+    "feature_paid": {
+        "en": "This is a paid feature - it is switched on when the salon buys it",
+        "ru": "Это платная функция — она включается после покупки",
+        "cz": "Toto je placená funkce — zapne se po zakoupení",
+    },
+    "suggestion_already_sent": {
+        "en": "This answer has already been sent",
+        "ru": "Этот ответ уже отправлен",
+        "cz": "Tato odpověď už byla odeslána",
+    },
     "visit_not_found": {
         "en": "Visit not found",
         "ru": "Визит не найден",

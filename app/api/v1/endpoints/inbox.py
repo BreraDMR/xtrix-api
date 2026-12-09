@@ -12,7 +12,9 @@ from app.api.middleware.rate_limit import SENSITIVE_LIMIT, limiter
 from app.db.models.client import Client
 from app.db.models.conversation import Conversation, ConversationMessage
 from app.db.models.user import User
-from app.schemas.inbox import InboxAttachClientIn, InboxConversationOut, InboxMessageOut, InboxReplyIn
+from app.schemas.inbox import (AiPauseIn, AiSettingsIn, AiSettingsOut, InboxAttachClientIn, InboxConversationOut,
+                               InboxMessageOut, InboxReplyIn, SuggestionSendIn)
+from app.db.models.business import Business
 
 router = APIRouter()
 
@@ -41,7 +43,7 @@ def list_conversations(
     ).all()
     return [InboxConversationOut(id=row.id, channel=row.channel, client_id=row.client_id, client_name=name,
                             title=row.title, last_text=row.last_text, last_message_at=row.last_message_at,
-                            unread=row.unread) for row, name in rows]
+                            unread=row.unread, ai_paused=row.ai_paused) for row, name in rows]
 
 
 @router.get("/conversations/{conversation_id}/messages", response_model=list[InboxMessageOut])
@@ -106,3 +108,71 @@ def attach_client(
                                 client_name=person.full_name, title=conversation.title,
                                 last_text=conversation.last_text, last_message_at=conversation.last_message_at,
                                 unread=conversation.unread)
+
+
+def _out(message: ConversationMessage) -> InboxMessageOut:
+    return InboxMessageOut(id=message.id, direction=message.direction, text=message.text, status=message.status,
+                           error=message.error, created_at=message.created_at)
+
+
+@router.get("/ai-settings", response_model=AiSettingsOut, summary="The AI administrator's mode (C10)")
+def get_ai_settings(db: Session = Depends(deps.get_db), current_user: User = Depends(deps.get_current_user),
+                    locale: str = Depends(deps.get_locale)):
+    from app.api.core import features
+    business_id = notification_business_id(db, current_user, locale)
+    business = db.get(Business, business_id)
+    return AiSettingsOut(mode=business.ai_admin_mode, enabled=features.is_enabled(db, business_id, "ai_admin"))
+
+
+@router.put("/ai-settings", response_model=AiSettingsOut, summary="Change the AI administrator's mode (C10)")
+def put_ai_settings(payload: AiSettingsIn, db: Session = Depends(deps.get_db),
+                    current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
+    from app.api.core import features
+    business_id = notification_business_id(db, current_user, locale)
+    business = db.get(Business, business_id)
+    business.ai_admin_mode = payload.mode
+    db.commit()
+    return AiSettingsOut(mode=business.ai_admin_mode, enabled=features.is_enabled(db, business_id, "ai_admin"))
+
+
+@router.post("/conversations/{conversation_id}/ai", response_model=InboxConversationOut,
+             summary="Take the conversation over from the AI, or give it back (C10)")
+def pause_ai(conversation_id: int, payload: AiPauseIn, db: Session = Depends(deps.get_db),
+             current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
+    business_id = notification_business_id(db, current_user, locale)
+    conversation = _own(db, business_id, conversation_id, locale, lock=True)
+    conversation.ai_paused = payload.paused
+    if payload.paused:
+        conversation.ai_pending_since = None
+    db.commit()
+    return InboxConversationOut(id=conversation.id, channel=conversation.channel, client_id=conversation.client_id,
+                                title=conversation.title, last_text=conversation.last_text,
+                                last_message_at=conversation.last_message_at, unread=conversation.unread,
+                                ai_paused=conversation.ai_paused)
+
+
+@router.post("/conversations/{conversation_id}/messages/{message_id}/send", response_model=InboxMessageOut,
+             summary="Send the AI's suggested answer, as it is or edited (C10)")
+@limiter.limit(SENSITIVE_LIMIT)
+def send_suggestion(request: Request, conversation_id: int, message_id: int, payload: SuggestionSendIn,
+                    db: Session = Depends(deps.get_db), current_user: User = Depends(deps.get_current_user),
+                    locale: str = Depends(deps.get_locale)):
+    from app.api.core.clock import utcnow
+    business_id = notification_business_id(db, current_user, locale)
+    conversation = _own(db, business_id, conversation_id, locale, lock=True)
+    message = db.execute(select(ConversationMessage).where(
+        ConversationMessage.id == message_id, ConversationMessage.conversation_id == conversation.id,
+    ).with_for_update()).scalar_one_or_none()
+    if message is None:
+        raise HTTPException(status_code=404, detail=_("conversation_not_found", locale))
+    if message.status != "suggested":
+        raise HTTPException(status_code=409, detail={"code": "suggestion_already_sent",
+                                                     "message": _("suggestion_already_sent", locale)})
+    text = (payload.text or "").strip() or message.text
+    result = inbox._send(db, conversation, text)
+    now = utcnow()
+    message.text, message.user_id, message.created_at = text, current_user.id, now
+    message.status, message.error = result.status, (result.error or None) and result.error[:100]
+    conversation.last_text, conversation.last_message_at = text[:200], now
+    db.commit()
+    return _out(message)

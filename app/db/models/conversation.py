@@ -1,5 +1,5 @@
 """The salon's inbox (C5): one conversation per salon, channel and chat, and its messages."""
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 
 from app.api.core.clock import utcnow
 from app.db.base import Base
@@ -20,6 +20,9 @@ class Conversation(Base):
     last_text = Column(String(200), nullable=False, default="")
     last_message_at = Column(DateTime, nullable=False, default=utcnow, index=True)
     unread = Column(Integer, nullable=False, default=0)
+    # C10: a staff member took over - the AI stays out until resumed; a client's message waiting for the AI
+    ai_paused = Column(Boolean, nullable=False, default=False, server_default='false')
+    ai_pending_since = Column(DateTime, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
 
 
