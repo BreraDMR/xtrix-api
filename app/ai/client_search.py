@@ -211,7 +211,8 @@ def rank_in_text(text: str, clients: Iterable[Row], *, limit: int) -> list[int]:
     """Ids of clients a free-text request may mean, best first: the full name in the text, then
     every word of the name found without typos, then with typos, then more exact words, then more
     words; ties by id. Once somebody's full name is in the text, clients matching only some of
-    their name words are dropped - "Beta Twin" is not a candidate when "Beta Klientka" was named."""
+    their name words are dropped - "Beta Twin" is not a candidate when "Beta Klientka" was named.
+    Only namesakes go: a client whose matched words aren't in that full name stays."""
     all_words = name_words(text)
     tw = list(dict.fromkeys(w for w in all_words if len(w) >= MIN_WORD and not w.isdecimal()
                             and w not in _PLAIN))[:MAX_TEXT_WORDS]
@@ -227,9 +228,12 @@ def rank_in_text(text: str, clients: Iterable[Row], *, limit: int) -> list[int]:
         exact = sum(1 for lv in levels if lv == EXACT)
         strong = sum(1 for lv in levels if lv > TYPO)
         key = (_contains(all_words, nw), strong == len(nw), hits == len(nw), exact, strong, hits)
-        scored.append((tuple(-int(k) for k in key), cid))
-    if any(key[0] for key, _ in scored):
-        scored = [(key, cid) for key, cid in scored if key[2]]
+        scored.append((tuple(-int(k) for k in key), cid, nw, [n for n, lv in zip(nw, levels) if lv]))
+    # a namesake shares a word with a name that's in the text in full; somebody else named
+    # next to it ("Анна Петрова и Dušek") is not one and stays
+    named = {n for key, _, nw, _ in scored if key[0] for n in nw}
+    scored = [(key, cid) for key, cid, _, hit in scored
+              if key[2] or not any(word_match(h, n, typos=True) for h in hit for n in named)]
     scored.sort()
     return [cid for _, cid in scored[:limit]]
 

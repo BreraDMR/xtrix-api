@@ -98,7 +98,7 @@ def _account(client, owner, payload, verified=True, db=None):
     return r.json()["id"]
 
 
-def _row(db, business_id, kind="booking_reminder", channel="email", recipient="client@example.com"):
+def _row(db, business_id, kind="booking_reminder", channel="email", recipient="client@salon.cz"):
     row = NotificationOutbox(business_id=business_id, event_key=f"{kind}:{channel}:{recipient}", kind=kind,
                              channel=channel, recipient=recipient, payload={})
     db.add(row)
@@ -120,7 +120,7 @@ def test_a_reminder_leaves_through_the_salons_verified_smtp(client, db, live, ow
     assert FakeSmtp.hosts == [("smtp.linie.example", 2525)]
     assert FakeSmtp.logins == [("hello", "salon-pass")]
     msg = FakeSmtp.sent[0]
-    assert msg["From"] == "Linie <hello@linie.example>" and msg["To"] == "client@example.com"
+    assert msg["From"] == "Linie <hello@linie.example>" and msg["To"] == "client@salon.cz"
 
 
 def test_an_unverified_account_leaves_the_platform_sender_in_place(client, db, live, owner, rendered):
@@ -134,7 +134,7 @@ def test_platform_messages_never_use_the_salon_account(client, db, live, owner, 
     _account(client, owner, SMTP, db=db)
     # the owner's own mail about a join request comes from the platform
     notification_templates.send_outbox_message(db, _row(db, owner["business_id"], kind="telegram_join_request"))
-    notification_templates.send_outbox_message(db, _row(db, None, kind="password_reset", recipient="x@example.com"))
+    notification_templates.send_outbox_message(db, _row(db, None, kind="password_reset", recipient="x@salon.cz"))
     assert [host for host, _ in FakeSmtp.hosts] == ["smtp.xtrix.example", "smtp.xtrix.example"]
 
 

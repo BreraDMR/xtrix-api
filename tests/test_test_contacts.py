@@ -105,6 +105,8 @@ def test_test_phone_prefixes_are_dropped_and_more_come_from_settings(live, monke
 
 
 def test_outside_production_test_contacts_still_reach_the_provider(live, monkeypatch):
-    # staging and local checks send to example.com on purpose, through fake or sandbox providers
+    # staging and local checks send to test contacts on purpose, through fake or sandbox providers;
+    # example.com and the like never get mail at all (no one can receive it there)
     monkeypatch.setattr(settings, "environment", "staging")
-    assert notification_transport.LiveNotificationTransport().send(_email("anna@example.com")).status == "sent"
+    monkeypatch.setattr(settings, "test_contact_domains", "demo-salon.cz")
+    assert notification_transport.LiveNotificationTransport().send(_email("anna@demo-salon.cz")).status == "sent"
