@@ -386,6 +386,18 @@ class TelegramBotTransport:
         return DeliveryResult("failed", self.name, error=f"telegram_http:{resp.status_code}")
 
 
+# RFC 2606 / 6761: nobody can receive mail there. Demo and load seeds use them, so with live delivery
+# on they would only bounce and hurt the sender's standing at the provider.
+RESERVED_MAIL_DOMAINS = ("example.com", "example.org", "example.net")
+RESERVED_MAIL_TLDS = ("test", "invalid", "localhost", "example")
+
+
+def is_reserved_domain(address: str) -> bool:
+    domain = address.strip().rpartition("@")[2].casefold().rstrip(".")
+    return (domain.rpartition(".")[2] in RESERVED_MAIL_TLDS
+            or any(domain == base or domain.endswith("." + base) for base in RESERVED_MAIL_DOMAINS))
+
+
 class LiveNotificationTransport:
     name = "live"
 
@@ -405,6 +417,12 @@ class LiveNotificationTransport:
         if blocked:
             return blocked
         if message.channel == "email":
+            # with no provider set up, the provider itself says so (smtp_not_configured is the useful hint)
+            if settings.email_provider_configured and is_reserved_domain(message.recipient):
+                return DeliveryResult("skipped", self.name, error="email_recipient_reserved_domain")
+            if settings.email_provider_configured and not settings.email_recipient_allowed(message.recipient):
+                logger.info("Email to %s skipped: not in EMAIL_ALLOWED_RECIPIENTS", mask_email(message.recipient))
+                return DeliveryResult("skipped", self.name, error="email_recipient_not_allowed")
             return (self._gmail if settings.email_provider == "gmail" else self._smtp).send(message)
         if message.channel in ("sms", "whatsapp"):
             return self._twilio.send(message)

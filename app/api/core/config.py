@@ -101,6 +101,8 @@ class Settings(BaseSettings):
     gmail_refresh_token: SecretStr = SecretStr("")
     gmail_delivery_enabled: bool = False
     gmail_allowed_recipients: str = ""
+    # staging: real mail only to these, whatever the provider ("a@x.cz,@team.cz"; empty = everyone)
+    email_allowed_recipients: str = ""
     pilot_email_delivery_enabled: bool = False
     # live = encrypted durable jobs delivered through the notification transport (any environment)
     visitor_auth_mail_mode: Literal["disabled", "capture", "live"] = "disabled"
@@ -130,6 +132,13 @@ class Settings(BaseSettings):
                         and self.gmail_oauth_client_secret.get_secret_value()
                         and self.gmail_refresh_token.get_secret_value())
         return bool(self.smtp_host and self.smtp_from)
+
+    def email_recipient_allowed(self, address: str) -> bool:
+        allowed = {item.strip().casefold() for item in self.email_allowed_recipients.split(",") if item.strip()}
+        if not allowed:
+            return True
+        address = address.strip().casefold()
+        return address in allowed or "@" + address.rpartition("@")[2] in allowed
 
     @property
     def email_delivery_available(self) -> bool:
