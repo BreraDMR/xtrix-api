@@ -12,7 +12,9 @@ import pytest
 
 from app.api.core.config import settings
 from app.main import app
-from tests.tenant_world import MARKER, add_questionnaire_file, build_tenant
+from tests.tenant_world import (
+    MARKER, add_channel_account, add_conversation, add_invoice, add_message_template, add_questionnaire_file, build_tenant,
+)
 
 SPEC = app.openapi()
 
@@ -40,12 +42,19 @@ def _ids(a):
         "ws_id": a["work"]["id"], "block_id": a["block"]["id"], "level_id": a["level"]["id"],
         "promotion_id": a["promotion"]["id"], "program_id": a["program"]["id"],
         "business_id": a["business"]["id"], "employee_id": a["employee"]["id"],
-        "salary_id": a["salary"]["id"], "adjustment_id": a["adjustment"]["id"], "payment_id": a["payment"]["id"],
+        "salary_id": a["salary"]["id"], "field_id": a["client_field"]["id"], "segment_id": a["client_segment"]["id"], "merge_record_id": a["client_merge"]["id"], "adjustment_id": a["adjustment"]["id"], "payment_id": a["payment"]["id"], "resource_id": a["resource"]["id"],
+        "account_id": a["money_account"]["id"], "from_account_id": a["money_account"]["id"], "to_account_id": a["money_account"]["id"],
+        "location_id": a["stock_location"]["id"], "from_location_id": a["stock_location"]["id"], "to_location_id": a["stock_location"]["id"],
         "specialist_id": a["owner"].id, "owner_id": a["owner"].id, "business_owner_id": a["owner"].id,
         "user_id": a["owner"].id, "employee_user_id": a["employee_user_id"], "used_by_id": a["owner"].id,
         # only the isolation world uploads a file; the input sweeps reuse these ids without one
         "attachment_id": a["attachment"]["id"] if "attachment" in a else 999999,
         "entity_id": a["client"]["id"], "subscription_id": 1, "plan_id": 1, "session_id": "cs_test",
+        # only the isolation world has an invoice; other sweeps fall back to an unknown id
+        **({"invoice_id": a["invoice"]["id"]} if "invoice" in a else {}),
+        **({"series_id": a["visit_series"]["series_id"]} if "visit_series" in a else {}),
+        **({"channel_account_id": a["channel_account"]["id"]} if "channel_account" in a else {}),
+        **({"conversation_id": a["conversation"]["id"]} if "conversation" in a else {}),
     }
 
 
@@ -149,11 +158,23 @@ OPERATIONS = sorted(
 
 
 @pytest.fixture
-def world(client, make_user, headers_for, tmp_path, monkeypatch):
+def world(client, db, make_user, headers_for, tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "files_dir", str(tmp_path))
     a = build_tenant(client, make_user, headers_for, "Alpha", "+42070011")
     b = build_tenant(client, make_user, headers_for, "Bravo", "+42070022")
     add_questionnaire_file(client, a, "Alpha")
+    add_invoice(db, a)
+    add_channel_account(db, a)
+    add_message_template(db, a)
+    add_conversation(db, a)
+    # H1: a series of A's, far ahead so it clashes with nothing
+    start = (datetime.utcnow() + timedelta(days=400)).replace(hour=9, minute=0, second=0, microsecond=0)
+    series = client.post("/visits/series", headers=a["headers"], json={
+        "visit": {"client_id": a["client"]["id"], "specialist_id": a["owner"].id, "service_id": a["service"]["id"],
+                  "date_start": start.isoformat(), "date_end": (start + timedelta(hours=1)).isoformat(), "price": 1},
+        "every": "week", "count": 2})
+    assert series.status_code == 200, series.text
+    a["visit_series"] = series.json()
     return a, b
 
 
@@ -187,7 +208,12 @@ def test_tenant_isolation_sweep(world, db, make_user, headers_for):
     # positive control: the ids really are A's live objects, otherwise the sweep proves nothing
     own_urls = [f"/clients/{ids['client_id']}", f"/services/{ids['service_id']}", f"/visits/{ids['visit_id']}",
                 f"/products/{ids['product_id']}", f"/expenses/{ids['expense_id']}",
-                f"/employees/{ids['employee_id']}", f"/businesses/{ids['business_id']}"]
+                f"/employees/{ids['employee_id']}", f"/businesses/{ids['business_id']}",
+                # A's channel account must survive B's DELETE with A's id
+                "/channels/accounts", "/businesses/me/message-templates",
+                "/inbox/conversations"]
+    r = client.get(f"/subscriptions/invoices/{ids['invoice_id']}/pdf", headers=a["headers"])
+    assert r.status_code == 200 and r.content.startswith(b"%PDF"), f"control invoice: {r.status_code}"
     before = {}
     for url in own_urls:
         r = client.get(url, headers=a["headers"])

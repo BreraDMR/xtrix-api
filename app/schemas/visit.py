@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional, List
+from typing import List, Literal, Optional
 from app.schemas.limits import LongText, Money, ShortText
 from pydantic import AliasChoices, AliasPath, ConfigDict, BaseModel, Field, field_validator
 from app.api.core.clock import utcnow
@@ -8,6 +8,8 @@ from app.schemas.errors import invalid, invalid_choice
 from app.schemas.base import InputModel
 # no_show = the client didn't come to a visit that had started; it's set on an existing visit only
 VISIT_STATUSES = ("planned", "completed", "cancelled", "in_progress", "no_show")
+# how a visit was paid; "transfer" is a bank transfer, as for expenses, sales and money accounts
+VISIT_PAYMENT_METHODS = ("card", "cash", "transfer", "other")
 class UsedProduct(InputModel):
     product_id: int
     quantity: float = Field(..., gt=0)
@@ -15,6 +17,7 @@ class VisitItemIn(InputModel):
     """One service in a chain. Price, duration and time are snapshotted by the server."""
     service_id: int = Field(..., gt=0)
     specialist_id: Optional[int] = Field(None, gt=0)
+    parallel: bool = Field(False, description="Runs together with the item before it, with another master")
 class VisitItemOut(BaseModel):
     id: int
     position: int
@@ -23,6 +26,7 @@ class VisitItemOut(BaseModel):
     service_name: Optional[str] = None
     price: Optional[float] = None
     duration_minutes: int
+    parallel: bool = False
     date_start: UtcDatetime
     date_end: UtcDatetime
     model_config = ConfigDict(from_attributes=True)
@@ -37,7 +41,7 @@ class VisitBase(BaseModel):
     photo_url: Optional[str] = Field(None, max_length=2048)
     price: Optional[Money] = None
     status: Optional[str] = Field("planned", description="planned|completed|cancelled|in_progress|no_show")
-    payment_method: Optional[str] = Field(None, description="Payment method: card|cash|other")
+    payment_method: Optional[str] = Field(None, description="Payment method: card|cash|transfer|other")
     used_products: Optional[List[UsedProduct]] = Field(None, description="Products used")
     @field_validator('status')
     @classmethod
@@ -48,8 +52,8 @@ class VisitBase(BaseModel):
     @field_validator('payment_method')
     @classmethod
     def validate_payment_method(cls, v):
-        if v is not None and v not in ['card', 'cash', 'other']:
-            raise invalid_choice(['card', 'cash', 'other'], "Payment method")
+        if v is not None and v not in VISIT_PAYMENT_METHODS:
+            raise invalid_choice(list(VISIT_PAYMENT_METHODS), "Payment method")
         return v
 class VisitCreate(InputModel, VisitBase):
     items: Optional[List[VisitItemIn]] = Field(
@@ -115,7 +119,7 @@ class VisitUpdate(InputModel):
                                   "no_show only once the visit has started")
     late_cancel: Optional[bool] = Field(None, description="Only for cancelled visits; left out = decided by the "
                                         "salon's cancellation window when the visit gets cancelled")
-    payment_method: Optional[str] = Field(None, description="Payment method: card|cash|other")
+    payment_method: Optional[str] = Field(None, description="Payment method: card|cash|transfer|other")
     @field_validator('date_end')
     @classmethod
     def validate_date_end(cls, v, info):
@@ -134,12 +138,12 @@ class VisitUpdate(InputModel):
     @field_validator('payment_method')
     @classmethod
     def validate_payment_method(cls, v, info):
-        if v is not None and v not in ['card', 'cash', 'other']:
-            raise invalid_choice(['card', 'cash', 'other'], "Payment method")
+        if v is not None and v not in VISIT_PAYMENT_METHODS:
+            raise invalid_choice(list(VISIT_PAYMENT_METHODS), "Payment method")
         status = info.data.get('status') if 'status' in info.data else None
         price = info.data.get('price') if 'price' in info.data else None
         if status == 'completed' and price and price > 0:
-            if not v or v not in ['card', 'cash', 'other']:
+            if not v or v not in VISIT_PAYMENT_METHODS:
                 raise invalid("payment_method_required", "Payment method is required for completed visits with price")
         return v
 class VisitOut(VisitBase):
@@ -149,5 +153,47 @@ class VisitOut(VisitBase):
     created_at: UtcDatetime
     client_confirmed_at: Optional[UtcDatetime] = None
     late_cancel: bool = Field(False, description="Cancelled inside the salon's cancellation window")
+    series_id: Optional[int] = Field(None, description="The recurring series this visit was booked in (H1)")
     items: List[VisitItemOut] = Field(default_factory=list)
     model_config = ConfigDict(from_attributes=True)
+
+
+class VisitSeriesIn(InputModel):
+    """H1: book the same visit again and again - every `interval` days or weeks, `count` times in all."""
+    visit: VisitCreate
+    every: Literal["day", "week"] = "week"
+    interval: int = Field(1, ge=1, le=12)
+    count: int = Field(..., ge=2, le=52)
+
+
+class SeriesSkipOut(BaseModel):
+    date_start: UtcDatetime
+    code: str
+
+
+class VisitSeriesOut(BaseModel):
+    series_id: int
+    created: List[int]
+    skipped: List[SeriesSkipOut]
+
+
+class SeriesVisitOut(BaseModel):
+    id: int
+    date_start: UtcDatetime
+    status: Optional[str] = None
+
+
+class VisitSeriesShowOut(BaseModel):
+    id: int
+    every: str
+    interval: int
+    count: int
+    visits: List[SeriesVisitOut]
+
+
+class SeriesCancelIn(InputModel):
+    from_visit_id: Optional[int] = Field(None, ge=1, description="This visit and the following; default: from now")
+
+
+class SeriesCancelOut(BaseModel):
+    cancelled: List[int]

@@ -16,6 +16,7 @@ from app.api.core.availability import (
     ChainTiming,
     booking_window,
     collect_chain_slots,
+    collect_item_master_slots,
     collect_slots,
 )
 from app.api.core.booking_slug import normalize_slug
@@ -33,6 +34,8 @@ from app.api.middleware.rate_limit import (
 from app.db.models.business import Business
 from app.db.models.public_booking import PublicBookingSettings
 from app.db.models.user import User
+from app.api.core import client_fields
+from app.schemas.client_field import PublicClientFieldOut
 from app.schemas.public_booking import (
     PublicBookingCreate,
     PublicBookingOut,
@@ -48,6 +51,30 @@ from app.schemas.public_booking import (
 
 router = APIRouter()
 settings_router = APIRouter()
+
+
+def _without_busy_resources(db: Session, services, timings, slots, first: date, last: date):
+    """Drop starts where a room or device the services take is full (H5)."""
+    from datetime import datetime, time as day_time
+
+    from app.api.core import resources
+    from app.api.core.availability import timing_offsets
+
+    fits = resources.slot_filter(
+        db, [service.id for service in services],
+        datetime.combine(first - timedelta(days=1), day_time.min), datetime.combine(last + timedelta(days=2), day_time.min),
+    )
+    if fits is None:
+        return slots
+    offsets = timing_offsets(timings)
+    return [
+        slot for slot in slots
+        if fits([
+            (service.id, slot.start + timedelta(minutes=offset), slot.start + timedelta(minutes=finish),
+             timing.buffer_before_minutes, timing.buffer_after_minutes)
+            for service, timing, (offset, finish) in zip(services, timings, offsets)
+        ])
+    ]
 
 
 def _resolve_published(db: Session, slug: str, locale: str) -> tuple[PublicBookingSettings, Business]:
@@ -71,13 +98,13 @@ def _settings_out(db: Session, settings: PublicBookingSettings) -> PublicBooking
         deposit_type=settings.deposit_type or "none",
         deposit_value=float(settings.deposit_value or 0),
         deposit_hold_minutes=int(settings.deposit_hold_minutes or 30),
-        payments_available=get_service_payment_provider() is not None,
+        payments_available=get_service_payment_provider(settings.business_id, db) is not None,
     )
 
 
-def _public_business(settings: PublicBookingSettings, business: Business) -> PublicBusinessOut:
+def _public_business(db: Session, settings: PublicBookingSettings, business: Business) -> PublicBusinessOut:
     # a policy without a working provider is not shown as a promise to the guest
-    payments_available = get_service_payment_provider() is not None
+    payments_available = get_service_payment_provider(business.id, db) is not None
     deposit_type = settings.deposit_type if payments_available else "none"
     return PublicBusinessOut(
         slug=settings.slug,
@@ -92,6 +119,7 @@ def _public_business(settings: PublicBookingSettings, business: Business) -> Pub
         deposit_type=deposit_type or "none",
         deposit_value=float(settings.deposit_value or 0) if deposit_type != "none" else 0,
         deposit_hold_minutes=int(settings.deposit_hold_minutes or 30),
+        fields=[PublicClientFieldOut.model_validate(field) for field in client_fields.booking_fields(db, business.id)],
     )
 
 
@@ -138,7 +166,7 @@ def get_public_business(
     locale: str = Depends(deps.get_locale),
 ):
     settings, business = _resolve_published(db, slug, locale)
-    return _public_business(settings, business)
+    return _public_business(db, settings, business)
 
 
 @router.get("/{slug}/services", response_model=list[PublicServiceOut], summary="Services open for online booking")
@@ -217,46 +245,23 @@ def list_public_slots(
             raise HTTPException(status_code=404, detail=_("public_staff_unavailable", locale))
     master_ids = [person.id for person in people]
 
+    from app.api.core.booking_slots import free_slots
+    # the endpoint's own clock, so a test can pin "now" here
     now = utcnow()
-    first, last, _today = booking_window(
-        date_from,
-        last_requested,
-        business.timezone,
-        business.booking_horizon_days,
-        now=now,
-    )
+    first, last, slots = free_slots(db, business, service, people, date_from, last_requested, now=now)
     if last < first or not master_ids:
         return PublicSlotsOut(timezone=business.timezone, days=[])
 
-    schedules, exceptions, blocks, busy = crud_public_booking.availability_sources(
-        db, master_ids, first, last, business.timezone
+    slots = _without_busy_resources(db, [service], [ChainTiming(
+        service.duration_minutes, service.buffer_before_minutes or 0, service.buffer_after_minutes or 0,
+    )], slots, first, last)
+    # a group class also offers the sessions already running with seats left (they hold their room)
+    taken = {slot.start for slot in slots}
+    slots = sorted(
+        [*slots, *(slot for slot in _open_sessions(db, business, service, master_ids, first, last, now)
+                   if slot.start not in taken)],
+        key=lambda slot: (slot.start, slot.staff_id),
     )
-
-    def slots_for(ids):
-        return collect_slots(
-            date_from=first,
-            date_to=last,
-            timezone_name=business.timezone,
-            horizon_days=business.booking_horizon_days,
-            lead_time_minutes=business.booking_lead_time_minutes,
-            duration_minutes=service.duration_minutes,
-            buffer_before_minutes=service.buffer_before_minutes or 0,
-            buffer_after_minutes=service.buffer_after_minutes or 0,
-            master_ids=ids,
-            schedules=schedules,
-            exceptions=exceptions,
-            blocks=blocks,
-            busy=busy,
-            now=now,
-        )
-
-    if staff_id is None and len(master_ids) > 1:
-        # "any master": every time someone is free, shown with the master the booking would get
-        slots = booking_service.any_master_slots(
-            {master: slots_for([master]) for master in master_ids}, busy, business.timezone,
-        )
-    else:
-        slots = slots_for(master_ids)
 
     by_day: dict[date, list[PublicSlotOut]] = {first + timedelta(days=offset): [] for offset in range((last - first).days + 1)}
     for slot in slots:
@@ -270,7 +275,12 @@ def list_public_slots(
 @router.get(
     "/{slug}/chain-slots",
     response_model=PublicSlotsOut,
-    summary="Free slots for a chain of services with one master",
+    summary="Free slots for a chain of services",
+    description=(
+        "With staff_id (or neither) the whole chain goes to one master. With staff_ids each service "
+        "gets its own: an id, or 0 for any master who does it; each slot then lists them in staff_ids. "
+        "parallel (with staff_ids) marks items that run together with the one before them."
+    ),
 )
 @limiter.limit(PUBLIC_BOOKING_SLOTS_LIMIT)
 def list_public_chain_slots(
@@ -278,12 +288,20 @@ def list_public_chain_slots(
     slug: str,
     service_ids: list[int] = Query(..., min_length=1, max_length=20),
     staff_id: int | None = Query(None, gt=0),
+    staff_ids: list[int] | None = Query(None, min_length=1, max_length=20),
+    parallel: list[bool] | None = Query(None, min_length=1, max_length=20),
     date_from: date = Query(...),
     date_to: date | None = Query(None),
     db: Session = Depends(deps.get_db),
     locale: str = Depends(deps.get_locale),
 ):
     _settings, business = _resolve_published(db, slug, locale)
+    if staff_ids is not None and (
+        staff_id is not None or len(staff_ids) != len(service_ids) or any(i < 0 for i in staff_ids)
+    ):
+        raise HTTPException(status_code=422, detail=_("public_staff_choice", locale))
+    if parallel is not None and (staff_ids is None or len(parallel) != len(staff_ids) or parallel[0]):
+        raise HTTPException(status_code=422, detail=_("public_staff_choice", locale))
     payments.expire_stale_holds(db, business_id=business.id)
     services = [
         crud_public_booking.get_public_service(db, business.id, service_id)
@@ -295,6 +313,9 @@ def list_public_chain_slots(
     last_requested = date_to or date_from
     if last_requested < date_from or (last_requested - date_from).days > 13:
         raise HTTPException(status_code=422, detail=_("public_invalid_date_range", locale))
+
+    if staff_ids is not None:
+        return _item_master_slots(db, business, services, staff_ids, parallel, date_from, last_requested, locale)
 
     master_sets = [
         crud_public_booking.public_service_master_ids(db, business.id, service)
@@ -344,6 +365,7 @@ def list_public_chain_slots(
         busy=busy,
         now=now,
     )
+    slots = _without_busy_resources(db, services, timings, slots, first, last)
 
     by_day: dict[date, list[PublicSlotOut]] = {
         first + timedelta(days=offset): []
@@ -355,6 +377,89 @@ def list_public_chain_slots(
         timezone=business.timezone,
         days=[PublicDaySlotsOut(date=day, slots=by_day[day]) for day in sorted(by_day)],
     )
+
+
+def _item_master_slots(db, business, services, staff_ids, parallel, date_from, date_to, locale) -> PublicSlotsOut:
+    """A chain where each service has its own master (or any): every item is checked on its own."""
+    try:
+        item_masters = booking_service.item_candidates(db, business.id, services, staff_ids)
+    except booking_service.StaffUnavailable:
+        raise HTTPException(status_code=404, detail=_("public_staff_unavailable", locale))
+    now = utcnow()
+    first, last, _today = booking_window(
+        date_from, date_to, business.timezone, business.booking_horizon_days, now=now,
+    )
+    if last < first or not all(item_masters):
+        return PublicSlotsOut(timezone=business.timezone, days=[])
+    schedules, exceptions, blocks, busy = crud_public_booking.availability_sources(
+        db, sorted({staff_id for ids in item_masters for staff_id in ids}), first, last, business.timezone
+    )
+    slots = collect_item_master_slots(
+        date_from=first,
+        date_to=last,
+        timezone_name=business.timezone,
+        horizon_days=business.booking_horizon_days,
+        lead_time_minutes=business.booking_lead_time_minutes,
+        timings=booking_service.chain_timings(services, parallel),
+        item_masters=item_masters,
+        schedules=schedules,
+        exceptions=exceptions,
+        blocks=blocks,
+        busy=busy,
+        now=now,
+        choose=lambda ids, day: booking_service.least_loaded(ids, busy, day, business.timezone),
+    )
+    slots = _without_busy_resources(db, services, booking_service.chain_timings(services, parallel), slots, first, last)
+    by_day: dict[date, list[PublicSlotOut]] = {
+        first + timedelta(days=offset): [] for offset in range((last - first).days + 1)
+    }
+    for slot in slots:
+        by_day[slot.day].append(PublicSlotOut(start=slot.start, staff_id=slot.staff_id, staff_ids=list(slot.staff_ids)))
+    return PublicSlotsOut(
+        timezone=business.timezone,
+        days=[PublicDaySlotsOut(date=day, slots=by_day[day]) for day in sorted(by_day)],
+    )
+
+
+def _open_sessions(db: Session, business, service, master_ids, first: date, last: date, now) -> list:
+    """Group sessions of this service between first and last that still have seats (H5)."""
+    seats = service.capacity or 1
+    if seats <= 1 or not master_ids:
+        return []
+    from datetime import datetime, time as day_time, timezone as tz
+
+    from sqlalchemy import func, or_
+
+    from app.api.core.availability import AvailableSlot, salon_zone
+    from app.db.models.visit import Visit
+    from app.db.models.visit_item import VisitItem
+
+    zone = salon_zone(business.timezone)
+    window_start = datetime.combine(first, day_time.min, tzinfo=zone).astimezone(tz.utc).replace(tzinfo=None)
+    window_end = datetime.combine(last + timedelta(days=1), day_time.min, tzinfo=zone).astimezone(tz.utc).replace(tzinfo=None)
+    current = now.astimezone(tz.utc).replace(tzinfo=None) if now.tzinfo else now
+    earliest = max(window_start, current + timedelta(minutes=max(0, business.booking_lead_time_minutes or 0)))
+    rows = (
+        db.query(VisitItem.specialist_id, VisitItem.date_start, func.count(func.distinct(VisitItem.visit_id)))
+        .join(Visit, Visit.id == VisitItem.visit_id)
+        .filter(
+            VisitItem.service_id == service.id,
+            VisitItem.group_key.isnot(None),
+            VisitItem.specialist_id.in_(master_ids),
+            Visit.deleted_at.is_(None),
+            Visit.archived_at.is_(None),
+            or_(Visit.status.is_(None), Visit.status != "cancelled"),
+            VisitItem.date_start >= earliest,
+            VisitItem.date_start < window_end,
+        )
+        .group_by(VisitItem.specialist_id, VisitItem.date_start)
+        .all()
+    )
+    return [
+        AvailableSlot(day=start.replace(tzinfo=tz.utc).astimezone(zone).date(), start=start, staff_id=staff_id)
+        for staff_id, start, count in rows
+        if count < seats
+    ]
 
 
 @router.post(
@@ -376,6 +481,11 @@ def create_public_booking(
     locale: str = Depends(deps.get_locale),
 ):
     _settings, business = _resolve_published(db, slug, locale)
+    # the salon's booking fields are checked before anything is booked
+    try:
+        answers = client_fields.check_booking_answers(client_fields.booking_fields(db, business.id), payload.fields)
+    except client_fields.FieldValueError as exc:
+        raise HTTPException(status_code=422, detail=_(exc.code, locale)) from exc
     try:
         visit = booking_service.submit_booking(db, business, payload, locale)
         # the guest is waiting for the confirmation; the worker retries whatever fails here
@@ -397,5 +507,8 @@ def create_public_booking(
         db.rollback()
         raise HTTPException(status_code=502, detail=_("public_payment_unavailable", locale))
 
+    if answers and visit.client_id:
+        client_fields.fill_empty(db, visit.client_id, answers)
+        db.commit()
     manage_token, _token = booking_manage_access.issue_token(db, visit)
     return booking_service.public_booking_out(db, business, visit, manage_token)

@@ -33,7 +33,7 @@ KIND = "campaign"
 SEGMENT_NO_VISITS = "no_visits"
 MAX_RECIPIENTS = 500
 PREVIEW_RECIPIENTS = 20
-LANGUAGES = ("en", "ru", "cz")
+LANGUAGES = ("en", "ru", "cs", "pl", "de")
 COUNTS = ("pending", "processing", "sent", "captured", "skipped", "failed", "cancelled")
 
 
@@ -100,6 +100,7 @@ def record_consent(
         )
     )
     db.execute(stmt)
+    _journal(db, business_id, client_id, channel, "subscribed", source, source_ref, now=now)
     return (
         db.query(MarketingConsent)
         .filter(
@@ -109,6 +110,21 @@ def record_consent(
         )
         .one()
     )
+
+
+# the consent text the client ticked, by where it was ticked (translation keys of the web)
+CONSENT_WORDING = {"public_booking": "booking.marketingConsent", "waitlist": "booking.marketingConsent"}
+
+
+def _journal(db: Session, business_id: int, client_id: int, channel: str, action: str, source: str,
+             source_ref: Optional[str] = None, campaign_id: Optional[int] = None,
+             now: Optional[datetime] = None) -> None:
+    """D6: every opt-in and opt-out goes into the journal next to the consent's current state."""
+    from app.db.models.marketing_consent_event import MarketingConsentEvent
+    db.add(MarketingConsentEvent(
+        business_id=business_id, client_id=client_id, channel=channel, action=action, source=source,
+        source_ref=source_ref, wording=CONSENT_WORDING.get(source) if action == "subscribed" else None,
+        campaign_id=campaign_id or None, created_at=now or utcnow()))
 
 
 def revoke_consent(
@@ -127,6 +143,8 @@ def revoke_consent(
     consent.revoked_source = source
     consent.revoked_campaign_id = campaign_id
     consent.updated_at = now
+    _journal(db, consent.business_id, consent.client_id, consent.channel, "unsubscribed", source,
+             campaign_id=campaign_id, now=now)
     db.flush()
     return consent
 
@@ -205,16 +223,20 @@ def unsubscribe_by_token(db: Session, locale: str, token: str) -> MarketingConse
 def segment_recipients(
     db: Session,
     business_id: int,
-    inactive_days: int,
+    inactive_days: Optional[int],
     now: Optional[datetime] = None,
+    only_client_ids: Optional[set[int]] = None,
 ) -> list[dict]:
     """Consenting clients of this business with no completed visit for ``inactive_days``.
 
     Cancelled and planned visits do not count as activity; the relation creation date does,
     so a brand-new card does not immediately receive a "we miss you" campaign.
+    With ``only_client_ids`` (a client segment, D4) the inactivity rule is off: consent and email still decide.
     """
     now = now or utcnow()
-    cutoff = now - timedelta(days=inactive_days)
+    cutoff = now - timedelta(days=inactive_days) if inactive_days is not None else None
+    if only_client_ids is not None and not only_client_ids:
+        return []
     last_visit = (
         db.query(
             Visit.client_id.label("client_id"),
@@ -253,13 +275,16 @@ def segment_recipients(
             Client.archived_at.is_(None),
             Client.contact_email.isnot(None),
             func.length(func.trim(Client.contact_email)) > 0,
-            or_(
-                last_visit.c.last_visit_at <= cutoff,
-                and_(
-                    last_visit.c.last_visit_at.is_(None),
-                    ClientBusinessRelation.created_at <= cutoff,
-                ),
+            *(
+                [or_(
+                    last_visit.c.last_visit_at <= cutoff,
+                    and_(
+                        last_visit.c.last_visit_at.is_(None),
+                        ClientBusinessRelation.created_at <= cutoff,
+                    ),
+                )] if cutoff is not None else []
             ),
+            *([Client.id.in_(only_client_ids)] if only_client_ids is not None else []),
         )
         .all()
     )
@@ -290,6 +315,34 @@ def segment_recipients(
     )
 
 
+def segment_client_ids(db: Session, campaign: Campaign) -> Optional[set[int]]:
+    """Everyone in the campaign's client segment, before consent and email; None for the inactivity audience."""
+    if campaign.segment_kind != "client_filters":
+        return None
+    from app.api.core.client_filters import matching_client_ids
+    return matching_client_ids(db, campaign.business_id, campaign.audience_filters or {})
+
+
+def campaign_recipients(db: Session, campaign: Campaign, now: Optional[datetime] = None,
+                        segment: Optional[set[int]] = None) -> list[dict]:
+    if campaign.segment_kind == "client_filters":
+        ids = segment if segment is not None else segment_client_ids(db, campaign)
+        return segment_recipients(db, campaign.business_id, None, now, only_client_ids=ids)
+    return segment_recipients(db, campaign.business_id, campaign.inactive_days, now)
+
+
+def check_audience(db: Session, business_id: int, segment_kind: str, filters: Optional[dict], locale: str) -> None:
+    if segment_kind != "client_filters":
+        return
+    if filters is None:
+        raise HTTPException(status_code=422, detail=_("campaign_audience_required", locale))
+    if filters.get("field_id"):
+        from app.db.models.client_field import ClientField
+        if db.query(ClientField).filter(ClientField.id == filters["field_id"], ClientField.business_id == business_id,
+                                        ClientField.archived_at.is_(None)).first() is None:
+            raise HTTPException(status_code=404, detail=_("client_field_not_found", locale))
+
+
 def audience_hash(recipients: list[dict]) -> str:
     return _hash(
         [
@@ -307,6 +360,7 @@ def content_hash(campaign: Campaign) -> str:
             "body": campaign.body,
             "segment_kind": campaign.segment_kind,
             "inactive_days": campaign.inactive_days,
+            "audience_filters": campaign.audience_filters,
             "scheduled_at": campaign.scheduled_at.isoformat() if campaign.scheduled_at else None,
         }
     )
@@ -327,6 +381,8 @@ def create_campaign(db: Session, business_id: int, user_id: int, payload) -> Cam
         body=payload.body,
         segment_kind=payload.segment_kind,
         inactive_days=payload.inactive_days,
+        audience_filters=(payload.audience_filters.model_dump(exclude_none=True)
+                          if payload.audience_filters is not None else None),
         scheduled_at=payload.scheduled_at,
         created_by=user_id,
     )
@@ -359,6 +415,7 @@ def update_campaign(db: Session, campaign: Campaign, fields: dict, locale: str) 
         raise HTTPException(status_code=409, detail=_("campaign_locked", locale))
     for key, value in fields.items():
         setattr(campaign, key, value)
+    check_audience(db, campaign.business_id, campaign.segment_kind, campaign.audience_filters, locale)
     if campaign.status == "confirmed":
         # the confirmed text/audience no longer describes this campaign
         _clear_confirmation(campaign)
@@ -379,7 +436,7 @@ def confirm_campaign(
     if campaign.status not in ("draft", "confirmed"):
         raise HTTPException(status_code=409, detail=_("campaign_locked", locale))
     now = now or utcnow()
-    recipients = segment_recipients(db, campaign.business_id, campaign.inactive_days, now)
+    recipients = campaign_recipients(db, campaign, now)
     if not recipients:
         raise HTTPException(status_code=409, detail=_("campaign_empty_audience", locale))
     if len(recipients) > MAX_RECIPIENTS:
@@ -408,6 +465,7 @@ def preview_campaign(
     now: Optional[datetime] = None,
 ) -> dict:
     frozen = campaign.audience_snapshot is not None and campaign.status != "draft"
+    segment_count = None
     if frozen:
         recipients = campaign.audience_snapshot or []
         source = "frozen"
@@ -430,9 +488,9 @@ def preview_campaign(
             1 for item in recipients if item.get("consent_id") in active_ids
         )
     else:
-        recipients = segment_recipients(
-            db, campaign.business_id, campaign.inactive_days, now
-        )
+        segment = segment_client_ids(db, campaign)
+        recipients = campaign_recipients(db, campaign, now, segment)
+        segment_count = len(segment) if segment is not None else None
         source = "draft"
         active_count = len(recipients)
     provider_ready, notifications_enabled = send_readiness(db, campaign.business_id)
@@ -466,6 +524,11 @@ def preview_campaign(
             and 0 < active_count <= MAX_RECIPIENTS
         ),
         "excluded_after_confirmation": max(0, total - active_count),
+        "segment_count": segment_count,
+        # in the segment but not on the list: no marketing consent, no email, or a mailbox shared with another card
+        "excluded_count": max(0, segment_count - total) if segment_count is not None else 0,
+        "channel": "email",
+        "estimated_cost": "0",
     }
 
 

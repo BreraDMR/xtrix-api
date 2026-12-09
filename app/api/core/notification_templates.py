@@ -5,6 +5,7 @@ message is about to be sent and the raw token only lives in the email, never in 
 HTML is built by escaping the whole text, so client names and service names cannot inject tags.
 """
 from datetime import datetime, timezone
+import re
 from html import escape
 from typing import Optional
 from urllib.parse import quote
@@ -12,7 +13,8 @@ from urllib.parse import quote
 from sqlalchemy.orm import Session
 
 from app.api.core import booking_manage_access
-from app.api.core import campaign_service, notification_push
+from app.api.core import campaign_service, channel_accounts, notification_push, telegram_bot, telegram_join
+from app.api.core import visit_reviews
 from app.api.core.availability import salon_zone
 from app.api.core.config import settings
 from app.api.core.notification_transport import DeliveryResult, OutboundMessage, get_notification_transport
@@ -22,6 +24,7 @@ from app.api.core.waitlist_email import KIND as WAITLIST_OFFER_KIND, render_wait
 from app.db.models.notification_outbox import NotificationOutbox
 from app.db.models.campaign import Campaign
 from app.db.models.marketing_consent import MarketingConsent
+from app.db.models.message_template import MessageTemplate
 from app.db.models.visit import Visit
 
 FALLBACK = "ru"
@@ -29,7 +32,9 @@ FALLBACK = "ru"
 _SIGN = {
     "en": "Best regards,\nthe {team} team",
     "ru": "С уважением,\nкоманда {team}",
-    "cz": "S pozdravem,\ntým {team}",
+    "cs": "S pozdravem,\ntým {team}",
+    "pl": "Z poważaniem,\nzespół {team}",
+    "de": "Mit freundlichen Grüßen,\ndas Team von {team}",
 }
 
 _TEXTS = {
@@ -42,9 +47,17 @@ _TEXTS = {
             "Запись создана",
             "Здравствуйте, {name}!\n\nВаша запись создана на {when}.\nУслуга: {service}\nСалон: {team}\n\nУправление записью: {link}\n\n{sign}",
         ),
-        "cz": (
+        "cs": (
             "Rezervace vytvořena",
             "Dobrý den, {name},\n\nvaše rezervace je vytvořena na {when}.\nSlužba: {service}\nSalon: {team}\n\nSpráva rezervace: {link}\n\n{sign}",
+        ),
+        "pl": (
+            "Rezerwacja utworzona",
+            "Dzień dobry, {name},\n\nTwoja rezerwacja została utworzona na {when}.\nUsługa: {service}\nSalon: {team}\n\nZarządzanie rezerwacją: {link}\n\n{sign}",
+        ),
+        "de": (
+            "Buchung erstellt",
+            "Guten Tag {name},\n\nIhre Buchung wurde für {when} erstellt.\nLeistung: {service}\nSalon: {team}\n\nBuchung verwalten: {link}\n\n{sign}",
         ),
     },
     "booking_reminder": {
@@ -56,9 +69,17 @@ _TEXTS = {
             "Напоминание о визите",
             "Здравствуйте, {name}!\n\nНапоминаем о вашем визите {when}.\nУслуга: {service}\nСалон: {team}\n\nУправление записью: {link}\n\n{sign}",
         ),
-        "cz": (
+        "cs": (
             "Připomínka návštěvy",
             "Dobrý den, {name},\n\npřipomínáme vaši návštěvu {when}.\nSlužba: {service}\nSalon: {team}\n\nSpráva rezervace: {link}\n\n{sign}",
+        ),
+        "pl": (
+            "Przypomnienie o wizycie",
+            "Dzień dobry, {name},\n\nprzypominamy o wizycie {when}.\nUsługa: {service}\nSalon: {team}\n\nZarządzanie rezerwacją: {link}\n\n{sign}",
+        ),
+        "de": (
+            "Terminerinnerung",
+            "Guten Tag {name},\n\nwir erinnern Sie an Ihren Termin am {when}.\nLeistung: {service}\nSalon: {team}\n\nBuchung verwalten: {link}\n\n{sign}",
         ),
     },
     "booking_changed": {
@@ -70,9 +91,17 @@ _TEXTS = {
             "Запись перенесена",
             "Здравствуйте, {name}!\n\nВаша запись перенесена на {when}.\nУслуга: {service}\nСалон: {team}\n\nУправление записью: {link}\n\n{sign}",
         ),
-        "cz": (
+        "cs": (
             "Rezervace byla přeložena",
             "Dobrý den, {name},\n\nvaše rezervace byla přeložena na {when}.\nSlužba: {service}\nSalon: {team}\n\nSpráva rezervace: {link}\n\n{sign}",
+        ),
+        "pl": (
+            "Rezerwacja została przełożona",
+            "Dzień dobry, {name},\n\nTwoja rezerwacja została przełożona na {when}.\nUsługa: {service}\nSalon: {team}\n\nZarządzanie rezerwacją: {link}\n\n{sign}",
+        ),
+        "de": (
+            "Ihre Buchung wurde verschoben",
+            "Guten Tag {name},\n\nIhre Buchung wurde auf {when} verschoben.\nLeistung: {service}\nSalon: {team}\n\nBuchung verwalten: {link}\n\n{sign}",
         ),
     },
     "booking_cancelled": {
@@ -84,24 +113,107 @@ _TEXTS = {
             "Запись отменена",
             "Здравствуйте, {name}!\n\nВаша запись на {when} отменена.\nУслуга: {service}\nСалон: {team}\n\nДетали записи остаются на странице: {link}\n\n{sign}",
         ),
-        "cz": (
+        "cs": (
             "Rezervace byla zrušena",
             "Dobrý den, {name},\n\nvaše rezervace na {when} byla zrušena.\nSlužba: {service}\nSalon: {team}\n\nPodrobnosti rezervace zůstávají na stránce: {link}\n\n{sign}",
         ),
+        "pl": (
+            "Rezerwacja została anulowana",
+            "Dzień dobry, {name},\n\nTwoja rezerwacja na {when} została anulowana.\nUsługa: {service}\nSalon: {team}\n\nSzczegóły rezerwacji pozostają na stronie: {link}\n\n{sign}",
+        ),
+        "de": (
+            "Ihre Buchung wurde storniert",
+            "Guten Tag {name},\n\nIhre Buchung am {when} wurde storniert.\nLeistung: {service}\nSalon: {team}\n\nDie Details der Buchung finden Sie weiterhin auf der Seite: {link}\n\n{sign}",
+        ),
     },
+}
+
+
+# what an owner may rewrite (C3), the languages and placeholders a template may use
+TEMPLATE_KINDS = tuple(_TEXTS)
+TEMPLATE_LANGUAGES = ("en", "ru", "cs", "pl", "de")
+TEMPLATE_VARIABLES = ("name", "when", "service", "team", "link", "sign")
+# added by the renderer under every automatic message (decision 22.11); the salon text can't drop it
+FOOTER = {"en": "Sent from Xtrix", "ru": "Отправлено из Xtrix", "cs": "Odesláno z Xtrix",
+          "pl": "Wysłano z Xtrix", "de": "Gesendet mit Xtrix"}
+_PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
+
+
+def template_text_valid(text: str) -> bool:
+    """Only {known} placeholders and no other braces: nothing for str.format-style tricks to grab."""
+    if any(name not in TEMPLATE_VARIABLES for name in _PLACEHOLDER.findall(text)):
+        return False
+    return "{" not in _PLACEHOLDER.sub("", text) and "}" not in _PLACEHOLDER.sub("", text)
+
+
+def fill(text: str, values: dict[str, str]) -> str:
+    # plain substitution: a value is never parsed again, and an unknown name stays as typed
+    return _PLACEHOLDER.sub(lambda m: values.get(m.group(1), m.group(0)), text)
+
+
+def with_footer(body: str, language: str) -> str:
+    return f"{body.rstrip()}\n\n—\n{FOOTER.get(language, FOOTER['en'])}"
+
+
+def default_template(kind: str, language: str) -> tuple[str, str]:
+    return _TEXTS[kind][language]
+
+
+def salon_template(db: Session, business_id: Optional[int], kind: str, language: str) -> tuple[str, str]:
+    """The salon's text for this kind and language, or the built-in one."""
+    if business_id is not None:
+        row = db.query(MessageTemplate).filter(MessageTemplate.business_id == business_id,
+                                               MessageTemplate.kind == kind,
+                                               MessageTemplate.language == language).first()
+        if row is not None:
+            return row.subject, row.body
+    return default_template(kind, language)
+
+
+def sign(language: str, team: str) -> str:
+    return _SIGN[language].format(team=team)
+
+
+# under the reminder in the salon's bot (C2)
+_BUTTONS = {
+    "en": ("Confirm", "Manage booking"),
+    "ru": ("Подтвердить", "Управление записью"),
+    "cs": ("Potvrdit", "Spravovat rezervaci"),
+    "pl": ("Potwierdź", "Zarządzaj rezerwacją"),
+    "de": ("Bestätigen", "Buchung verwalten"),
 }
 
 
 _UNSUBSCRIBE = {
     "en": "You are receiving this because you agreed to marketing emails from {team}. Unsubscribe: {link}",
     "ru": "Вы получили это письмо, потому что согласились на маркетинговые рассылки {team}. Отписаться: {link}",
-    "cz": "Tento e-mail dostáváte, protože jste souhlasili s marketingovými e-maily od {team}. Odhlásit odběr: {link}",
+    "cs": "Tento e-mail dostáváte, protože jste souhlasili s marketingovými e-maily od {team}. Odhlásit odběr: {link}",
+    "pl": "Otrzymujesz tę wiadomość, ponieważ wyrażono zgodę na wiadomości marketingowe od {team}. Wypisz się: {link}",
+    "de": "Sie erhalten diese E-Mail, weil Sie Marketing-E-Mails von {team} zugestimmt haben. Abmelden: {link}",
 }
 
 
 def marketing_footer(language: Optional[str], team: str, link: str) -> str:
     language = language if language in _UNSUBSCRIBE else FALLBACK
     return _UNSUBSCRIBE[language].replace("{team}", team).replace("{link}", link)
+
+
+# D6: under a visit email to a client subscribed to the salon's marketing - turns off marketing only
+_OPT_OUT = {
+    "en": "Unsubscribe from {team} offers: {link}",
+    "ru": "Отписаться от предложений {team}: {link}",
+    "cs": "Odhlásit nabídky od {team}: {link}",
+    "pl": "Wypisz się z ofert {team}: {link}",
+    "de": "Angebote von {team} abbestellen: {link}",
+}
+
+
+def _visit_opt_out(db: Session, row: NotificationOutbox, visit: Visit) -> Optional[str]:
+    """The unsubscribe link for a visit email, only if the client gets the salon's marketing emails."""
+    if row.channel != "email":
+        return None
+    consent = campaign_service.subscribed_consent(db, row.business_id or visit.business_id, visit.client_id, "email")
+    return campaign_service.unsubscribe_link(consent.id) if consent is not None else None
 
 
 class NotificationTemplateError(Exception):
@@ -121,20 +233,42 @@ def _when(value: Optional[str], timezone_name: Optional[str]) -> str:
     return moment.astimezone(zone).strftime("%d.%m.%Y %H:%M")
 
 
+format_when = _when
+
+
 def _manage_link(db: Session, visit: Visit) -> str:
     raw, _token = booking_manage_access.issue_token(db, visit)
     return f"{settings.frontend_url.rstrip('/')}/manage#token={quote(raw, safe='')}"
 
 
-def _html(body: str, link: str) -> str:
-    anchor = f'<a href="{escape(link, quote=True)}">{escape(link)}</a>'
+def _html(body: str, link: str, *more_links: str) -> str:
+    links = [one for one in (link, *more_links) if one]
     paragraphs = []
     for paragraph in body.split("\n\n"):
         escaped = escape(paragraph)
-        if link:
-            escaped = escaped.replace(escape(link), anchor)
+        for one in links:
+            escaped = escaped.replace(escape(one), f'<a href="{escape(one, quote=True)}">{escape(one)}</a>')
         paragraphs.append(f"<p>{escaped}</p>")
     return "<html><body>" + "".join(paragraphs) + "</body></html>"
+
+
+SALON_MESSAGE_KIND = "salon_message"
+_SALON_SUBJECT = {"en": "Message from {team}", "ru": "Сообщение от {team}", "cs": "Zpráva od {team}",
+                  "pl": "Wiadomość od {team}", "de": "Nachricht von {team}"}
+
+
+def render_salon_message(row: NotificationOutbox) -> OutboundMessage:
+    """A message the owner sent to one client through the assistant (E1): their text, the salon's sign."""
+    payload = row.payload or {}
+    text = str(payload.get("text") or "").strip()
+    if not text:
+        raise NotificationTemplateError("salon message is empty")
+    language = row.language if row.language in _SIGN else FALLBACK
+    team = payload.get("business_name") or "Xtrix"
+    subject = str(payload.get("subject") or "").strip() or _SALON_SUBJECT[language].replace("{team}", team)
+    body = with_footer(f"{text}\n\n{sign(language, team)}", language)
+    return OutboundMessage(channel=row.channel, recipient=row.recipient, subject=subject, text=body,
+                           html=_html(body, ""))
 
 
 def render_campaign(db: Session, row: NotificationOutbox) -> OutboundMessage:
@@ -168,6 +302,16 @@ def render_campaign(db: Session, row: NotificationOutbox) -> OutboundMessage:
 def render_outbox_notification(db: Session, row: NotificationOutbox) -> OutboundMessage:
     if row.channel == notification_push.CHANNEL:
         return notification_push.render(row)
+    if row.channel == "telegram" and row.kind == telegram_bot.CODE_KIND:
+        return telegram_bot.render_code(db, row)
+    if row.channel == "telegram" and row.kind not in _TEXTS:
+        # service bot messages are written in the reader's language when queued
+        payload = row.payload or {}
+        buttons = payload.get("buttons")
+        return OutboundMessage(channel="telegram", recipient=row.recipient, text=str(payload.get("text") or ""),
+                               data={"buttons": buttons} if buttons else None)
+    if row.kind == telegram_join.EMAIL_KIND:
+        return telegram_join.render_owner_email(row)
     if row.kind == PASSWORD_RESET_KIND:
         return render_password_reset(db, row)
     if row.kind == CLIENT_PORTAL_KIND:
@@ -176,6 +320,12 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
         return render_waitlist_offer(db, row)
     if row.kind == campaign_service.KIND:
         return render_campaign(db, row)
+    if row.kind == SALON_MESSAGE_KIND:
+        return render_salon_message(row)
+    if row.kind == visit_reviews.KIND:
+        return visit_reviews.render_request(db, row)
+    if row.kind == visit_reviews.LOW_KIND:
+        return visit_reviews.render_low(db, row)
     if row.kind not in _TEXTS:
         raise NotificationTemplateError(f"unknown notification kind: {row.kind}")
     visit = db.get(Visit, row.visit_id) if row.visit_id else None
@@ -191,23 +341,78 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
         "service": payload.get("service_name") or "",
         "team": team,
         "link": link,
-        "sign": _SIGN[language].format(team=team),
+        "sign": sign(language, team),
     }
-    subject, body = _TEXTS[row.kind][language]
-    subject = subject.format(**values)
-    body = body.format(**values)
+    subject, body = salon_template(db, row.business_id, row.kind, language)
+    subject = fill(subject, values)
+    body = fill(body, values)
+    opt_out = _visit_opt_out(db, row, visit)
+    if opt_out:
+        body = f"{body.rstrip()}\n\n{_OPT_OUT[language].replace('{team}', team).replace('{link}', opt_out)}"
+    body = with_footer(body, language)
+    if row.channel == "telegram":
+        # a chat gets the subject as its first line and no HTML; the reminder asks for a confirmation
+        buttons = None
+        if row.kind == "booking_reminder":
+            confirm, manage = _BUTTONS[language]
+            buttons = [[{"text": confirm, "data": f"confirm:{visit.id}"}, {"text": manage, "url": link}]]
+        return OutboundMessage(channel="telegram", recipient=row.recipient, subject=subject,
+                               text=f"{subject}\n\n{body}", data={"buttons": buttons} if buttons else None)
+    data = None
+    if row.channel == "whatsapp":
+        # outside the 24-hour window the salon's Twilio account sends an approved template with these values (C6)
+        from app.api.core import inbox
+        data = {"whatsapp": {"kind": row.kind, "window_open": inbox.window_open(db, row.business_id, "whatsapp", row.recipient),
+                             "values": {key: values[key] for key in WHATSAPP_VALUES}}}
     return OutboundMessage(
         channel=row.channel,
         recipient=row.recipient,
         subject=subject,
         text=body,
-        html=_html(body, link),
+        html=_html(body, link, opt_out or ""),
+        data=data,
     )
+
+
+# what a WhatsApp template may take, in the order the salon gives (C6)
+WHATSAPP_VALUES = ("name", "when", "service", "team", "link")
+# which notification kinds a WhatsApp template may stand for
+WHATSAPP_KINDS = tuple(_TEXTS)
+
+
+# what a salon says to its clients; these may leave through the salon's own account (C1)
+SALON_KINDS = frozenset(_TEXTS) | {campaign_service.KIND, WAITLIST_OFFER_KIND, CLIENT_PORTAL_KIND,
+                                    visit_reviews.KIND, SALON_MESSAGE_KIND}
+
+
+class _Skip:
+    """No sender for this row: a salon kind on Telegram must never fall back to the service bot."""
+
+    def __init__(self, name: str, error: str):
+        self.name, self._error = name, error
+
+    def send(self, message: OutboundMessage) -> DeliveryResult:
+        return DeliveryResult("skipped", self.name, error=self._error)
+
+
+def _transport_for(db: Session, row: NotificationOutbox):
+    transport = get_notification_transport()
+    salon_chat = row.channel == "telegram" and row.kind in SALON_KINDS
+    # capture and the pilot switch-off stay in front of any salon account
+    if transport.name != "live" or row.business_id is None or row.kind not in SALON_KINDS:
+        return transport
+    salon = channel_accounts.salon_transport(db, row.business_id, row.channel)
+    if salon is not None:
+        return salon
+    if salon_chat:
+        # a Telegram user id is the same for every bot: the Xtrix bot would reach the same person
+        return _Skip(transport.name, "pilot_delivery_disabled" if settings.pilot_mode_enabled else "salon_bot_unavailable")
+    return transport
 
 
 def send_outbox_message(db: Session, row: NotificationOutbox) -> DeliveryResult:
     message = render_outbox_notification(db, row)
-    result = get_notification_transport().send(message)
+    result = _transport_for(db, row).send(message)
     if result.error == "push_device_not_registered":
         # committed by the worker together with the row's final status
         notification_push.forget(db, row.recipient)

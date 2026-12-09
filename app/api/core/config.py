@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import Literal
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -67,7 +68,21 @@ class Settings(BaseSettings):
     # only the sandbox adapter ships in this release - live merchant onboarding is D04.
     service_payment_provider: str = Field("")
     service_payment_merchant: str = Field("xtrix-service-sandbox")
+    # the platform's legal entity on our invoices; without name, address and ICO no invoice is issued
+    invoice_seller_name: str = Field("")
+    invoice_seller_address: str = Field("")
+    invoice_seller_ico: str = Field("")
+    invoice_seller_dic: str = Field("")
+    invoice_seller_registry: str = Field("", description="Commercial register line, e.g. the court and file number")
+    invoice_seller_vat_payer: bool = Field(False)
+    invoice_vat_rate: Decimal = Field(Decimal("21"), ge=0, le=100)
+    invoice_timezone: str = Field("Europe/Prague", description="Dates on invoices are the seller's local dates")
+    # paying the subscription by bank transfer (I3); empty account = only cards
+    invoice_bank_account: str = Field("", description="The platform's account printed on bank transfer invoices")
+    invoice_transfer_days: int = Field(14, ge=1, le=60, description="Days to pay a bank transfer invoice")
     service_payment_webhook_secret: str = Field("")
+    # signing secret of the Stripe endpoint that receives Checkout events for client deposits (G3)
+    stripe_connect_webhook_secret: str = Field("")
     apple_shared_secret: str = Field("")
     apple_webhook_token: str = Field("")
     google_service_account_json: str = Field("")
@@ -86,6 +101,8 @@ class Settings(BaseSettings):
     gmail_refresh_token: SecretStr = SecretStr("")
     gmail_delivery_enabled: bool = False
     gmail_allowed_recipients: str = ""
+    # staging: real mail only to these, whatever the provider ("a@x.cz,@team.cz"; empty = everyone)
+    email_allowed_recipients: str = ""
     pilot_email_delivery_enabled: bool = False
     # live = encrypted durable jobs delivered through the notification transport (any environment)
     visitor_auth_mail_mode: Literal["disabled", "capture", "live"] = "disabled"
@@ -95,6 +112,20 @@ class Settings(BaseSettings):
     push_notifications_enabled: bool = False
     # optional: Expo accepts unauthenticated sends unless "enhanced security" is on for the project
     expo_push_access_token: SecretStr = SecretStr("")
+    # C10: the AI administrator in chats (Claude Opus); empty - no AI answers, the staff answer as before
+    ai_admin_anthropic_api_key: SecretStr = SecretStr("")
+    # the Xtrix service bot (one for the platform); without a token nothing is sent, without a secret no webhook
+    telegram_bot_token: SecretStr = SecretStr("")
+    telegram_bot_username: str = ""
+    telegram_webhook_secret: SecretStr = SecretStr("")
+    # where Telegram reaches this API (https://api.xtrix.cz); salons' bots get their webhook here (C2)
+    public_api_url: str = ""
+    # production never messages these (decision 22.11): extra domains and phone prefixes, comma-separated,
+    # on top of the reserved ones in notification_transport
+    test_contact_domains: str = ""
+    test_contact_phone_prefixes: str = ""
+    # salons' own channel keys (C1), same format as VISITOR_PROOF_MAIL_KEYS; empty = salons can't save keys
+    channel_account_keys: SecretStr = SecretStr("")
 
     @property
     def email_provider_configured(self) -> bool:
@@ -103,6 +134,13 @@ class Settings(BaseSettings):
                         and self.gmail_oauth_client_secret.get_secret_value()
                         and self.gmail_refresh_token.get_secret_value())
         return bool(self.smtp_host and self.smtp_from)
+
+    def email_recipient_allowed(self, address: str) -> bool:
+        allowed = {item.strip().casefold() for item in self.email_allowed_recipients.split(",") if item.strip()}
+        if not allowed:
+            return True
+        address = address.strip().casefold()
+        return address in allowed or "@" + address.rpartition("@")[2] in allowed
 
     @property
     def email_delivery_available(self) -> bool:

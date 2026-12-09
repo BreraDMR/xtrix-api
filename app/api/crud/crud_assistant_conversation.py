@@ -6,7 +6,7 @@ from sqlalchemy import false
 from sqlalchemy.orm import Session
 
 from app.api.core.i18n import _
-from app.api.core.permissions import get_staff_record, get_user_business_id
+from app.api.core.permissions import get_staff_record, get_user_business_id, staff_business_id
 from app.db.models.assistant_conversation import AssistantConversation
 from app.db.models.user import User
 from app.db.models.business import Business
@@ -21,10 +21,9 @@ def _current_scope(db: Session, user: User):
         return False, None
     staff = get_staff_record(db, user)
     if staff:
-        owner = db.query(User).filter(User.id == staff.business_owner_id, User.deleted_at.is_(None)).first()
-        if owner is None or owner.business_id is None:
+        business_id = staff_business_id(db, staff)
+        if business_id is None:
             return False, None
-        business_id = owner.business_id
     elif user.role == 'employee' or (user.role == 'specialist' and user.employer_id is not None):
         # A disabled Employee can leave the old business_id on the user row.
         return False, None

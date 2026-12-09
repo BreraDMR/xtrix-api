@@ -9,6 +9,7 @@ from app.api.core.clock import utcnow
 from app.api.core.sent_log import mark_sent, was_sent
 from app.api.core.staff_messages import contact_for, low_stock
 from app.api.crud import crud_product
+from app.api.core.permissions import salon_owner_clause
 
 
 def send_low_stock_notifications(db: Session, business_id: Optional[int] = None) -> int:
@@ -23,7 +24,7 @@ def send_low_stock_notifications(db: Session, business_id: Optional[int] = None)
             if not business:
                 continue
             admins = db.query(User).filter(
-                User.business_id == biz_id,
+                salon_owner_clause(biz_id),
                 User.role.in_(["admin", "business_owner"]),
                 User.deleted_at.is_(None),
             ).all()

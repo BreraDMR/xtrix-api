@@ -9,7 +9,7 @@ from app.api.core.pagination import MAX_OFFSET
 from app.api.crud import crud_business
 from app.db.models.user import User
 from app.api.private_routes import NoStoreRoute
-from app.schemas.business import BusinessCreate, BusinessOut, BusinessUpdate
+from app.schemas.business import BusinessCreate, BusinessOut, BusinessUpdate, OwnedSalonOut, SharedClientOut
 from app.schemas.limits import Currency
 router = APIRouter()
 legacy_router = APIRouter(route_class=NoStoreRoute)
@@ -22,7 +22,8 @@ def create_business(
 ):
     if current_user.role not in ["admin", "business_owner"]:
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
-    if current_user.business_id:
+    if current_user.business_id and current_user.role != "business_owner":
+        # owners may open more salons (N3); the new one becomes the salon they work in
         raise HTTPException(
             status_code=400,
             detail=_("user_already_has_business", locale)
@@ -33,6 +34,11 @@ def create_business(
         if category_value(current_user.specialist_type):
             business.specialist_type = current_user.specialist_type
     new_business = crud_business.create_business(db=db, business_in=business)
+    if current_user.role == "business_owner":
+        new_business.owner_user_id = current_user.id
+        # the founder is the first owner and the super owner (I0)
+        from app.db.models.business_owner import BusinessOwner
+        db.add(BusinessOwner(business_id=new_business.id, user_id=current_user.id))
     current_user.business_id = new_business.id
     db.add(current_user)
     db.commit()
@@ -61,6 +67,136 @@ def list_businesses(
     else:
         businesses = []
     return [BusinessOut.model_validate(b) for b in businesses]
+def _owned_salons(db: Session, current_user: User):
+    from app.db.models.business import Business
+    from sqlalchemy import or_, select
+    if current_user.role != "business_owner":
+        return []
+    from app.db.models.business_owner import BusinessOwner
+    co_owned = select(BusinessOwner.business_id).where(BusinessOwner.user_id == current_user.id)
+    return (db.query(Business)
+            .filter(Business.deleted_at.is_(None),
+                    or_(Business.owner_user_id == current_user.id, Business.id == current_user.business_id,
+                        Business.id.in_(co_owned)))
+            .order_by(Business.id).all())
+
+
+@router.get("/mine", response_model=List[OwnedSalonOut], summary="Salons of the owner")
+def list_my_salons(
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+):
+    """The owner's salons; `active` is the one they work in now (everything else in the CRM is about it)."""
+    return [OwnedSalonOut(id=b.id, name=b.name, active=b.id == current_user.business_id)
+            for b in _owned_salons(db, current_user)]
+
+
+@router.post("/{business_id}/activate", response_model=BusinessOut, summary="Work in another salon of the owner")
+def activate_salon(
+    business_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    if current_user.role != "business_owner":
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    salon = next((b for b in _owned_salons(db, current_user) if b.id == business_id), None)
+    if salon is None:
+        raise HTTPException(status_code=404, detail=_("business_not_found", locale))
+    # staff keep their own salon (employees.business_id), only the owner's view moves
+    current_user.business_id = salon.id
+    db.add(current_user)
+    db.commit()
+    return BusinessOut.model_validate(salon)
+
+
+def _sharing_salons(db: Session, current_user: User, locale: str) -> list:
+    """The owner's other salons whose client cards this one may use: both sides must share."""
+    if current_user.role != "business_owner":
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    salons = _owned_salons(db, current_user)
+    here = next((b for b in salons if b.id == current_user.business_id), None)
+    if here is None or not here.share_clients:
+        return []
+    return [b for b in salons if b.id != here.id and b.share_clients]
+
+
+def _shared_clients_query(db: Session, current_user: User, locale: str):
+    from app.db.models.client import Client
+    from app.db.models.client_business_relation import ClientBusinessRelation
+    from app.db.models.business import Business
+    others = [b.id for b in _sharing_salons(db, current_user, locale)]
+    if not others:
+        return None
+    here = db.query(ClientBusinessRelation.client_id).filter(
+        ClientBusinessRelation.business_id == current_user.business_id)
+    return (db.query(Client, Business.name)
+            .join(ClientBusinessRelation, ClientBusinessRelation.client_id == Client.id)
+            .join(Business, Business.id == ClientBusinessRelation.business_id)
+            .filter(ClientBusinessRelation.business_id.in_(others), Client.id.notin_(here)))
+
+
+@router.get("/me/shared-clients", response_model=List[SharedClientOut], summary="Clients of the owner's other salons")
+def search_shared_clients(
+    search: str = Query("", max_length=100),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    """Cards from the owner's other salons, when this salon and that one both share; not yet in this salon."""
+    from sqlalchemy import or_
+    from app.db.models.client import Client
+    query = _shared_clients_query(db, current_user, locale)
+    if query is None:
+        return []
+    term = search.strip()
+    if term:
+        pattern = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        query = query.filter(or_(Client.full_name.ilike(pattern, escape="\\"),
+                                 Client.contact_phone.ilike(pattern, escape="\\"),
+                                 Client.contact_email.ilike(pattern, escape="\\")))
+    rows = query.order_by(Client.full_name, Client.id).limit(20).all()
+    seen, out = set(), []
+    for client, salon_name in rows:
+        if client.id in seen:
+            continue
+        seen.add(client.id)
+        out.append(SharedClientOut(id=client.id, full_name=client.full_name, contact_phone=client.contact_phone,
+                                   contact_email=client.contact_email, salon_name=salon_name))
+    return out
+
+
+@router.post("/me/shared-clients/{client_id}", status_code=204, summary="Bring a shared client into this salon")
+def link_shared_client(
+    client_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    """Adds the card to this salon; visits, notes, loyalty and consents of the other salon stay there."""
+    from fastapi import Response
+    from sqlalchemy.dialects.postgresql import insert as pg_insert
+    from app.api.core.subscription_access import enforce_business_access
+    from app.db.models.client import Client
+    from app.db.models.client_business_relation import ClientBusinessRelation
+    if current_user.role != "business_owner":
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    already = db.query(ClientBusinessRelation.id).filter(
+        ClientBusinessRelation.client_id == client_id,
+        ClientBusinessRelation.business_id == current_user.business_id).first()
+    if already is None:
+        query = _shared_clients_query(db, current_user, locale)
+        if query is None or query.filter(Client.id == client_id).first() is None:
+            raise HTTPException(status_code=404, detail=_("client_not_found", locale))
+        enforce_business_access(db, current_user.business_id)
+        db.execute(pg_insert(ClientBusinessRelation)
+                   .values(client_id=client_id, business_id=current_user.business_id, loyalty_points=0.0,
+                           loyalty_cashback=0.0)
+                   .on_conflict_do_nothing(constraint="uq_client_business"))
+        db.commit()
+    return Response(status_code=204)
+
+
 @router.get("/me", response_model=BusinessOut, summary="Get my business")
 def get_my_business(
     db: Session = Depends(deps.get_db),

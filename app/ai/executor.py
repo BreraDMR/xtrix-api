@@ -86,30 +86,54 @@ class ActionFailed(Exception):
 _CODES = {400: "bad_request", 403: "not_allowed", 404: "not_found", 409: "conflict", 422: "invalid"}
 
 _DIALOGUE_ERRORS = {
+    'message_channel_unavailable': {
+        'ru': 'Этому клиенту так не написать: нет открытого чата или почты. Выберите другой канал.',
+        'en': 'This client cannot be reached that way: no open chat or email. Choose another channel.',
+        'cs': 'Tomuto klientovi takto napsat nelze: chybí otevřený chat nebo e-mail. Zvolte jiný kanál.',
+        'pl': 'Do tego klienta nie da się tak napisać: brak otwartego czatu lub e-maila. Wybierz inny kanał.',
+        'de': 'Dieser Kunde ist so nicht erreichbar: kein offener Chat und keine E-Mail. Wählen Sie einen anderen Kanal.',
+    },
+    'nobody_to_send': {
+        'ru': 'В этом сегменте нет клиентов с согласием на рассылку и почтой — отправлять некому.',
+        'en': 'Nobody in this segment has agreed to marketing and has an email, so there is no one to send to.',
+        'cs': 'V tomto segmentu nikdo nemá marketingový souhlas a e-mail, není komu poslat.',
+        'pl': 'W tym segmencie nikt nie ma zgody marketingowej i e-maila, nie ma do kogo wysłać.',
+        'de': 'In diesem Segment hat niemand Marketing zugestimmt und eine E-Mail, es gibt niemanden zum Senden.',
+    },
     'client_not_found': {
         'ru': 'Клиент не найден. Уточните имя или телефон клиента.',
         'en': 'Client not found. Please specify their name or phone number.',
-        'cz': 'Klient nebyl nalezen. Upřesněte jméno nebo telefon klienta.',
+        'cs': 'Klient nebyl nalezen. Upřesněte jméno nebo telefon klienta.',
+        'pl': 'Nie znaleziono klienta. Podaj imię lub numer telefonu klienta.',
+        'de': 'Kunde nicht gefunden. Bitte geben Sie den Namen oder die Telefonnummer des Kunden an.',
     },
     'ambiguous': {
         'ru': 'Найдено несколько клиентов. Уточните, кого нужно выбрать.',
         'en': 'Several clients match. Please specify which client to choose.',
-        'cz': 'Bylo nalezeno více klientů. Upřesněte, kterého vybrat.',
+        'cs': 'Bylo nalezeno více klientů. Upřesněte, kterého vybrat.',
+        'pl': 'Znaleziono kilku klientów. Doprecyzuj, którego wybrać.',
+        'de': 'Mehrere Kunden passen. Bitte geben Sie an, welchen Kunden Sie meinen.',
     },
     'no_slot': {
         'ru': 'В указанном диапазоне нет свободного времени. Выберите другое время или мастера.',
         'en': 'No free time was found in the requested range. Choose another time or specialist.',
-        'cz': 'V požadovaném období není volný termín. Vyberte jiný čas nebo pracovníka.',
+        'cs': 'V požadovaném období není volný termín. Vyberte jiný čas nebo pracovníka.',
+        'pl': 'W podanym zakresie nie ma wolnego terminu. Wybierz inny czas lub innego specjalistę.',
+        'de': 'Im gewünschten Zeitraum ist kein Termin frei. Wählen Sie eine andere Zeit oder einen anderen Mitarbeiter.',
     },
     'conflict': {
         'ru': 'Данные изменились. Обновите запрос и подтвердите новый вариант.',
         'en': 'The details have changed. Update the request and confirm the new proposal.',
-        'cz': 'Údaje se změnily. Upravte požadavek a potvrďte nový návrh.',
+        'cs': 'Údaje se změnily. Upravte požadavek a potvrďte nový návrh.',
+        'pl': 'Dane uległy zmianie. Zaktualizuj prośbę i potwierdź nową propozycję.',
+        'de': 'Die Angaben haben sich geändert. Passen Sie die Anfrage an und bestätigen Sie den neuen Vorschlag.',
     },
     'fallback': {
         'ru': 'Не удалось выполнить действие. Уточните запрос и попробуйте ещё раз.',
         'en': 'The action could not be completed. Clarify your request and try again.',
-        'cz': 'Akci se nepodařilo dokončit. Upřesněte požadavek a zkuste to znovu.',
+        'cs': 'Akci se nepodařilo dokončit. Upřesněte požadavek a zkuste to znovu.',
+        'pl': 'Nie udało się wykonać działania. Doprecyzuj prośbę i spróbuj ponownie.',
+        'de': 'Die Aktion konnte nicht abgeschlossen werden. Präzisieren Sie Ihre Anfrage und versuchen Sie es erneut.',
     },
 }
 
@@ -314,6 +338,13 @@ class _Run:
         self.update_visit(a.visit_id, VisitUpdate(note=note))
         return {"visit_id": a.visit_id}
 
+    def send_message(self, a: p.SendMessage) -> dict:
+        from app.ai import messaging
+        if a.segment is not None:
+            return messaging.send_to_segment(self.db, self.user, self.locale, a.segment, a.subject, a.text)
+        return messaging.send_to_client(self.db, self.user, self.locale, self.client_id(a), a.channel,
+                                        a.subject, a.text)
+
 
 HANDLERS: dict[str, Callable] = {
     "find_client": _Run.find_client,
@@ -324,6 +355,7 @@ HANDLERS: dict[str, Callable] = {
     "reschedule_visit": _Run.reschedule_visit,
     "cancel_visit": _Run.cancel_visit,
     "add_note": _Run.add_note,
+    "send_message": _Run.send_message,
 }
 
 

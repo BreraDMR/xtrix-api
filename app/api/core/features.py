@@ -30,6 +30,16 @@ REGISTRY: dict[str, Feature] = {f.key: f for f in (
     Feature("campaigns", default=True),
     Feature("questionnaires", default=True),
     Feature("assistant", default=True),
+    # D, E, H (decided 08.12): on by default, so no salon loses what it uses; off closes the staff screens and
+    # stops new use, the data stays
+    Feature("client_fields", default=True),
+    Feature("client_segments", default=True),
+    Feature("reviews", default=True),
+    Feature("visit_series", default=True),
+    Feature("resources", default=True),
+    Feature("group_classes", default=True),
+    # C10, decision 06.12: a separate paid feature; off until the platform turns it on for a salon
+    Feature("ai_admin", default=False, paid=True),
 )}
 
 

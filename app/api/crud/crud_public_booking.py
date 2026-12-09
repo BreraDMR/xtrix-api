@@ -23,6 +23,8 @@ from app.db.models.visit import Visit
 from app.db.models.visit_item import VisitItem
 from app.db.models.work_schedule import WorkSchedule
 from app.schemas.public_booking import PublicBookingCreate, PublicBookingSettingsUpdate
+from app.api.core.permissions import salon_owner_clause, salon_staff_clause
+from app.api.core.i18n import language_code
 
 
 class PublicSlugConflict(Exception):
@@ -143,7 +145,7 @@ def business_owner_ids(db: Session, business_id: int) -> set[int]:
         row[0]
         for row in db.query(User.id)
         .filter(
-            User.business_id == business_id,
+            salon_owner_clause(business_id),
             User.role.in_(("business_owner", "specialist")),
             User.deleted_at.is_(None),
             User.archived_at.is_(None),
@@ -162,7 +164,7 @@ def business_specialist_ids(db: Session, business_id: int) -> set[int]:
         for row in db.query(Employee.employee_user_id)
         .join(User, Employee.employee_user_id == User.id)
         .filter(
-            Employee.business_owner_id.in_(owner_ids),
+            salon_staff_clause(business_id),
             Employee.is_active.is_(True),
             User.deleted_at.is_(None),
             User.archived_at.is_(None),
@@ -307,8 +309,11 @@ def availability_sources(
     date_to: date,
     timezone_name: str,
     exclude_visit_id: Optional[int] = None,
+    ignore_group_key: Optional[str] = None,
 ):
     """Load what the availability calculation needs for a short date window.
+
+    ``ignore_group_key``: the group session being joined - its clients don't make the master busy.
 
     Visits intentionally aren't filtered by business: one person can't be in two salons
     at once. Their service buffers stretch the occupied range as well.
@@ -377,6 +382,8 @@ def availability_sources(
     )
     if exclude_visit_id is not None:
         items_query = items_query.filter(Visit.id != exclude_visit_id)
+    if ignore_group_key is not None:
+        items_query = items_query.filter(or_(VisitItem.group_key.is_(None), VisitItem.group_key != ignore_group_key))
     for item in items_query.all():
         before = getattr(item, "buffer_before_minutes", 0) or 0
         after = getattr(item, "buffer_after_minutes", 0) or 0
@@ -496,7 +503,7 @@ def find_or_create_client(
         full_name=payload.full_name,
         contact_phone=payload.phone or secondary_phone,
         contact_email=payload.email,
-        language=language if language in ("en", "ru", "cz") else "en",
+        language=language_code(language),
     )
     db.add(client)
     db.flush()

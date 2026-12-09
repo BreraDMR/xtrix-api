@@ -194,8 +194,24 @@ def test_typos_never_resolve_a_client_on_their_own():
 
 
 def test_typo_matches_rank_below_real_ones():
-    rows = [(1, "Jon Smit"), (2, "John Smith")]
+    rows = [(1, "Jonh Smit"), (2, "John Smith")]
     assert rank_in_text("book John Smith", rows, limit=10) == [2, 1]
+    # "Jon Smit" shares only one word (with a typo) - with John Smith named in full it is dropped
+    assert rank_in_text("book John Smith", [(1, "Jon Smit"), (2, "John Smith")], limit=10) == [2]
+
+
+def test_a_full_name_in_the_text_drops_people_who_share_only_part_of_it():
+    # "Beta Twin" has only the first name in common; with Beta Klientka named in full it is noise
+    rows = [(1, "Beta Twin"), (2, "Beta Klientka"), (3, "Beta Twin copy")]
+    assert rank_in_text("Запиши Beta Klientka на массаж", rows, limit=10) == [2]
+    # without a full name in the text, partial matches are still the model's candidates
+    assert rank_in_text("перенеси Beta на пятницу", rows, limit=10) == [1, 2, 3]
+
+
+def test_another_person_named_next_to_a_full_name_stays_a_candidate():
+    # "Dušek" shares nothing with "Анна Петрова": it is a second person, not a namesake
+    rows = [(1, "Анна Петрова"), (2, "Karel Dušek"), (3, "Анна Новак")]
+    assert rank_in_text("Анна Петрова и Dušek", rows, limit=10) == [1, 2]
 
 
 @pytest.mark.parametrize("query, who", [

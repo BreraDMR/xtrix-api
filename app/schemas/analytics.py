@@ -143,6 +143,7 @@ class PaymentStatisticsResponse(BaseModel):
     payments_by_method: Dict[str, PaymentMethodStats]
     card_payments: PaymentMethodStats
     cash_payments: PaymentMethodStats
+    transfer_payments: PaymentMethodStats
     other_payments: PaymentMethodStats
     currency: str | None = None
     by_currency: List[PaymentCurrencyValue] = Field(default_factory=list)
@@ -307,3 +308,24 @@ class AnonymousBenchmarksResponse(BaseModel):
     average_visits_per_client: Optional[float] = None
     average_retention_rate: Optional[float] = None
     average_daily_load: Optional[float] = None
+
+
+class SourceRevenue(BaseModel):
+    currency: Optional[str] = None
+    amount: Optional[Decimal] = None
+    count: int
+    requires_review: bool
+
+
+class SourceReportRow(BaseModel):
+    source: Optional[Literal["online", "staff", "import"]] = Field(None, description="null = unknown (older visits)")
+    utm_source: Optional[str] = None
+    utm_campaign: Optional[str] = None
+    visits: int = Field(..., description="Booked, not deleted")
+    completed: int
+    lost: int = Field(..., description="Cancelled or no-show")
+    revenue: list[SourceRevenue] = Field(default_factory=list, description="Completed visits, per currency")
+
+
+class SourceReportResponse(BaseModel):
+    rows: list[SourceReportRow]

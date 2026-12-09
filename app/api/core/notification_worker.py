@@ -186,6 +186,12 @@ def run_once(
         return _run_once_locked(db, send, now, limit, max_attempts, locks, only_ids)
 
 
+def _salon_kinds() -> frozenset:
+    # imported late: the templates module pulls in the worker's neighbours
+    from app.api.core.notification_templates import SALON_KINDS
+    return SALON_KINDS
+
+
 def _run_once_locked(db, send, now, limit, max_attempts, locks, only_ids=None):
     now = now or utcnow()
     leases = claim_leases(db, now=now, limit=limit, max_attempts=max_attempts, _locks=locks, only_ids=only_ids)
@@ -249,7 +255,10 @@ def _run_once_locked(db, send, now, limit, max_attempts, locks, only_ids=None):
                 if row.business_id is None or row.kind == CLIENT_PORTAL_KIND
                 else notification_preferences.enabled_channel(db, row.business_id)
             )
-            blocked = "notifications_disabled" if channel is None or row.channel != channel else None
+            # the Telegram copy of a salon message follows the main switch, not the chosen channel
+            salon_chat = row.channel == "telegram" and row.kind in _salon_kinds()
+            blocked = ("notifications_disabled"
+                       if channel is None or (row.channel != channel and not salon_chat) else None)
             if (blocked is None and (row.payload or {}).get("source") == notification_events.SOURCE_CRM
                     and not notification_events.crm_messages_on(db, row.business_id)):
                 # the salon switched CRM visit messages off after this one was queued

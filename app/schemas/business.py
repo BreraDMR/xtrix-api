@@ -87,7 +87,7 @@ class BusinessUpdate(InputModel):
     description: Optional[LongText] = None
     currency: Optional[Currency] = None
     assistant_name: Optional[str] = Field(None, max_length=30, description="Empty = default name for the interface language")
-    assistant_gender: Optional[AssistantGender] = Field(None, description="female|male|neuter, for verb forms in ru/cz")
+    assistant_gender: Optional[AssistantGender] = Field(None, description="female|male|neuter, for verb forms in ru/cs/pl/de")
     timezone: Optional[str] = Field(None, max_length=64, description="IANA timezone")
     booking_horizon_days: Optional[int] = Field(None, ge=1, le=365)
     booking_lead_time_minutes: Optional[int] = Field(None, ge=0, le=10080)
@@ -98,6 +98,11 @@ class BusinessUpdate(InputModel):
     noshow_rule_tag: Optional[str] = Field(None, min_length=1, max_length=40)
     noshow_rule_block_online: Optional[bool] = None
     specialist_type: Optional[SpecialistType] = Field(None, description=SPECIALTY_DESCRIPTION + "; null clears it")
+    share_clients: Optional[bool] = Field(None, description="Share client cards with the owner's other salons that share too")
+    billing_name: Optional[str] = Field(None, max_length=255, description="Legal name on invoices; empty = the salon name")
+    billing_address: Optional[LongText] = Field(None, description="Address on invoices; empty = the salon address")
+    ico: Optional[str] = Field(None, max_length=20, pattern=r"^[A-Za-z0-9-]*$", description="Company id (IČO)")
+    dic: Optional[str] = Field(None, max_length=20, pattern=r"^[A-Za-z0-9-]*$", description="VAT id (DIČ)")
     model_config = ConfigDict(use_enum_values=True)
 
     @field_validator("timezone")
@@ -133,6 +138,11 @@ class BusinessOut(BusinessBase):
     assistant_name: Optional[str] = None
     assistant_gender: str = "female"
     specialist_type: Optional[str] = None
+    share_clients: bool = False
+    billing_name: Optional[str] = None
+    billing_address: Optional[str] = None
+    ico: Optional[str] = None
+    dic: Optional[str] = None
     created_at: UtcDatetime
     model_config = ConfigDict(from_attributes=True)
 
@@ -140,3 +150,70 @@ class BusinessOut(BusinessBase):
     @property
     def specialist_category(self) -> Optional[str]:
         return category_value(self.specialist_type)
+
+
+class OwnedSalonOut(BaseModel):
+    """One of the owner's salons (N3); active = the one the owner works in now."""
+    id: int
+    name: str
+    active: bool
+
+
+class SharedClientOut(BaseModel):
+    """A client card from another salon of the same owner, offered to bring over (N3)."""
+    id: int
+    full_name: Optional[str] = None
+    contact_phone: Optional[str] = None
+    contact_email: Optional[str] = None
+    salon_name: str
+
+
+class SalonOwnerOut(BaseModel):
+    """An owner of the salon (I0); the super owner manages the owners and pays."""
+    id: int
+    full_name: Optional[str] = None
+    email: Optional[str] = None
+    is_super: bool
+    is_me: bool
+
+
+class SalonOwnerAdd(BaseModel):
+    email: str = Field(..., min_length=3, max_length=254)
+
+
+class SalonRoleOut(BaseModel):
+    """A role (I1): ready ones have `ref` = their key and no id; a salon's own has `ref` = "custom:<id>"."""
+    ref: str
+    id: Optional[int] = None
+    name: str
+    builtin: bool
+    sections: dict[str, str]
+    hide_contacts: bool = False
+    hide_amounts: bool = False
+
+
+class SalonRolesOut(BaseModel):
+    sections: list[str]
+    roles: list[SalonRoleOut]
+
+
+class SalonRoleCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+    sections: dict[str, str] = Field(default_factory=dict, description="section -> none | view | edit; missing = none")
+    hide_contacts: bool = False
+    hide_amounts: bool = False
+
+
+class SalonRoleUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=60)
+    sections: Optional[dict[str, str]] = None
+    hide_contacts: Optional[bool] = None
+    hide_amounts: Optional[bool] = None
+
+
+class MyPermissionsOut(BaseModel):
+    """What the current user may do, by section; role "owner" for owners and solo specialists."""
+    role: Optional[str] = None
+    sections: dict[str, str]
+    hide_contacts: bool = False
+    hide_amounts: bool = False

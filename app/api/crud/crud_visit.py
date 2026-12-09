@@ -7,6 +7,7 @@ from uuid import uuid4
 from sqlalchemy import and_, or_, func, select
 from sqlalchemy.orm import Session, joinedload
 from app.api.core.pagination import PaginationParams
+from app.schemas.visit import VISIT_PAYMENT_METHODS
 from app.api.core.soft_delete import filter_active
 from app.api.core.visit_chain import (
     ChainError,
@@ -84,6 +85,8 @@ def existing_lines(visit: Visit) -> list[ChainLine]:
                 duration_minutes=max(1, item.duration_minutes or 1),
                 buffer_before_minutes=max(0, item.buffer_before_minutes or 0),
                 buffer_after_minutes=max(0, item.buffer_after_minutes or 0),
+                parallel=bool(item.parallel),
+                group=item.group_key is not None,
             )
             for item in sorted(visit.items, key=lambda row: row.position)
         ]
@@ -109,10 +112,11 @@ def _business_for_visit(db: Session, specialist_id: int, business_id: Optional[i
 
 
 def assert_no_conflict(db: Session, intervals, exclude_id: Optional[int] = None) -> None:
-    for specialist_id, start, end in intervals:
+    for specialist_id, start, end, *rest in intervals:
         if specialist_id is None:
             continue
-        if find_overlapping_visit(db, specialist_id, start, end, exclude_id):
+        # clients of one group session share the master's time
+        if find_overlapping_visit(db, specialist_id, start, end, exclude_id, group_key=rest[0] if rest else None):
             raise ChainError("time_slot_taken", "This time is already booked")
 
 
@@ -121,9 +125,9 @@ def prospective_update_lines(db: Session, visit: Visit, update: VisitUpdate) -> 
     data = update.model_dump(exclude_unset=True)
     lines = existing_lines(visit)
     if update.items is not None:
-        requested = [(item.service_id, item.specialist_id or visit.specialist_id)
+        requested = [(item.service_id, item.specialist_id or visit.specialist_id, bool(item.parallel))
                      for item in update.items]
-        stored = [(line.service_id, line.specialist_id) for line in lines]
+        stored = [(line.service_id, line.specialist_id, line.parallel) for line in lines]
         if requested == stored:
             return lines
         return lines_from_items(db, update.items, visit.specialist_id)
@@ -208,8 +212,9 @@ def create_visit(
         price=data.get("price"),
         status=data.get("status") or "planned",
         payment_method=data.get("payment_method"),
+        source="staff",
     )
-    apply_chain(visit, lines, data["date_start"])
+    apply_chain(visit, lines, data["date_start"], db=db)
     try:
         db.add(visit)
         db.flush()
@@ -300,7 +305,7 @@ def update_visit(
                         raise visit_settlement_guard.VisitPriceChangeBlocked('visit_price_currency_explicit_required')
                 start = data.get("date_start") or visit.date_start
                 assert_no_conflict(db, item_intervals(start, lines), exclude_id=visit.id)
-                apply_chain(visit, lines, start)
+                apply_chain(visit, lines, start, db=db)
                 if same_chain and not explicit_price:
                     visit.price = before["price"]
 
@@ -312,7 +317,7 @@ def update_visit(
             _apply_attendance(db, visit, previous[0], data.get("late_cancel"))
 
             if (visit.status == "completed" and visit.price and visit.price > 0
-                    and visit.payment_method not in {"card", "cash", "other"}):
+                    and visit.payment_method not in VISIT_PAYMENT_METHODS):
                 raise CompletedVisitPaymentRequired("Payment method is required for this completed visit")
 
             changes: dict[str, Any] = {}
@@ -586,7 +591,10 @@ def list_visits(
     if client_id:
         q = q.filter(Visit.client_id == client_id)
     if specialist_id:
-        q = q.filter(Visit.specialist_id == specialist_id)
+        # a chain or four-hands visit belongs to every master on its lines, not only the first one
+        from app.db.models.visit_item import VisitItem
+        q = q.filter(or_(Visit.specialist_id == specialist_id,
+                         Visit.items.any(VisitItem.specialist_id == specialist_id)))
     if range_sql:
         q = q.filter(text(range_sql[5:])).params(**range_params)
     if search:
@@ -671,7 +679,8 @@ def list_visits(
         else:
             raise
     return items, total
-def find_overlapping_visit(db: Session, specialist_id: int, start, end, exclude_id: Optional[int] = None):
+def find_overlapping_visit(db: Session, specialist_id: int, start, end, exclude_id: Optional[int] = None,
+                           group_key: Optional[str] = None):
     """A specialist can't be in two places at once.
 
     Production visits are represented by their items, so a master change inside a chain is
@@ -694,6 +703,8 @@ def find_overlapping_visit(db: Session, specialist_id: int, start, end, exclude_
     )
     if exclude_id:
         item_query = item_query.filter(Visit.id != exclude_id)
+    if group_key is not None:
+        item_query = item_query.filter(or_(VisitItem.group_key.is_(None), VisitItem.group_key != group_key))
     for item in item_query.all():
         occupied_start = item.date_start - timedelta(minutes=max(0, item.buffer_before_minutes or 0))
         occupied_end = item.date_end + timedelta(minutes=max(0, item.buffer_after_minutes or 0))

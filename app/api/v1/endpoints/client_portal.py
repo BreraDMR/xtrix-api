@@ -19,7 +19,7 @@ from app.api.core import booking_manage_access
 from app.api.core.client_portal_email import KIND as PORTAL_LOGIN_KIND
 from app.api.core.client_portal_email import queue_portal_login
 from app.api.core.clock import utcnow
-from app.api.core.i18n import _
+from app.api.core.i18n import _, language_code
 from app.api.crud import crud_client_portal, crud_public_booking
 from app.api.middleware.rate_limit import (
     CLIENT_PORTAL_LOGIN_LIMIT,
@@ -94,7 +94,7 @@ def _session_info(
         client_name=client.full_name,
         business_name=business.name,
         business_slug=settings.slug if settings else None,
-        language=client.language if client.language in ("en", "ru", "cz") else "en",
+        language=language_code(client.language),
     )
 
 

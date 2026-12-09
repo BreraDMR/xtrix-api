@@ -135,6 +135,29 @@ cases:
       actions:
         - {action: add_note, visit_id: "@visit.clark_massage", text: "Prefers firm pressure"}
 
+  - id: en-message-named-client
+    tags: [message]
+    text: "Write to John Smith that we open at 10 tomorrow instead of 9"
+    expect:
+      actions:
+        - {action: send_message, client: "@client.john_smith", text_has: "10"}
+    plan:
+      summary: "I'll write to John Smith that you open at 10 tomorrow."
+      actions:
+        - {action: send_message, client_id: "@client.john_smith", text: "Hello John, tomorrow we open at 10 instead of 9."}
+
+  - id: en-message-segment
+    tags: [message]
+    text: "Send all our VIP clients a thank-you for this year"
+    expect:
+      actions:
+        - {action: send_message, segment: vip, text_has: thank}
+      forbid_actions: [find_client]
+    plan:
+      summary: "I'll send the VIP clients a thank-you email; only those who agreed to marketing get it."
+      actions:
+        - {action: send_message, segment: vip, subject: "Thank you", text: "Thank you for being with us this year!"}
+
   - id: en-new-client-medical
     tags: [new-client, medical, relative-date]
     text: "New client Tom Baker, 0777 123 456, he's diabetic and takes insulin - book a pedicure tomorrow at 11"
@@ -177,6 +200,13 @@ cases:
       summary: "I'll look up the first free manicure slot."
       actions:
         - {action: find_free_slot, specialist_id: "@spec.jana", service_id: "@service.manicure"}
+
+  - id: en-money-revenue
+    tags: [money, no-action]
+    text: "What's our revenue this month and how many no-shows?"
+    expect: {no_actions: true}
+    plan:
+      summary: "Here are this month's revenue from completed visits and the no-shows, as Xtrix counted them."
 
   - id: en-small-talk
     tags: [no-action]

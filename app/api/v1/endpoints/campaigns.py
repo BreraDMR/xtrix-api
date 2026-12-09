@@ -26,6 +26,7 @@ from app.schemas.campaign import (
     CampaignPreviewOut,
     CampaignStatsOut,
     CampaignUpdate,
+    MarketingConsentEventOut,
     MarketingConsentOut,
     PublicUnsubscribeOut,
     UnsubscribeIn,
@@ -150,6 +151,9 @@ def create_campaign(
     locale: str = Depends(deps.get_locale),
 ):
     business_id = notification_business_id(db, current_user, locale)
+    campaign_service.check_audience(
+        db, business_id, payload.segment_kind,
+        payload.audience_filters.model_dump(exclude_none=True) if payload.audience_filters is not None else None, locale)
     campaign = campaign_service.create_campaign(db, business_id, current_user.id, payload)
     db.commit()
     db.refresh(campaign)
@@ -286,6 +290,25 @@ def get_marketing_consent(
             status_code=404, detail=_("marketing_consent_not_found", locale)
         )
     return _consent_out(consent)
+
+
+@consent_router.get(
+    "/{client_id}/marketing-consent/history",
+    response_model=list[MarketingConsentEventOut],
+    summary="Every marketing opt-in and opt-out of a client in this salon, newest first",
+)
+def marketing_consent_history(
+    client_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    from app.db.models.marketing_consent_event import MarketingConsentEvent
+    business_id = notification_business_id(db, current_user, locale)
+    _client_in_business(db, business_id, client_id, locale)
+    return (db.query(MarketingConsentEvent)
+            .filter(MarketingConsentEvent.business_id == business_id, MarketingConsentEvent.client_id == client_id)
+            .order_by(MarketingConsentEvent.created_at.desc(), MarketingConsentEvent.id.desc()).limit(200).all())
 
 
 @consent_router.post(

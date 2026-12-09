@@ -43,7 +43,10 @@ def test_every_registered_feature_is_listed_with_its_default(client, ab):
 def test_existing_salons_keep_every_feature_on(client, ab):
     # switching the registry on must not take anything away from a salon that never touched it
     a, _ = ab
-    assert all(item["enabled"] for item in _states(client, a["headers"]).values())
+    states = _states(client, a["headers"]).values()
+    assert all(item["enabled"] for item in states if not item["paid"])
+    # a paid feature (C10 ai_admin) is new, off until the salon buys it - nothing was taken away
+    assert not any(item["enabled"] for item in states if item["paid"])
     assert client.get("/loyalty/program", headers=a["headers"]).status_code != 403
     assert client.get("/waitlist", headers=a["headers"]).status_code == 200
 
@@ -54,6 +57,11 @@ def test_existing_salons_keep_every_feature_on(client, ab):
     ("campaigns", "get", "/businesses/me/campaigns"),
     ("questionnaires", "get", "/businesses/me/questionnaires/"),
     ("assistant", "get", "/assistant/status"),
+    ("client_fields", "get", "/businesses/me/client-fields"),
+    ("client_segments", "get", "/businesses/me/client-segments"),
+    ("reviews", "get", "/businesses/me/reviews"),
+    ("visit_series", "get", "/visits/series/999999"),
+    ("resources", "get", "/businesses/me/resources"),
 ])
 def test_a_switched_off_feature_answers_403_until_switched_back(client, ab, key, method, path):
     a, _ = ab
@@ -164,11 +172,34 @@ def test_downgrade_refuses_while_a_salon_switched_something(db, client, ab):
     a, _ = ab
     assert _switch(client, a["headers"], "loyalty", False).status_code == 200
     config = Config("alembic.ini")
+    # the test's own session still reads users; rolling back past 0100 drops a foreign key to users
+    db.rollback()
     try:
         with pytest.raises(DBAPIError):
             command.downgrade(config, "0097_contacts_client_contacts")
         with db.get_bind().connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0099_business_is_demo"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0148_referrals"
     finally:
         db.rollback()
         command.upgrade(config, "head")
+
+
+def test_group_classes_off_keeps_new_services_to_one_seat(client, ab):
+    a, _ = ab
+    body = {"name": "Yoga", "price": 10, "duration_minutes": 60, "specialist_id": a["owner"].id, "capacity": 6}
+    assert _switch(client, a["headers"], "group_classes", False).status_code == 200
+    off = client.post("/services/", json=body, headers=a["headers"])
+    assert off.status_code == 403 and off.json()["error"]["type"] == "FeatureDisabled"
+    # an ordinary service, and changing a service without touching its seats, are not group classes
+    ok = client.post("/services/", json={**body, "capacity": 1}, headers=a["headers"])
+    assert ok.status_code in (200, 201), ok.text
+    assert client.put(f"/services/{ok.json()['id']}", json={"capacity": 4}, headers=a["headers"]).status_code == 403
+    assert client.put(f"/services/{ok.json()['id']}", json={"price": 12}, headers=a["headers"]).status_code == 200
+    assert _switch(client, a["headers"], "group_classes", True).status_code == 200
+    group = client.post("/services/", json=body, headers=a["headers"])
+    assert group.status_code in (200, 201)
+    # a group class made while it was on can still be edited with its seats unchanged (the form sends them)
+    assert _switch(client, a["headers"], "group_classes", False).status_code == 200
+    kept = client.put(f"/services/{group.json()['id']}", json={"price": 12, "capacity": 6}, headers=a["headers"])
+    assert kept.status_code == 200, kept.text
+    assert client.put(f"/services/{group.json()['id']}", json={"capacity": 8}, headers=a["headers"]).status_code == 403

@@ -35,7 +35,7 @@ def push(db, world, monkeypatch):
     return {**world, "session_one": one, "session_two": two, "visit": visit}
 
 
-def register(client, session, token, platform="ios", language="cz"):
+def register(client, session, token, platform="ios", language="cs"):
     return client.put("/visitor/push-tokens", json={"token": token, "platform": platform},
                       headers={"X-Visitor-Token": session, "Accept-Language": language})
 
@@ -90,7 +90,7 @@ def test_reminder_is_queued_for_every_device_that_can_see_the_visit(client, db, 
     notification_scheduler.sync_reminders(db)
     rows = push_rows(db, push["visit"], "pending")
     visit = db.get(Visit, push["visit"])
-    assert [(row.recipient, row.language) for row in rows] == [(PHONE, "cz"), (TABLET, "ru")]
+    assert [(row.recipient, row.language) for row in rows] == [(PHONE, "cs"), (TABLET, "ru")]
     assert {row.kind for row in rows} == {notification_events.KIND_REMINDER}
     assert {row.scheduled_at for row in rows} == {notification_events.reminder_at(visit, visit.business)}
     # a second sweep changes nothing

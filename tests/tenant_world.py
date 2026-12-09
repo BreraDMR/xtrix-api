@@ -84,6 +84,23 @@ def build_tenant(client, make_user, headers_for, name, phone_prefix):
     t["payment"] = _ok(client.post(f"{sal}/payments", json={
         "amount": 100, "payment_date": datetime.utcnow().isoformat(), "payment_method": "cash", "notes": f"{name} payment",
     }, headers=h), "salary payment")
+    t["client_field"] = _ok(client.post("/businesses/me/client-fields", json={
+        "label": f"{name} Allergy", "kind": "text"}, headers=h), "client field")
+    _ok(client.put(f"/clients/{t['client']['id']}/fields", json={
+        "values": {str(t["client_field"]["id"]): f"{name} latex"}}, headers=h), "client field value")
+    t["resource"] = _ok(client.post("/businesses/me/resources", json={
+        "name": f"{name} Cabinet", "quantity": 5, "service_ids": [t["service"]["id"]]}, headers=h), "resource")
+    t["client_segment"] = _ok(client.post("/businesses/me/client-segments", json={
+        "name": f"{name} Regulars", "filters": {"q": f"{name} Klientka"}}, headers=h), "client segment")
+    twin_a = _ok(client.post("/clients/", json={"full_name": f"{name} Twin"}, headers=h), "twin")
+    twin_b = _ok(client.post("/clients/", json={"full_name": f"{name} Twin copy"}, headers=h), "twin copy")
+    t["client_merge"] = _ok(client.post("/businesses/me/client-duplicates/merge", json={
+        "keep": twin_a["id"], "merge": twin_b["id"]}, headers=h), "client merge")
+    t["money_account"] = _ok(client.post("/businesses/me/accounts", json={
+        "name": f"{name} Cash desk", "kind": "cash", "payment_methods": ["cash"], "opening_balance": "100"},
+        headers=h), "money account")
+    t["stock_location"] = _ok(client.post("/stock/locations", json={"name": f"{name} Back room"}, headers=h),
+                              "stock location")
     return t
 
 
@@ -112,3 +129,62 @@ def add_questionnaire_file(client, tenant, name):
         "file": (f"{name}.pdf", f"%PDF-1.4 {name} questionnaire file".encode(), "application/pdf"),
     }, headers=guest), "attachment upload")
     tenant["attachment"] = {"id": reserved["attachment_id"]}
+
+
+def add_invoice(db, tenant):
+    """Invoices only come from the Stripe webhook, so tenant A gets one straight in the database."""
+    from datetime import date
+    from decimal import Decimal
+    from app.api.crud import crud_subscription
+    from app.db.models.invoice import Invoice
+    from app.db.models.subscription import Subscription
+    from app.db.models.transaction import Transaction
+    owner = tenant["owner"]
+    plan = crud_subscription.get_plan_by_code(db, "admin_up_to_3_employees")
+    sub = Subscription(user_id=owner.id, plan_id=plan.id, status="active", provider="stripe", external_id=f"sub_{MARKER}")
+    db.add(sub)
+    db.flush()
+    payment = Transaction(subscription_id=sub.id, amount=62, currency="EUR", payment_method="card", status="succeeded",
+                          provider="stripe", external_transaction_id=f"in_{MARKER}")
+    db.add(payment)
+    db.flush()
+    today = date.today()
+    invoice = Invoice(user_id=owner.id, business_id=tenant["business"]["id"], transaction_id=payment.id,
+                      number=f"{today.year}{owner.id:06d}", year=today.year, sequence=owner.id,
+                      issued_on=today, supplied_on=today, due_on=today, currency="EUR", total=Decimal("62.00"),
+                      seller={"name": "Seller", "address": "Street 1", "ico": "12345678"},
+                      buyer={"name": f"{MARKER} Salon", "address": f"{MARKER} street"},
+                      lines=[{"description": f"{MARKER} plan", "period": None, "total": "62.00"}], pdf=b"%PDF-" + MARKER.encode())
+    db.add(invoice)
+    db.commit()
+    tenant["invoice"] = {"id": invoice.id}
+
+
+def add_channel_account(db, tenant):
+    """A's own SMTP account; the blob is never opened in the sweeps, so it needs no real key."""
+    from app.db.models.business_channel_account import BusinessChannelAccount
+    row = BusinessChannelAccount(business_id=tenant["business"]["id"], channel="email", provider="smtp",
+                                 sender=f"{MARKER}@example.com", key_id="k1", nonce=b"\0" * 12, ciphertext=b"\0" * 32)
+    db.add(row)
+    db.commit()
+    tenant["channel_account"] = {"id": row.id}
+
+
+def add_message_template(db, tenant):
+    """A's own reminder text; B must neither see it nor have its clients get it."""
+    from app.db.models.message_template import MessageTemplate
+    db.add(MessageTemplate(business_id=tenant["business"]["id"], kind="booking_reminder", language="en",
+                           subject=f"{MARKER} reminder", body=f"{MARKER} says hi, {{name}}"))
+    db.commit()
+
+
+def add_conversation(db, tenant):
+    """A lead writing to A's salon; B must not read it or answer it."""
+    from app.db.models.conversation import Conversation, ConversationMessage
+    row = Conversation(business_id=tenant["business"]["id"], channel="telegram", external_chat_id="424242",
+                       title=f"{MARKER} lead", last_text=f"{MARKER} question", unread=1)
+    db.add(row)
+    db.flush()
+    db.add(ConversationMessage(conversation_id=row.id, direction="in", text=f"{MARKER} question", status="received"))
+    db.commit()
+    tenant["conversation"] = {"id": row.id}
