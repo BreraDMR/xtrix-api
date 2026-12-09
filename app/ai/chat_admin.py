@@ -181,7 +181,7 @@ def _book(db: Session, business: Business, conversation: Conversation, args: dic
         booking.ClientBookingBlocked: "this client can't book online - a colleague will help",
     }
     try:
-        visit = booking.submit_booking(db, business, payload, "cz", commit=False)
+        visit = booking.submit_booking(db, business, payload, "cs", commit=False)
     except tuple(errors) as exc:
         # submit_booking rolls the whole transaction back on a refusal: take the conversation again
         db.rollback()
