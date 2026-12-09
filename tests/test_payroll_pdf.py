@@ -55,3 +55,11 @@ def test_the_master_downloads_own_and_not_a_colleagues(client, db, salon, header
     assert _pdf(client, staff, employee['id'], own['id']).status_code == 200
     assert _pdf(client, staff, colleague['id'], theirs['id']).status_code in (403, 404)
     assert _pdf(client, staff, employee['id'], theirs['id']).status_code == 404
+
+
+def test_the_statement_has_labels_in_every_language():
+    # Czech comes as "cs" since J1; a missing language would quietly print the English sheet
+    from app.api.core.i18n import SUPPORTED_LOCALES
+    from app.api.core.payroll_pdf import LABELS
+    assert set(LABELS) == set(SUPPORTED_LOCALES)
+    assert all(set(texts) == set(LABELS['en']) for texts in LABELS.values())
