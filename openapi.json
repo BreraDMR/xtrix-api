@@ -671,7 +671,7 @@
         "title": "AssistantStatusOut",
         "type": "object"
       },
-      "Attendance-Input": {
+      "Attendance": {
         "additionalProperties": false,
         "description": "F1.2c: pay for coming to work by the work schedule - per scheduled hour or per scheduled day (shift).",
         "properties": {
@@ -695,30 +695,6 @@
               }
             ],
             "title": "Value"
-          }
-        },
-        "required": [
-          "kind",
-          "value"
-        ],
-        "title": "Attendance",
-        "type": "object"
-      },
-      "Attendance-Output": {
-        "additionalProperties": false,
-        "description": "F1.2c: pay for coming to work by the work schedule - per scheduled hour or per scheduled day (shift).",
-        "properties": {
-          "kind": {
-            "enum": [
-              "hour",
-              "shift"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "value": {
-            "title": "Value",
-            "type": "string"
           }
         },
         "required": [
@@ -6508,7 +6484,7 @@
         "title": "CreateVisitPlanned",
         "type": "object"
       },
-      "Criterion-Input": {
+      "Criterion": {
         "additionalProperties": false,
         "description": "Met when the period's metric is above the threshold. Revenue is the base the pay is counted from\n(the employee's) or the quoted price after discounts of the completed visits (the salon's), in one currency.",
         "properties": {
@@ -6524,51 +6500,6 @@
               }
             ],
             "title": "Above"
-          },
-          "currency": {
-            "anyOf": [
-              {
-                "pattern": "^[A-Za-z]{3}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Currency"
-          },
-          "metric": {
-            "enum": [
-              "revenue",
-              "services"
-            ],
-            "title": "Metric",
-            "type": "string"
-          },
-          "scope": {
-            "enum": [
-              "employee",
-              "salon"
-            ],
-            "title": "Scope",
-            "type": "string"
-          }
-        },
-        "required": [
-          "metric",
-          "scope",
-          "above"
-        ],
-        "title": "Criterion",
-        "type": "object"
-      },
-      "Criterion-Output": {
-        "additionalProperties": false,
-        "description": "Met when the period's metric is above the threshold. Revenue is the base the pay is counted from\n(the employee's) or the quoted price after discounts of the completed visits (the salon's), in one currency.",
-        "properties": {
-          "above": {
-            "title": "Above",
-            "type": "string"
           },
           "currency": {
             "anyOf": [
@@ -14694,7 +14625,7 @@
         "title": "OnboardingUpdate",
         "type": "object"
       },
-      "Override-Input": {
+      "Override": {
         "additionalProperties": false,
         "properties": {
           "category": {
@@ -14742,54 +14673,6 @@
               }
             ],
             "title": "Value"
-          }
-        },
-        "required": [
-          "kind",
-          "value"
-        ],
-        "title": "Override",
-        "type": "object"
-      },
-      "Override-Output": {
-        "additionalProperties": false,
-        "properties": {
-          "category": {
-            "anyOf": [
-              {
-                "maxLength": 120,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Category"
-          },
-          "kind": {
-            "enum": [
-              "percent",
-              "fixed"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "service_id": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Service Id"
-          },
-          "value": {
-            "title": "Value",
-            "type": "string"
           }
         },
         "required": [
@@ -15460,7 +15343,7 @@
         "title": "PasswordSetupOut",
         "type": "object"
       },
-      "Pay-Input": {
+      "Pay": {
         "additionalProperties": false,
         "properties": {
           "kind": {
@@ -15483,29 +15366,6 @@
               }
             ],
             "title": "Value"
-          }
-        },
-        "required": [
-          "kind",
-          "value"
-        ],
-        "title": "Pay",
-        "type": "object"
-      },
-      "Pay-Output": {
-        "additionalProperties": false,
-        "properties": {
-          "kind": {
-            "enum": [
-              "percent",
-              "fixed"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "value": {
-            "title": "Value",
-            "type": "string"
           }
         },
         "required": [
@@ -20625,13 +20485,13 @@
         "title": "RuleApplied",
         "type": "object"
       },
-      "RuleDefinition-Input": {
+      "RuleDefinition": {
         "additionalProperties": false,
         "properties": {
           "attendance": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Attendance-Input"
+                "$ref": "#/components/schemas/Attendance"
               },
               {
                 "type": "null"
@@ -20668,55 +20528,14 @@
           },
           "overrides": {
             "items": {
-              "$ref": "#/components/schemas/Override-Input"
+              "$ref": "#/components/schemas/Override"
             },
             "maxItems": 500,
             "title": "Overrides",
             "type": "array"
           },
           "services": {
-            "$ref": "#/components/schemas/Pay-Input"
-          }
-        },
-        "required": [
-          "services"
-        ],
-        "title": "RuleDefinition",
-        "type": "object"
-      },
-      "RuleDefinition-Output": {
-        "additionalProperties": false,
-        "properties": {
-          "attendance": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Attendance-Output"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "base_salary": {
-            "default": "0",
-            "title": "Base Salary",
-            "type": "string"
-          },
-          "minimum": {
-            "default": "0",
-            "title": "Minimum",
-            "type": "string"
-          },
-          "overrides": {
-            "items": {
-              "$ref": "#/components/schemas/Override-Output"
-            },
-            "maxItems": 500,
-            "title": "Overrides",
-            "type": "array"
-          },
-          "services": {
-            "$ref": "#/components/schemas/Pay-Output"
+            "$ref": "#/components/schemas/Pay"
           }
         },
         "required": [
@@ -20740,7 +20559,7 @@
             "title": "Currency"
           },
           "definition": {
-            "$ref": "#/components/schemas/RuleDefinition-Input"
+            "$ref": "#/components/schemas/RuleDefinition"
           },
           "name": {
             "maxLength": 120,
@@ -20775,7 +20594,7 @@
             "title": "Currency"
           },
           "definition": {
-            "$ref": "#/components/schemas/RuleDefinition-Output"
+            "$ref": "#/components/schemas/RuleDefinition"
           },
           "id": {
             "title": "Id",
@@ -22828,7 +22647,7 @@
           },
           "steps": {
             "items": {
-              "$ref": "#/components/schemas/Step-Input"
+              "$ref": "#/components/schemas/Step"
             },
             "maxItems": 20,
             "title": "Steps",
@@ -22867,7 +22686,7 @@
           },
           "steps": {
             "items": {
-              "$ref": "#/components/schemas/Step-Output"
+              "$ref": "#/components/schemas/Step"
             },
             "title": "Steps",
             "type": "array"
@@ -24785,30 +24604,11 @@
         "title": "StatementOut",
         "type": "object"
       },
-      "Step-Input": {
+      "Step": {
         "additionalProperties": false,
         "properties": {
           "criterion": {
-            "$ref": "#/components/schemas/Criterion-Input"
-          },
-          "rule_id": {
-            "exclusiveMinimum": 0.0,
-            "title": "Rule Id",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "rule_id",
-          "criterion"
-        ],
-        "title": "Step",
-        "type": "object"
-      },
-      "Step-Output": {
-        "additionalProperties": false,
-        "properties": {
-          "criterion": {
-            "$ref": "#/components/schemas/Criterion-Output"
+            "$ref": "#/components/schemas/Criterion"
           },
           "rule_id": {
             "exclusiveMinimum": 0.0,

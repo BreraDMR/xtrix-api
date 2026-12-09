@@ -12,9 +12,12 @@ from app.schemas.limits import Currency, MAX_MONEY
 
 Kind = Literal['percent', 'fixed']
 
+# The rule parts below go both in and out; one JSON schema for both keeps the generated type names
+# free of -Input/-Output twins.
+
 
 class Pay(BaseModel):
-    model_config = ConfigDict(extra='forbid')
+    model_config = ConfigDict(extra='forbid', json_schema_mode_override='validation')
     kind: Kind
     value: Decimal = Field(..., ge=0, le=MAX_MONEY, decimal_places=2)
 
@@ -38,13 +41,13 @@ class Override(Pay):
 
 class Attendance(BaseModel):
     """F1.2c: pay for coming to work by the work schedule - per scheduled hour or per scheduled day (shift)."""
-    model_config = ConfigDict(extra='forbid')
+    model_config = ConfigDict(extra='forbid', json_schema_mode_override='validation')
     kind: Literal['hour', 'shift']
     value: Decimal = Field(..., ge=0, le=MAX_MONEY, decimal_places=2)
 
 
 class RuleDefinition(BaseModel):
-    model_config = ConfigDict(extra='forbid')
+    model_config = ConfigDict(extra='forbid', json_schema_mode_override='validation')
     services: Pay
     overrides: List[Override] = Field(default_factory=list, max_length=500)
     base_salary: Decimal = Field(Decimal(0), ge=0, le=MAX_MONEY, decimal_places=2)
@@ -92,7 +95,7 @@ class RuleOut(BaseModel):
 class Criterion(BaseModel):
     """Met when the period's metric is above the threshold. Revenue is the base the pay is counted from
     (the employee's) or the quoted price after discounts of the completed visits (the salon's), in one currency."""
-    model_config = ConfigDict(extra='forbid')
+    model_config = ConfigDict(extra='forbid', json_schema_mode_override='validation')
     metric: Literal['revenue', 'services']
     scope: Literal['employee', 'salon']
     above: Decimal = Field(..., ge=0, le=MAX_MONEY, decimal_places=2)
@@ -108,7 +111,7 @@ class Criterion(BaseModel):
 
 
 class Step(BaseModel):
-    model_config = ConfigDict(extra='forbid')
+    model_config = ConfigDict(extra='forbid', json_schema_mode_override='validation')
     rule_id: int = Field(..., gt=0)
     criterion: Criterion
 
