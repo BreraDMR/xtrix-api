@@ -1,6 +1,7 @@
-from sqlalchemy import CheckConstraint, Numeric, UniqueConstraint, Column, DateTime, Integer, Float, ForeignKey, String, Text
+from sqlalchemy import CheckConstraint, Numeric, UniqueConstraint, Column, DateTime, Integer, ForeignKey, String, Text
 from sqlalchemy.orm import relationship
 from app.db.base import Base
+from app.db.types import LegacyMoney
 from app.api.core.clock import utcnow
 class SalaryPayment(Base):
     __tablename__ = "salary_payments"
@@ -9,7 +10,7 @@ class SalaryPayment(Base):
     amount_exact = Column(Numeric(18, 2), nullable=True)
     id = Column(Integer, primary_key=True, index=True)
     salary_calculation_id = Column(Integer, ForeignKey("salary_calculations.id", ondelete="CASCADE"), nullable=False, index=True)
-    amount = Column(Float, nullable=False)
+    amount = Column(LegacyMoney, nullable=False)
     payment_date = Column(DateTime, nullable=False, index=True)
     payment_method = Column(String, nullable=False, default="other")  
     status = Column(String, nullable=False, default="completed", index=True)  

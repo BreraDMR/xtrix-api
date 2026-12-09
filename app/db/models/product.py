@@ -1,6 +1,7 @@
 from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String, Text, Boolean, UniqueConstraint
 from sqlalchemy.orm import relationship
 from app.db.base import Base
+from app.db.types import LegacyMoney
 from app.api.core.clock import utcnow
 class Product(Base):
     __tablename__ = "products"
@@ -13,7 +14,7 @@ class Product(Base):
     unit = Column(String, nullable=False, default="pcs")  
     quantity = Column(Float, default=0.0, nullable=False, index=True)  
     min_quantity = Column(Float, default=0.0, nullable=False, index=True)  
-    price_per_unit = Column(Float, nullable=True)  
+    price_per_unit = Column(LegacyMoney, nullable=True)  
     category = Column(String, nullable=True, index=True)  
     barcode = Column(String, nullable=True, index=True)  
     supplier = Column(String, nullable=True)  

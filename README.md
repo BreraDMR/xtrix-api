@@ -149,6 +149,36 @@ In `live` mode the request stores the challenge and a `visitor_proof_mail_jobs` 
 
 `VISITOR_PROOF_MAIL_KEYS` holds `key_id:base64url-32-bytes`, comma-separated; the first key encrypts, all of them decrypt. Generate one with `python -c "import os,base64;print('k1:'+base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip('='))"`. Keep an old key until its queued jobs are done. Live mode without a valid key answers 503 and writes nothing. Delivery is at-least-once: a crash between the provider accepting a mail and the job being marked can send the same link twice.
 
+### Test contacts
+
+In production the transport refuses (`skipped`, `test_contact`) any message to a known fake contact, for the platform sender and salon keys alike: reserved domains (`example.com/.org/.net`, `*.example`, `*.test`, `*.invalid`, `*.localhost`), the demo seed's `+420700900…` and Twilio's `+1500555…` numbers, plus `TEST_CONTACT_DOMAINS` and `TEST_CONTACT_PHONE_PREFIXES` (comma-separated). Other environments send to them as before.
+
+### BulkGate SMS
+
+A salon can plug in its own BulkGate application for SMS (`sms` / `bulkgate`, keys `application_id` and `application_token`). The sender is the salon's registered name (3–11 letters, digits or spaces, sent as `gText`) or its own verified number (`+420…`, sent as `gOwn`). Messages go to the Simple transactional API; text outside ASCII goes as Unicode. BulkGate's error `type` is kept (`bulkgate:invalid_phone_number` is final, others are retried). SMS to clients still need the SMS channel turned on (decision 21.10); until then only the owner's test SMS uses it.
+
+Delivery reports: with `PUBLIC_API_URL` set, `GET /channels/accounts` shows `delivery_report_url` for a BulkGate account (`/public/bulkgate/{id}/{token}`, the token an HMAC of the id with `JWT_SECRET`, never stored); the owner pastes it into the application's "URL delivery reports". Status 1 marks the salon's outbox row `delivery_status=delivered` (with `delivered_at`), 3 `undelivered`, 2 and 13 change nothing; status 10 (an incoming SMS) lands in the inbox, attached to the salon's client with that phone if there is one. Changing `JWT_SECRET` changes the address.
+
+### Salon Telegram bot
+
+A salon plugs in its own bot (`telegram` / `telegram_bot` channel account). The owner's test calls `getMe` (the username must match the sender) and `setWebhook` to `PUBLIC_API_URL/public/telegram/salons/{id}/webhook` with a fresh secret; only its sha256 is stored, and without `PUBLIC_API_URL` the bot stays unchecked. Capture mode and the pilot make no Telegram call. `POST /public/booking-management/telegram` (`X-Booking-Token`) gives the guest a one-time `t.me/<bot>?start=<token>` link (7 days); `/start <token>` in that bot ties the chat to the client of that salon only, and the reply goes back in the webhook answer.
+
+Once a client has linked their chat, every visit message (created, moved, cancelled, reminder) is also queued for that chat (`channel=telegram`, key `<email key>:tg`), and only there for a client without an email. It leaves through the salon's bot only; without a working bot the row is `skipped` with `salon_bot_unavailable`, never sent by the Xtrix service bot (a Telegram user id is the same for every bot). Capture and the pilot apply as for every channel.
+
+The Telegram reminder carries two buttons: "Confirm" (`confirm:<visit id>`) and "Manage booking" (the booking page link). A press confirms the visit only from the client's own linked chat, for their visit in this salon, and only while it can still be confirmed (same rule as the booking page); the bot's webhook gets `callback_query` updates for that.
+
+### Inbox
+
+Text messages to a salon's bot (anything that isn't a command) land in `conversations` / `conversation_messages`: one conversation per salon, channel and chat, attached to the client whose chat is linked, otherwise a lead titled with the sender's Telegram name until the chat gets linked. `GET /inbox/conversations` lists them newest first with the unread count, `GET /inbox/conversations/{id}/messages` returns the last 200 and marks the conversation read, `POST /inbox/conversations/{id}/messages` sends an answer right away through the salon's own bot and keeps it with its status (`sent`, `captured`, `skipped`, `failed`); without a working bot it is `skipped`, never sent by the Xtrix bot. Access is the same as the notification settings.
+
+### Message templates
+
+The owner rewrites the four visit messages (`booking_created`, `booking_reminder`, `booking_changed`, `booking_cancelled`) per language with `PUT /businesses/me/message-templates` (`kind`, `language`, `subject`, `body`), resets them with `DELETE ?kind=&language=` and previews them with `POST /businesses/me/message-templates/preview`. Only `{name}`, `{when}`, `{service}`, `{team}`, `{link}` and `{sign}` are accepted, and they are filled by plain substitution. Every visit message ends with "Sent from Xtrix" in the client's language, added by the renderer after the salon's text.
+
+### Salon channel accounts
+
+A salon owner plugs in the salon's own SMTP, Twilio number (SMS, WhatsApp) or Telegram bot with `PUT /channels/accounts`; `GET /channels/providers` lists the keys each provider needs and what its channel allows (`can_start_conversation`, `reply_window_hours`, `needs_template`, `max_length`). The keys are write-only: they are stored as one AES-GCM blob bound to the salon, channel and provider, and the API only returns which fields are set. `CHANNEL_ACCOUNT_KEYS` has the same format as `VISITOR_PROOF_MAIL_KEYS` and its own keys; without it the save answers 503 and nothing is written. Keep an old key in the list while accounts saved with it exist. `POST /channels/accounts/{id}/test` sends a test message to the owner's own email or phone; only a real send marks the account `verified` (a failure marks it `failed` with the error code, capture and the pilot change nothing). Once verified, what the salon says to its clients (visit messages, campaigns, waitlist offers, portal login) on email, SMS and WhatsApp leaves through the salon's account; everything else, unverified accounts and a key that no longer opens fall back to the platform sender. Capture mode and the pilot gate apply first, exactly as for the platform sender.
+
 
 ### Old visits without a currency
 

@@ -30,7 +30,9 @@ def _employee_payroll_error(db, exc, locale):
     local = {
         'en': {'payroll_invalid_amount': 'Enter a finite amount with at most two decimal places.', 'payroll_invalid_rate': 'Commission must be between 0 and 100.', 'payroll_currency_review': 'Choose a supported ISO 4217 currency.', 'payroll_currency_required': 'Choose a payroll currency.'},
         'ru': {'payroll_invalid_amount': 'Укажите конечную сумму с точностью до копейки.', 'payroll_invalid_rate': 'Процент комиссии должен быть от 0 до 100.', 'payroll_currency_review': 'Укажите поддерживаемую валюту ISO 4217.', 'payroll_currency_required': 'Выберите валюту расчёта зарплаты.'},
-        'cz': {'payroll_invalid_amount': 'Zadejte konečnou částku s nejvýše dvěma desetinnými místy.', 'payroll_invalid_rate': 'Provize musí být od 0 do 100.', 'payroll_currency_review': 'Vyberte podporovanou měnu ISO 4217.', 'payroll_currency_required': 'Vyberte měnu výpočtu mzdy.'},
+        'cs': {'payroll_invalid_amount': 'Zadejte konečnou částku s nejvýše dvěma desetinnými místy.', 'payroll_invalid_rate': 'Provize musí být od 0 do 100.', 'payroll_currency_review': 'Vyberte podporovanou měnu ISO 4217.', 'payroll_currency_required': 'Vyberte měnu výpočtu mzdy.'},
+        'pl': {'payroll_invalid_amount': 'Podaj kwotę końcową z dokładnością do dwóch miejsc po przecinku.', 'payroll_invalid_rate': 'Prowizja musi mieścić się w przedziale od 0 do 100.', 'payroll_currency_review': 'Wybierz obsługiwaną walutę ISO 4217.', 'payroll_currency_required': 'Wybierz walutę wyliczenia wynagrodzenia.'},
+        'de': {'payroll_invalid_amount': 'Geben Sie einen endgültigen Betrag mit höchstens zwei Dezimalstellen an.', 'payroll_invalid_rate': 'Die Provision muss zwischen 0 und 100 liegen.', 'payroll_currency_review': 'Wählen Sie eine unterstützte ISO-4217-Währung.', 'payroll_currency_required': 'Wählen Sie die Währung der Gehaltsberechnung.'},
     }
     messages = {**globals().get('_SALARY_MESSAGES', {}).get(locale, {}), **local.get(locale, local['en'])}
     return HTTPException(status_code=400, detail={'reason': exc.reason, 'message': messages.get(exc.reason, _(exc.reason, locale)), **exc.context})
@@ -82,21 +84,25 @@ def create_employee(
             if not owner_id:
                 owner_id = current_user.id
     elif current_user.role == "business_owner":
-        owner_id = current_user.id
+        # a co-owner hires for the shared salon, keyed by its super owner (I0)
+        from app.api.core.permissions import acting_owner_id
+        owner_id = acting_owner_id(db, current_user)
     else:
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     # hiring by id is only for people already in the owner's business. Anyone else
     # (a solo specialist, someone from another business) can't be pulled in without asking -
     # new staff come through create-with-user
     owner = db.query(User).filter(User.id == owner_id).first()
+    salon_id = current_user.business_id if current_user.role == "business_owner" else (owner.business_id if owner else None)
     target = db.query(User).filter(User.id == employee.employee_user_id).first()
-    if not owner or not owner.business_id or not target or target.business_id != owner.business_id:
+    if not owner or not salon_id or not target or target.business_id != salon_id:
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     try:
         new_employee = crud_employee.create_employee(
             db=db,
             employee_in=employee,
-            business_owner_id=owner_id
+            business_owner_id=owner_id,
+            business_id=salon_id,
         )
         from sqlalchemy.orm import joinedload
         employee_with_user = db.query(Employee).options(
@@ -110,6 +116,7 @@ def create_employee(
             "business_owner_id": employee_with_user.business_owner_id,
             "position": employee_with_user.position,
             "permissions": employee_with_user.permissions,
+            "role": employee_with_user.role_ref,
             "commission_percentage": employee_with_user.commission_percentage or 0.0,
             "base_salary": employee_with_user.base_salary or 0.0,
             "base_salary_currency": employee_with_user.base_salary_currency,
@@ -174,7 +181,9 @@ def create_employee_with_user(
             business_owner_id = current_user.id
             business_id = None  
     elif current_user.role == "business_owner":
-        business_owner_id = current_user.id
+        # a co-owner hires for the shared salon, keyed by its super owner (I0)
+        from app.api.core.permissions import acting_owner_id
+        business_owner_id = acting_owner_id(db, current_user)
         business_id = current_user.business_id if hasattr(current_user, 'business_id') else None
     if not business_owner_id:
         raise HTTPException(
@@ -182,7 +191,7 @@ def create_employee_with_user(
             detail=_("business_owner_id_required", locale)
         )
     try:
-        validated_salary_terms = crud_employee.salary_terms(db, employee_data.model_dump(include={'base_salary', 'base_salary_currency', 'commission_percentage'}, exclude_unset=True), business_owner_id=business_owner_id)
+        validated_salary_terms = crud_employee.salary_terms(db, employee_data.model_dump(include={'base_salary', 'base_salary_currency', 'commission_percentage'}, exclude_unset=True), business_owner_id=business_owner_id, business_id=business_id)
     except PayrollError as exc:
         raise _employee_payroll_error(db, exc, locale)
     from app.api.core.security import generate_secure_password
@@ -234,7 +243,8 @@ def create_employee_with_user(
     )
     logger.info(f"Creating employee: user_id={new_user.id}, business_owner_id={business_owner_id}, "
                 f"admin_id={current_user.id}, business_id={business_id}")
-    new_employee = crud_employee.create_employee(db, employee_create, business_owner_id=business_owner_id)
+    new_employee = crud_employee.create_employee(db, employee_create, business_owner_id=business_owner_id,
+                                                 business_id=business_id)
     logger.info(f"Employee created: employee_id={new_employee.id}, employee_user_id={new_employee.employee_user_id}, "
                 f"business_owner_id={new_employee.business_owner_id}, is_active={new_employee.is_active}")
     from app.api.crud import crud_specialist_profile
@@ -269,6 +279,7 @@ def create_employee_with_user(
         "employee_user_id": new_employee.employee_user_id,
         "position": new_employee.position,
         "permissions": new_employee.permissions,
+        "role": new_employee.role_ref,
         "commission_percentage": new_employee.commission_percentage or 0.0,
         "base_salary": new_employee.base_salary or 0.0,
         "base_salary_currency": new_employee.base_salary_currency,
@@ -344,6 +355,7 @@ def list_employees(
             "business_owner_id": emp.business_owner_id,
             "position": emp.position,
             "permissions": emp.permissions,
+            "role": emp.role_ref,
             "commission_percentage": emp.commission_percentage or 0.0,
             "base_salary": emp.base_salary or 0.0,
             "base_salary_currency": emp.base_salary_currency,
@@ -462,6 +474,7 @@ def get_employee(
         "business_owner_id": employee.business_owner_id,
         "position": employee.position,
         "permissions": employee.permissions,
+        "role": employee.role_ref,
         "commission_percentage": employee.commission_percentage or 0.0,
         "base_salary": employee.base_salary or 0.0,
         "base_salary_currency": employee.base_salary_currency,
@@ -509,6 +522,12 @@ def update_employee(
     )
     if not employee:
         raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
+    if employee_update.role is not None:
+        # a ready role or one of this salon's roles (I1)
+        from app.api.core import roles
+        from app.api.core.permissions import staff_business_id
+        if roles.resolve(db, employee_update.role, staff_business_id(db, employee)) is None:
+            raise HTTPException(status_code=422, detail=_("role_not_found", locale))
     try:
         updated_employee = crud_employee.update_employee(
             db=db, employee=employee, employee_update=employee_update)
@@ -520,6 +539,7 @@ def update_employee(
         "business_owner_id": updated_employee.business_owner_id,
         "position": updated_employee.position,
         "permissions": updated_employee.permissions,
+        "role": updated_employee.role_ref,
         "commission_percentage": updated_employee.commission_percentage or 0.0,
         "base_salary": updated_employee.base_salary or 0.0,
         "base_salary_currency": updated_employee.base_salary_currency,
@@ -591,6 +611,7 @@ def fire_employee(
         "business_owner_id": fired_employee.business_owner_id,
         "position": fired_employee.position,
         "permissions": fired_employee.permissions,
+        "role": fired_employee.role_ref,
         "commission_percentage": fired_employee.commission_percentage or 0.0,
         "base_salary": fired_employee.base_salary or 0.0,
         "base_salary_currency": fired_employee.base_salary_currency,
@@ -643,6 +664,7 @@ def get_employee_by_user_id(
         "business_owner_id": employee.business_owner_id,
         "position": employee.position,
         "permissions": employee.permissions,
+        "role": employee.role_ref,
         "commission_percentage": employee.commission_percentage or 0.0,
         "base_salary": employee.base_salary or 0.0,
         "base_salary_currency": employee.base_salary_currency,
@@ -691,7 +713,7 @@ _SALARY_MESSAGES = {
         'payroll_currency_mismatch': 'Валюта должна совпадать с валютой расчёта зарплаты.',
         'payroll_transaction_failed': 'Не удалось сохранить зарплату и связанный расход. Изменения отменены.',
     },
-    'cz': {
+    'cs': {
         'payroll_invalid_amount': 'Zadejte konečnou částku s nejvýše dvěma desetinnými místy.',
         'payroll_invalid_rate': 'Provize musí být od 0 do 100.',
         'payroll_currency_review': 'Vyberte podporovanou měnu ISO 4217.',
@@ -712,6 +734,50 @@ _SALARY_MESSAGES = {
         'payroll_total_below_paid': 'Mzda nesmí být záporná ani nižší než vyplacená částka.',
         'payroll_currency_mismatch': 'Měna musí odpovídat výpočtu mzdy.',
         'payroll_transaction_failed': 'Mzdu a výdaj se nepodařilo uložit. Změny byly vráceny.',
+    },
+    'pl': {
+        'payroll_invalid_amount': 'Podaj kwotę końcową z dokładnością do dwóch miejsc po przecinku.',
+        'payroll_invalid_rate': 'Prowizja musi mieścić się w przedziale od 0 do 100.',
+        'payroll_currency_review': 'Wybierz obsługiwaną walutę ISO 4217.',
+        'payroll_employee_missing': 'Nie znaleziono pracownika.',
+        'payroll_employee_inactive': 'Nie można obliczyć wynagrodzenia dla nieaktywnego pracownika.',
+        'payroll_invalid_period': 'Początek okresu musi poprzedzać jego koniec.',
+        'payroll_business_missing': 'Pracownik musi należeć do firmy.',
+        'payroll_business_mismatch': 'Firma wypłaty musi odpowiadać wyliczeniu wynagrodzenia.',
+        'payroll_calculation_missing': 'Nie znaleziono wyliczenia wynagrodzenia.',
+        'payroll_snapshot_review': 'Sprawdź warunki i kwoty wyliczenia wynagrodzenia.',
+        'payroll_currency_required': 'Wybierz walutę wyliczenia wynagrodzenia.',
+        'payroll_visit_review': 'Sprawdź walutę i kwoty zakończonych wizyt.',
+        'payroll_legacy_review': 'Dawne dane finansowe wymagają sprawdzenia przed zmianą.',
+        'payroll_correction_required': 'Zakończone wypłaty wymagają osobnej korekty finansowej.',
+        'payroll_payment_required': 'Aby zmienić płatność, utwórz wypłatę w rejestrze płatności.',
+        'payroll_period_overlap': 'Okres pokrywa się z istniejącym wyliczeniem wynagrodzenia.',
+        'payroll_payment_exceeds_remaining': 'Kwota wypłaty przekracza pozostałe wynagrodzenie.',
+        'payroll_total_below_paid': 'Suma wynagrodzenia nie może być ujemna ani niższa od wypłaconej kwoty.',
+        'payroll_currency_mismatch': 'Waluta musi odpowiadać walucie wyliczenia wynagrodzenia.',
+        'payroll_transaction_failed': 'Nie udało się zapisać wynagrodzenia i powiązanego wydatku. Zmiany zostały cofnięte.',
+    },
+    'de': {
+        'payroll_invalid_amount': 'Geben Sie einen endgültigen Betrag mit höchstens zwei Dezimalstellen an.',
+        'payroll_invalid_rate': 'Die Provision muss zwischen 0 und 100 liegen.',
+        'payroll_currency_review': 'Wählen Sie eine unterstützte ISO-4217-Währung.',
+        'payroll_employee_missing': 'Mitarbeiter nicht gefunden.',
+        'payroll_employee_inactive': 'Für einen inaktiven Mitarbeiter kann kein Gehalt berechnet werden.',
+        'payroll_invalid_period': 'Der Beginn des Zeitraums muss vor dessen Ende liegen.',
+        'payroll_business_missing': 'Der Mitarbeiter muss zu einem Unternehmen gehören.',
+        'payroll_business_mismatch': 'Das Unternehmen der Auszahlung muss zur Gehaltsberechnung passen.',
+        'payroll_calculation_missing': 'Gehaltsberechnung nicht gefunden.',
+        'payroll_snapshot_review': 'Prüfen Sie die Bedingungen und Beträge der Gehaltsberechnung.',
+        'payroll_currency_required': 'Wählen Sie die Währung der Gehaltsberechnung.',
+        'payroll_visit_review': 'Prüfen Sie Währung und Beträge der abgeschlossenen Besuche.',
+        'payroll_legacy_review': 'Ältere Finanzdaten müssen vor einer Änderung geprüft werden.',
+        'payroll_correction_required': 'Abgeschlossene Auszahlungen erfordern eine separate finanzielle Korrektur.',
+        'payroll_payment_required': 'Um die Zahlung zu ändern, legen Sie eine Auszahlung im Zahlungsjournal an.',
+        'payroll_period_overlap': 'Der Zeitraum überschneidet sich mit einer bestehenden Gehaltsberechnung.',
+        'payroll_payment_exceeds_remaining': 'Der Auszahlungsbetrag übersteigt das verbleibende Gehalt.',
+        'payroll_total_below_paid': 'Das Gehalt darf weder negativ noch niedriger als der bereits ausgezahlte Betrag sein.',
+        'payroll_currency_mismatch': 'Die Währung muss zur Währung der Gehaltsberechnung passen.',
+        'payroll_transaction_failed': 'Gehalt und zugehörige Ausgabe konnten nicht gespeichert werden. Die Änderungen wurden rückgängig gemacht.',
     },
     'en': {
         'payroll_invalid_amount': 'Enter a finite amount with at most two decimal places.',

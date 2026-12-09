@@ -8,16 +8,16 @@ from datetime import timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.api import deps
-from app.api.core import booking_manage_access, booking_manage_policy, notification_events, released_slots
+from app.api.core import booking_manage_access, booking_manage_policy, notification_events, released_slots, salon_telegram
 from app.api.core.released_slot_queue import enqueue_slots
 from app.api.core import public_booking_service as booking_service
 from app.api.core.clock import utcnow
 from app.api.core.i18n import _
 from app.api.crud import crud_public_booking, crud_visit
-from app.api.core.visit_chain import apply_chain
+from app.api.core.visit_chain import ChainError, apply_chain
 from app.api.core.visit_event_keys import cancellation_event_key
 from app.api.middleware.rate_limit import (
     PUBLIC_BOOKING_MANAGE_ACTION_LIMIT,
@@ -28,7 +28,7 @@ from app.db.models.booking_manage_token import BookingManageToken
 from app.db.models.user import User
 from app.db.models.visit import Visit
 from app.db.models.visit_event import VisitEvent
-from app.schemas.public_booking import PublicBookingManageOut, PublicBookingRescheduleIn
+from app.schemas.public_booking import PublicBookingManageOut, PublicBookingRescheduleIn, PublicTelegramLinkOut
 
 router = APIRouter()
 
@@ -63,6 +63,7 @@ def _summary(token: BookingManageToken, visit: Visit) -> PublicBookingManageOut:
         currency=visit.currency_snapshot,
         token_expires_at=token.expires_at,
         confirmed_at=visit.client_confirmed_at,
+        telegram_available=salon_telegram.working_bot(object_session(visit), visit.business_id) is not None,
     )
 
 
@@ -170,7 +171,11 @@ def reschedule_managed_booking(
     release_event_key = (
         f"visit:{visit.id}:rescheduled:{previous_start.isoformat()}>{new_start.isoformat()}:{utcnow().isoformat()}"
     )
-    apply_chain(visit, lines, new_start)
+    try:
+        apply_chain(visit, lines, new_start)
+    except ChainError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=_("public_slot_unavailable", locale))
     db.add(
         VisitEvent(
             business_id=visit.business_id,
@@ -244,3 +249,23 @@ def cancel_managed_booking(
         db.refresh(visit)
         released_slots.match_quietly(db, visit.business, released)
     return _summary(token, visit)
+
+
+@router.post(
+    "/telegram",
+    response_model=PublicTelegramLinkOut,
+    summary="A one-time link that ties the guest's Telegram chat to the salon's bot",
+)
+@limiter.limit(PUBLIC_BOOKING_MANAGE_ACTION_LIMIT)
+def telegram_link_for_booking(
+    request: Request,
+    x_booking_token: Optional[str] = Header(None, alias="X-Booking-Token"),
+    db: Session = Depends(deps.get_db),
+    locale: str = Depends(deps.get_locale),
+):
+    token, visit = _resolve(db, x_booking_token, locale)
+    url = salon_telegram.start_link(db, visit.business_id, visit.client_id) if visit.client_id else None
+    if url is None:
+        raise HTTPException(status_code=404, detail=_("salon_telegram_unavailable", locale))
+    db.commit()
+    return PublicTelegramLinkOut(url=url)

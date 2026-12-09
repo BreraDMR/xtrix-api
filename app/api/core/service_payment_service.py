@@ -17,6 +17,7 @@ from app.api.core import audit_service, notification_events
 from app.api.core.clock import utcnow
 from app.api.core.service_payment_provider import (
     SandboxProvider,
+    StripeConnectProvider,
     WebhookRejected,
     get_service_payment_provider,
 )
@@ -91,8 +92,8 @@ def deposit_amount(total: Decimal, deposit_type: str, deposit_value) -> Decimal:
 
 def effective_policy(
     db: Session, business_id: int
-) -> tuple[PublicBookingSettings | None, SandboxProvider | None]:
-    provider = get_service_payment_provider()
+) -> tuple[PublicBookingSettings | None, SandboxProvider | StripeConnectProvider | None]:
+    provider = get_service_payment_provider(business_id, db)
     settings = crud_public_booking.get_settings(db, business_id)
     return settings, provider
 
@@ -109,7 +110,7 @@ def create_attempt(
     business,
     visit: Visit,
     settings: PublicBookingSettings,
-    provider: SandboxProvider,
+    provider: SandboxProvider | StripeConnectProvider,
     request_key: str,
 ) -> ServicePaymentAttempt | None:
     amount, remaining = _payment_totals(visit, settings)
@@ -142,6 +143,7 @@ def create_attempt(
             public_token=public_token,
             amount=str(amount),
             currency=business.currency,
+            hold_minutes=hold_minutes,
         )
     except Exception as exc:  # provider-side failure must never confirm the booking
         raise PaymentUnavailable() from exc
@@ -337,11 +339,15 @@ def handle_webhook(
     raw: bytes,
     signature: Optional[str],
     merchant_header: Optional[str],
-) -> WebhookResult:
-    provider = get_service_payment_provider()
+    provider=None,
+) -> Optional[WebhookResult]:
+    """Apply one signed provider event; None when the provider sent an event we don't use."""
+    provider = provider or get_service_payment_provider()
     if provider is None:
         raise WebhookRejected("provider_unavailable")
     payload = provider.parse_webhook(raw, signature, merchant_header)
+    if payload is None:
+        return None
     event_type = payload["type"]
     if event_type not in ("payment.paid", "payment.failed", "payment.pending"):
         raise WebhookRejected("event_unsupported")
@@ -357,7 +363,8 @@ def handle_webhook(
     )
     if attempt is None:
         raise PaymentNotFound()
-    if attempt.merchant != provider.merchant:
+    # the sandbox has one merchant; with Connect it is the salon account the checkout was made for
+    if attempt.merchant != payload.get("merchant", provider.merchant):
         raise WebhookRejected("merchant_mismatch")
 
     existing = (
@@ -528,7 +535,7 @@ def refund(
 
     if attempt.status not in REFUNDABLE_STATUSES:
         raise RefundError("refund_unavailable")
-    provider = get_service_payment_provider()
+    provider = get_service_payment_provider(attempt.business_id, db)
     if provider is None or provider.name != attempt.provider:
         raise RefundError("refund_provider_unavailable")
 

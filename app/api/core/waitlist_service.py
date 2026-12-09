@@ -27,6 +27,7 @@ from app.db.models.visit import Visit
 from app.db.models.waitlist import WaitlistEntry, WaitlistOffer
 from app.schemas.public_booking import PublicBookingCreate
 from app.schemas.waitlist import WaitlistJoinIn
+from app.api.core.i18n import language_code
 
 OFFER_TTL = timedelta(hours=2)
 MAX_OFFERS_PER_SLOT = 3
@@ -123,7 +124,7 @@ def join_waitlist(
         full_name=payload.full_name,
         email=str(payload.email),
         phone=payload.phone,
-        language=locale if locale in ("en", "ru", "cz") else "en",
+        language=language_code(locale),
         preferred_date_from=payload.preferred_date_from,
         preferred_date_to=payload.preferred_date_to,
         time_preference=payload.time_preference,

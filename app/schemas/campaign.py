@@ -3,11 +3,16 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.client_segment import ClientSegmentFilters
 from app.schemas.base import InputModel
 from app.schemas.datetimes import UtcDatetime
 from app.schemas.errors import invalid
 
 CAMPAIGN_STATUSES = ("draft", "confirmed", "sending", "sent", "cancelled")
+
+
+# no_visits - no completed visit for inactive_days; client_filters - the client list's filters (D4)
+SegmentKind = Literal["no_visits", "client_filters"]
 
 
 class CampaignIn(InputModel):
@@ -16,14 +21,17 @@ class CampaignIn(InputModel):
     name: str = Field(min_length=1, max_length=120)
     subject: str = Field(min_length=1, max_length=200)
     body: str = Field(min_length=1, max_length=10000)
-    segment_kind: Literal["no_visits"] = "no_visits"
+    segment_kind: SegmentKind = "no_visits"
     inactive_days: int = Field(90, ge=1, le=3650)
+    audience_filters: Optional[ClientSegmentFilters] = None
     scheduled_at: Optional[UtcDatetime] = None
 
     @model_validator(mode="after")
     def body_has_text(self):
         if not self.body.strip():
             raise invalid("campaign_body_required", "Write the message text")
+        if self.segment_kind == "client_filters" and self.audience_filters is None:
+            raise invalid("campaign_audience_required", "Choose who gets the campaign")
         return self
 
 
@@ -33,7 +41,8 @@ class CampaignUpdate(InputModel):
     name: Optional[str] = Field(None, min_length=1, max_length=120)
     subject: Optional[str] = Field(None, min_length=1, max_length=200)
     body: Optional[str] = Field(None, min_length=1, max_length=10000)
-    segment_kind: Optional[Literal["no_visits"]] = None
+    segment_kind: Optional[SegmentKind] = None
+    audience_filters: Optional[ClientSegmentFilters] = None
     inactive_days: Optional[int] = Field(None, ge=1, le=3650)
     scheduled_at: Optional[UtcDatetime] = None
 
@@ -61,6 +70,7 @@ class CampaignOut(BaseModel):
     body: str
     segment_kind: str
     inactive_days: int
+    audience_filters: Optional[dict] = None
     scheduled_at: Optional[UtcDatetime] = None
     status: str
     audience_hash: Optional[str] = None
@@ -91,6 +101,10 @@ class CampaignPreviewOut(BaseModel):
     limit: int
     over_limit: bool
     recipients: list[CampaignPreviewRecipient] = Field(default_factory=list)
+    segment_count: Optional[int] = Field(None, description="Clients in the segment before consent and email (client_filters)")
+    excluded_count: int = Field(0, description="In the segment but left out: no marketing consent or no email")
+    channel: Literal["email"] = "email"
+    estimated_cost: str = Field("0", description="Provider cost of sending, in the provider's currency; email is free")
     provider_ready: bool
     notifications_enabled: bool
     requires_confirmation: bool
@@ -126,6 +140,18 @@ class MarketingConsentOut(BaseModel):
     subscribed_at: Optional[UtcDatetime] = None
     revoked_at: Optional[UtcDatetime] = None
     revoked_source: Optional[str] = None
+
+
+class MarketingConsentEventOut(BaseModel):
+    """One opt-in or opt-out (D6)."""
+    action: Literal["subscribed", "unsubscribed"]
+    channel: str
+    source: str
+    source_ref: Optional[str] = None
+    wording: Optional[str] = Field(None, description="Translation key of the consent text the client ticked")
+    campaign_id: Optional[int] = None
+    created_at: UtcDatetime
+    model_config = ConfigDict(from_attributes=True)
 
 
 class PublicUnsubscribeOut(BaseModel):

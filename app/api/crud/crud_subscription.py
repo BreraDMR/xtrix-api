@@ -131,6 +131,10 @@ def subscription_payer_id(db: Session, user) -> Optional[int]:
         return owner.id if owner else None
     if user.role == "employee":
         return None
+    if user.role == "business_owner":
+        # a co-owner works on the super owner's subscription (I0)
+        from app.api.core.permissions import acting_owner_id
+        return acting_owner_id(db, user)
     return user.id
 
 def check_subscription_access(db: Session, user_id: int, require_paid: bool = False) -> tuple[bool, Optional[str]]:

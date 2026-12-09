@@ -1,0 +1,153 @@
+"""Platform statistics for platform admins: every salon and its load (N4)."""
+from datetime import timedelta
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.api import deps
+from app.api.core.clock import utcnow
+from app.api.core.i18n import _
+from app.api.core import invoices
+from app.db.models.ai_usage import AIUsage
+from app.db.models.invoice import Invoice
+from app.db.models.business import Business
+from app.db.models.client_business_relation import ClientBusinessRelation
+from app.db.models.employee import Employee
+from app.db.models.notification_outbox import NotificationOutbox
+from app.db.models.questionnaire_attachment import QuestionnaireAttachment
+from app.db.models.user import User
+from app.db.models.visit import Visit
+from app.schemas.platform import PlatformSalonStats, PlatformStatsOut, PlatformTotals
+from app.schemas.invoice import InvoiceOut, UnpaidInvoiceOut
+
+router = APIRouter()
+
+SORTS = ("visits_period", "messages_sent", "messages_failed", "ai_requests", "errors", "file_bytes",
+         "clients", "staff", "created_at", "name")
+COUNTS = ("staff", "clients", "visits_period", "visits_total", "messages_sent", "messages_failed",
+          "ai_requests", "ai_failed", "files", "file_bytes")
+
+
+@router.get("/stats", response_model=PlatformStatsOut)
+def platform_stats(
+    days: int = Query(30, ge=1, le=366, description="Period: visits booked, messages and AI requests made in the last N days"),
+    sort: Literal[SORTS] = Query("visits_period"),
+    page: int = Query(1, ge=1, le=10_000),
+    per_page: int = Query(50, ge=1, le=200),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    if current_user.role != "admin":
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    since = utcnow() - timedelta(days=days)
+
+    # one grouped query per source, joined to the salons: the cost doesn't grow with the number of salons
+    owners = (select(User.business_id.label("bid"), func.min(User.email).label("owner_email"))
+                           .where(User.role == "business_owner", User.deleted_at.is_(None), User.business_id.isnot(None))
+                           .group_by(User.business_id)).subquery("owners")
+    staff = (select(User.business_id.label("bid"), func.count(func.distinct(Employee.employee_user_id)).label("n"))
+                          .select_from(Employee).join(User, User.id == Employee.business_owner_id)
+                          .where(Employee.is_active.is_(True), User.role == "business_owner", User.business_id.isnot(None))
+                          .group_by(User.business_id)).subquery("staff")
+    clients = (select(ClientBusinessRelation.business_id.label("bid"), func.count().label("n"))
+                            .group_by(ClientBusinessRelation.business_id)).subquery("clients")
+    visits = (select(Visit.business_id.label("bid"),
+                                  func.count().label("total"),
+                                  func.count().filter(Visit.created_at >= since).label("period"))
+                           .where(Visit.deleted_at.is_(None), Visit.business_id.isnot(None))
+                           .group_by(Visit.business_id)).subquery("visits")
+    messages = (select(NotificationOutbox.business_id.label("bid"),
+                                    func.count().filter(NotificationOutbox.status == "sent").label("sent"),
+                                    func.count().filter(NotificationOutbox.status == "failed").label("failed"))
+                             .where(NotificationOutbox.created_at >= since, NotificationOutbox.business_id.isnot(None))
+                             .group_by(NotificationOutbox.business_id)).subquery("messages")
+    ai = (select(AIUsage.business_id.label("bid"), func.count().label("total"),
+                              func.count().filter(AIUsage.succeeded.is_(False)).label("failed"))
+                       .where(AIUsage.created_at >= since, AIUsage.business_id.isnot(None))
+                       .group_by(AIUsage.business_id)).subquery("ai")
+    files = (select(QuestionnaireAttachment.business_id.label("bid"), func.count().label("n"),
+                                 func.coalesce(func.sum(QuestionnaireAttachment.size_bytes), 0).label("bytes"))
+                          .where(QuestionnaireAttachment.uploaded_at.isnot(None))
+                          .group_by(QuestionnaireAttachment.business_id)).subquery("files")
+
+    z = lambda col: func.coalesce(col, 0)  # noqa: E731
+    columns = {
+        "staff": z(staff.c.n), "clients": z(clients.c.n),
+        "visits_period": z(visits.c.period), "visits_total": z(visits.c.total),
+        "messages_sent": z(messages.c.sent), "messages_failed": z(messages.c.failed),
+        "ai_requests": z(ai.c.total), "ai_failed": z(ai.c.failed),
+        "files": z(files.c.n), "file_bytes": z(files.c.bytes),
+    }
+    errors = columns["messages_failed"] + columns["ai_failed"]
+    base = (select(Business.id, Business.name, Business.is_demo, Business.created_at, owners.c.owner_email,
+                   *[col.label(key) for key, col in columns.items()], errors.label("errors"))
+            .select_from(Business)
+            .outerjoin(owners, owners.c.bid == Business.id).outerjoin(staff, staff.c.bid == Business.id)
+            .outerjoin(clients, clients.c.bid == Business.id).outerjoin(visits, visits.c.bid == Business.id)
+            .outerjoin(messages, messages.c.bid == Business.id).outerjoin(ai, ai.c.bid == Business.id)
+            .outerjoin(files, files.c.bid == Business.id)
+            .where(Business.deleted_at.is_(None)))
+    rows_sq = base.subquery("rows")
+
+    totals_row = db.execute(select(func.count().label("businesses"),
+                                   *[func.coalesce(func.sum(rows_sq.c[k]), 0).label(k) for k in
+                                     ("visits_period", "messages_sent", "messages_failed", "ai_requests",
+                                      "ai_failed", "files", "file_bytes", "errors")])).mappings().one()
+    total = int(totals_row["businesses"])
+
+    order = rows_sq.c[sort]
+    ordering = [order.asc() if sort == "name" else order.desc(), rows_sq.c.id.asc()]
+    items = db.execute(select(rows_sq).order_by(*ordering).offset((page - 1) * per_page).limit(per_page)).mappings().all()
+
+    return PlatformStatsOut(
+        days=days,
+        totals=PlatformTotals(**{k: int(v) for k, v in totals_row.items()}),
+        items=[PlatformSalonStats(business_id=row["id"], name=row["name"], is_demo=bool(row["is_demo"]),
+                                  created_at=row["created_at"], owner_email=row["owner_email"], errors=int(row["errors"]),
+                                  **{k: int(row[k]) for k in COUNTS}) for row in items],
+        total=total, page=page, per_page=per_page, pages=-(-total // per_page),
+    )
+
+
+# --- bank transfer invoices (I3): a platform admin confirms the money came --------------------------
+
+def _admin(current_user: User, locale: str) -> None:
+    if current_user.role != "admin":
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+
+
+@router.get("/invoices/unpaid", response_model=list[UnpaidInvoiceOut])
+def unpaid_invoices(
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    _admin(current_user, locale)
+    rows = (db.query(Invoice, User.email).join(User, User.id == Invoice.user_id)
+            .filter(Invoice.method == "bank_transfer", Invoice.paid_at.is_(None))
+            .order_by(Invoice.due_on, Invoice.id).all())
+    return [UnpaidInvoiceOut(id=invoice.id, number=invoice.number, issued_on=invoice.issued_on, due_on=invoice.due_on,
+                             currency=invoice.currency, total=invoice.total, buyer=invoice.buyer, payer_email=email)
+            for invoice, email in rows]
+
+
+@router.post("/invoices/{invoice_id}/paid", response_model=InvoiceOut)
+def mark_invoice_paid(
+    invoice_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    """The transfer arrived: the invoice is paid and the plan runs its full period from the issue date."""
+    _admin(current_user, locale)
+    invoice = db.query(Invoice).filter(Invoice.id == invoice_id).with_for_update().first()
+    if invoice is None or invoice.method != "bank_transfer":
+        raise HTTPException(status_code=404, detail=_("invoice_not_found", locale))
+    if invoice.paid_at is not None:
+        raise HTTPException(status_code=409, detail={"code": "invoice_already_paid"})
+    invoices.mark_paid(db, invoice)
+    db.commit()
+    return invoice

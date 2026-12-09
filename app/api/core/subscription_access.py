@@ -12,6 +12,7 @@ from app.api.core.offer_catalog import get_offer_by_code
 from app.api.crud import crud_subscription
 from app.db.models.subscription import Subscription
 from app.db.models.user import User
+from app.api.core.permissions import salon_owner_clause
 
 TRIAL_VISIT_LIMIT = 300
 TRIAL_AI_DAILY_LIMIT = 50
@@ -89,6 +90,11 @@ def get_subscription_access_state(db: Session, user_id: int) -> dict[str, Any]:
         state["read_only_until"] = expiry + timedelta(days=READ_ONLY_DAYS)
         if sub.is_trial and utcnow() < state["read_only_until"]:
             state["crm_mode"] = "read_only"
+        elif not sub.is_trial:
+            from app.api.core.invoices import unpaid_after_due
+            if unpaid_after_due(db, sub):
+                # a transfer invoice past due: the data stays readable until the money comes (I3)
+                state.update(crm_mode="read_only", read_only_until=None, reason="invoice_unpaid")
     return state
 
 
@@ -130,7 +136,7 @@ def enforce_business_access(db: Session, business_id: Optional[int], *, write: b
     # Without a salon the owner filter would become IS NULL and match every solo owner.
     if business_id is None:
         _deny()
-    owners = db.query(User).filter(User.business_id == business_id, User.deleted_at.is_(None), User.role.in_(["business_owner", "admin"])).all()
+    owners = db.query(User).filter(salon_owner_clause(business_id), User.deleted_at.is_(None), User.role.in_(["business_owner", "admin"])).all()
     for owner in owners:
         state = get_subscription_access_state(db, owner.id)
         if state["crm_mode"] == "full" or (not write and state["crm_mode"] == "read_only"):

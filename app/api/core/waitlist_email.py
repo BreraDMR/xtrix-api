@@ -52,7 +52,7 @@ _TEXTS = {
         ),
         "Команда Xtrix",
     ),
-    "cz": (
+    "cs": (
         "Uvolnil se čas v {team}",
         (
             "Dobrý den, {name},\n\n"
@@ -63,6 +63,30 @@ _TEXTS = {
             "Potvrdit nebo odmítnout: {link}\n\n{sign}"
         ),
         "Tým Xtrix",
+    ),
+    "pl": (
+        "Zwolnił się termin w {team}",
+        (
+            "Dzień dobry, {name},\n\n"
+            "zwolnił się termin odpowiadający zgłoszeniu na liście oczekujących: {when}.\n"
+            "Usługa: {service}\nSpecjalista: {staff}\nSalon: {team}\n\n"
+            "To jest propozycja, a nie potwierdzona rezerwacja. Termin pozostaje wolny dla wszystkich, "
+            "dopóki nie zostanie potwierdzony; link działa do {expires}.\n\n"
+            "Potwierdź lub odrzuć: {link}\n\n{sign}"
+        ),
+        "Zespół Xtrix",
+    ),
+    "de": (
+        "Ein Termin bei {team} ist frei geworden",
+        (
+            "Guten Tag {name},\n\n"
+            "ein zu Ihrer Wartelisten-Anfrage passender Termin ist frei: {when}.\n"
+            "Leistung: {service}\nMitarbeiter: {staff}\nSalon: {team}\n\n"
+            "Dies ist ein Angebot, keine bestätigte Buchung. Der Termin bleibt für alle frei, "
+            "bis Sie ihn bestätigen; der Link gilt bis {expires}.\n\n"
+            "Bestätigen oder ablehnen: {link}\n\n{sign}"
+        ),
+        "Das Xtrix-Team",
     ),
 }
 

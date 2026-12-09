@@ -1,6 +1,7 @@
-from sqlalchemy import CheckConstraint, Numeric, UniqueConstraint, Column, DateTime, Integer, Float, ForeignKey, Boolean, Text, String
+from sqlalchemy import CheckConstraint, Numeric, UniqueConstraint, Column, DateTime, Integer, ForeignKey, Boolean, Text, String
 from sqlalchemy.orm import relationship
 from app.db.base import Base
+from app.db.types import LegacyMoney
 from app.api.core.clock import utcnow
 class SalaryCalculation(Base):
     __tablename__ = "salary_calculations"
@@ -23,13 +24,13 @@ class SalaryCalculation(Base):
     total_visits = Column(Integer, default=0, nullable=False)  
     completed_visits = Column(Integer, default=0, nullable=False)  
     cancelled_visits = Column(Integer, default=0, nullable=False)  
-    total_revenue = Column(Float, default=0.0, nullable=False)  
-    commission_amount = Column(Float, default=0.0, nullable=False)  
-    base_salary = Column(Float, default=0.0, nullable=False)  
-    total_salary = Column(Float, default=0.0, nullable=False)  
-    adjustments_total = Column(Float, default=0.0, nullable=False)  
-    total_with_adjustments = Column(Float, default=0.0, nullable=False)  
-    paid_amount = Column(Float, default=0.0, nullable=False)  
+    total_revenue = Column(LegacyMoney, default=0.0, nullable=False)  
+    commission_amount = Column(LegacyMoney, default=0.0, nullable=False)  
+    base_salary = Column(LegacyMoney, default=0.0, nullable=False)  
+    total_salary = Column(LegacyMoney, default=0.0, nullable=False)  
+    adjustments_total = Column(LegacyMoney, default=0.0, nullable=False)  
+    total_with_adjustments = Column(LegacyMoney, default=0.0, nullable=False)  
+    paid_amount = Column(LegacyMoney, default=0.0, nullable=False)  
     payment_status = Column(String, default="unpaid", nullable=False, index=True)  
     is_paid = Column(Boolean, default=False, nullable=False, index=True)  
     paid_at = Column(DateTime, nullable=True, index=True)  

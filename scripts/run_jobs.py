@@ -38,6 +38,8 @@ FREQUENT = {
     "reminders": notification_jobs.sync_and_deliver,
     "campaigns": notification_jobs.deliver_campaigns,
     "followups": lambda: notification_tasks.send_visit_followups(CHANNEL),
+    # queued here, delivered by the next reminders run with the rest of the outbox
+    "review_requests": notification_tasks.queue_review_requests,
 }
 DAILY = {
     "birthdays": lambda: notification_tasks.send_birthday_greetings(CHANNEL),

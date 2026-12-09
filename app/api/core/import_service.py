@@ -48,6 +48,8 @@ from app.db.models.user import User
 from app.db.models.user_preferences import UserPreferences
 from app.db.models.visit import Visit
 from app.db.session import engine as db_engine, SessionLocal
+from app.api.core import client_fields as client_fields_core
+from app.db.models.client_field import ClientField, ClientFieldValue
 from app.schemas.import_batch import MAPPING_TARGETS
 
 logger = get_logger("import")
@@ -62,7 +64,7 @@ DEFAULT_DURATION_MINUTES = 60
 VISIT_STATUSES = ("planned", "completed", "cancelled", "in_progress")
 PAYMENT_METHODS = ("card", "cash", "other")
 GENDERS = ("male", "female", "other")
-LANGUAGES = ("en", "ru", "cz")
+LANGUAGES = ("en", "ru", "cs", "pl", "de")
 SAMPLE_COLUMNS = [
     "Name",
     "Phone",
@@ -166,6 +168,8 @@ class Lookups:
     client_contacts: dict[int, tuple[Optional[str], Optional[str]]] = field(default_factory=dict)
     # every phone/email key a client is indexed under above, so an update can re-index it
     client_keys: dict[int, tuple[set[str], set[str]]] = field(default_factory=dict)
+    # the salon's own client fields (D1.3), mapped as "field:<id>"
+    client_fields: dict[int, ClientField] = field(default_factory=dict)
 
 
 @dataclass
@@ -204,15 +208,38 @@ def _row_key(row_number: int, values: list[Optional[str]]) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+FIELD_TARGET_PREFIX = "field:"
+
+
+def field_target_id(target: str) -> Optional[int]:
+    """The client field id of a "field:<id>" target, or None for the built-in targets."""
+    if not isinstance(target, str) or not target.startswith(FIELD_TARGET_PREFIX):
+        return None
+    rest = target[len(FIELD_TARGET_PREFIX):]
+    return int(rest) if rest.isdigit() else None
+
+
+def active_client_fields(db: Session, business_id: Optional[int]) -> dict[int, ClientField]:
+    if business_id is None:
+        return {}
+    rows = db.query(ClientField).filter(ClientField.business_id == business_id, ClientField.archived_at.is_(None))
+    return {row.id: row for row in rows}
+
+
 def suggest_mapping(
-    headers: list[str], previous: Optional[dict[str, str]] = None
+    headers: list[str], previous: Optional[dict[str, str]] = None, field_labels: Optional[dict[int, str]] = None,
 ) -> dict[str, str]:
-    """Aliases give a first guess; a saved profile for the same header signature wins."""
+    """Aliases give a first guess; a saved profile for the same header signature wins.
+
+    The salon's own fields are guessed by their label.
+    """
     by_key = {_normalize_header(header): header for header in headers}
+    field_labels = field_labels or {}
     result: dict[str, str] = {}
     if isinstance(previous, dict):
         for target, header in previous.items():
-            if target in MAPPING_TARGETS and header in headers:
+            known = target in MAPPING_TARGETS or field_target_id(target) in field_labels
+            if known and header in headers:
                 result[target] = header
     for target in MAPPING_TARGETS:
         if target in result:
@@ -222,10 +249,20 @@ def suggest_mapping(
             if header is not None:
                 result[target] = header
                 break
+    used = set(result.values())
+    for field_id, label in field_labels.items():
+        target = f"{FIELD_TARGET_PREFIX}{field_id}"
+        header = by_key.get(_normalize_header(label))
+        if target not in result and header is not None and header not in used:
+            result[target] = header
+            used.add(header)
     return result
 
 
-def validate_mapping(mapping: dict[str, str], headers: list[str]) -> dict[str, str]:
+def validate_mapping(
+    mapping: dict[str, str], headers: list[str], field_ids: Iterable[int] = (),
+) -> dict[str, str]:
+    field_ids = set(field_ids)
     if not isinstance(mapping, dict) or not mapping:
         raise ImportFileError("import_mapping_required")
     by_key: dict[str, list[str]] = {}
@@ -234,7 +271,7 @@ def validate_mapping(mapping: dict[str, str], headers: list[str]) -> dict[str, s
     result: dict[str, str] = {}
     used: set[str] = set()
     for target, header in mapping.items():
-        if target not in MAPPING_TARGETS:
+        if target not in MAPPING_TARGETS and field_target_id(target) not in field_ids:
             raise ImportFileError("import_mapping_unknown_field")
         if not isinstance(header, str) or not header.strip():
             raise ImportFileError("import_mapping_unknown_column")
@@ -606,7 +643,8 @@ def _previous_for_batch(db: Session, scope: ImportScope, batch: ImportBatch) -> 
 
 
 def suggested_mapping(db: Session, scope: ImportScope, batch: ImportBatch) -> dict[str, str]:
-    return suggest_mapping(batch.headers or [], _previous_for_batch(db, scope, batch))
+    labels = {field_id: row.label for field_id, row in active_client_fields(db, scope.business_id).items()}
+    return suggest_mapping(batch.headers or [], _previous_for_batch(db, scope, batch), labels)
 
 
 def _clear_source(db: Session, batch: ImportBatch) -> None:
@@ -691,7 +729,7 @@ def _save_mapping_locked(db: Session, batch: ImportBatch, mapping: dict[str, str
     if batch.status not in ("uploaded", "mapped", "previewed"):
         raise ImportFileError("import_batch_locked", status_code=409)
     _require_source(db, batch)
-    cleaned = validate_mapping(mapping, batch.headers or [])
+    cleaned = validate_mapping(mapping, batch.headers or [], active_client_fields(db, batch.business_id))
     batch.mapping = cleaned
     batch.mapping_version = (batch.mapping_version or 0) + 1
     batch.preview_version = 0
@@ -810,7 +848,66 @@ def _row_value(values: list[Optional[str]], mapping: dict[str, str], headers: li
     return values[index]
 
 
-def parse_client_values(values: list[Optional[str]], mapping: dict[str, str], headers: list[str]) -> dict[str, Any]:
+_YES = {"yes", "y", "true", "1", "ano", "a", "да", "tak", "ja", "x", "+"}
+_NO = {"no", "n", "false", "0", "ne", "нет", "nie", "nein", "-"}
+
+
+def _field_from_text(field: ClientField, text: str) -> Any:
+    """A cell as the field's kind expects it; client_fields.clean_value checks the result."""
+    kind = field.kind
+    if kind == "number":
+        value = text.replace("\u00a0", "").replace(" ", "").replace(",", ".")
+        try:
+            number = float(value)
+        except ValueError:
+            return text
+        return int(number) if number.is_integer() else number
+    if kind == "checkbox":
+        word = text.strip().casefold()
+        return True if word in _YES else False if word in _NO else text
+    if kind == "select":
+        return next((option for option in field.options or [] if option.casefold() == text.strip().casefold()), text)
+    if kind == "multiselect":
+        picked = [part.strip() for part in re.split(r"[,;]", text) if part.strip()]
+        return [next((o for o in field.options or [] if o.casefold() == part.casefold()), part) for part in picked]
+    if kind == "date":
+        for pattern in ("%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y", "%d-%m-%Y"):
+            try:
+                return datetime.strptime(text.strip(), pattern).date().isoformat()
+            except ValueError:
+                continue
+        return text
+    if kind == "datetime":
+        for pattern in ("%d.%m.%Y %H:%M", "%d.%m.%Y %H:%M:%S"):
+            try:
+                return datetime.strptime(text.strip(), pattern).isoformat()
+            except ValueError:
+                continue
+        return text.strip().replace(" ", "T", 1)
+    return text
+
+
+def _parse_field_values(values, mapping, headers, fields: dict[int, ClientField]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for target in mapping:
+        field_id = field_target_id(target)
+        if field_id is None or field_id not in fields:
+            continue
+        text = _row_value(values, mapping, headers, target)
+        if text is None or not text.strip():
+            continue
+        try:
+            result[str(field_id)] = client_fields_core.clean_value(
+                fields[field_id], _field_from_text(fields[field_id], text))
+        except client_fields_core.FieldValueError as exc:
+            raise ImportRowError("invalid_field", target) from exc
+    return result
+
+
+def parse_client_values(
+    values: list[Optional[str]], mapping: dict[str, str], headers: list[str],
+    fields: Optional[dict[int, ClientField]] = None,
+) -> dict[str, Any]:
     full_name = (_row_value(values, mapping, headers, "full_name") or "").strip()
     if not full_name:
         raise ImportRowError("required_field", "full_name")
@@ -850,9 +947,16 @@ def parse_client_values(values: list[Optional[str]], mapping: dict[str, str], he
     gender = _parse_choice(_row_value(values, mapping, headers, "gender"), GENDERS, "gender")
     if gender:
         data["gender"] = gender
-    language = _parse_choice(_row_value(values, mapping, headers, "language"), LANGUAGES, "language")
+    raw_language = _row_value(values, mapping, headers, "language")
+    # files exported before J1 say "cz" for Czech
+    if isinstance(raw_language, str) and raw_language.strip().lower() == "cz":
+        raw_language = "cs"
+    language = _parse_choice(raw_language, LANGUAGES, "language")
     if language:
         data["language"] = language
+    field_values = _parse_field_values(values, mapping, headers, fields or {})
+    if field_values:
+        data["fields"] = field_values
     return data
 
 
@@ -923,6 +1027,7 @@ def load_lookups(db: Session, scope: ImportScope, user: User) -> Lookups:
         name = _normalize_name(specialist.full_name or "")
         if name:
             lookups.specialist_ids_by_name.setdefault(name, []).append(specialist.id)
+    lookups.client_fields = active_client_fields(db, scope.business_id)
     return lookups
 
 
@@ -1123,8 +1228,8 @@ def _build_preview_locked(
     if batch.status not in ("uploaded", "mapped", "previewed"):
         raise ImportFileError("import_batch_locked", status_code=409)
     _require_source(db, batch)
-    mapping = validate_mapping(batch.mapping or {}, batch.headers or [])
     lookups = load_lookups(db, scope, user)
+    mapping = validate_mapping(batch.mapping or {}, batch.headers or [], lookups.client_fields)
     counts = PreviewCounts()
     headers = batch.headers or []
     # rows are replayed in the same order execution uses; new clients get negative stand-in ids
@@ -1145,7 +1250,7 @@ def _build_preview_locked(
         try:
             if not isinstance(values, list):
                 raise ImportRowError("malformed_row")
-            client_data = parse_client_values(values, mapping, headers)
+            client_data = parse_client_values(values, mapping, headers, lookups.client_fields)
             extra_phones = client_data.get("extra_phones") or []
             match_id = match_client(lookups, client_data.get("phone"), client_data.get("email"), extra_phones)
             action = decide_action(match_id, policy)
@@ -1281,6 +1386,27 @@ def _create_client(
     _save_contacts(db, client, data)
     _ensure_relations(db, scope, user, client.id)
     return client
+
+
+def _save_field_values(db: Session, scope: ImportScope, client_id: int, values: Optional[dict[str, Any]]) -> None:
+    """Values checked at preview; a field archived since then is skipped, a changed one checked again."""
+    if not values or scope.business_id is None:
+        return
+    fields = active_client_fields(db, scope.business_id)
+    for key, value in values.items():
+        field_row = fields.get(int(key)) if str(key).isdigit() else None
+        if field_row is None:
+            continue
+        try:
+            cleaned = client_fields_core.clean_value(field_row, value)
+        except client_fields_core.FieldValueError as exc:
+            raise ImportRowError("invalid_field", f"{FIELD_TARGET_PREFIX}{key}") from exc
+        stored = db.query(ClientFieldValue).filter(ClientFieldValue.field_id == field_row.id,
+                                                   ClientFieldValue.client_id == client_id).first()
+        if stored is None:
+            db.add(ClientFieldValue(field_id=field_row.id, client_id=client_id, value=cleaned))
+        else:
+            stored.value = cleaned
 
 
 def _save_contacts(db: Session, client: Client, data: dict[str, Any]) -> None:
@@ -1437,6 +1563,7 @@ def _execute_row(
             new_email=client.contact_email,
         )
     outcome.phone_keys, outcome.email_keys = _client_keys(client)
+    _save_field_values(db, scope, client.id, client_data.get("fields"))
 
     visit_data = row.visit_data
     if visit_data and not row.visit_id:
@@ -1462,6 +1589,7 @@ def _execute_row(
             service_id=service.id if service is not None else None,
             business_id=scope.business_id,
             currency_snapshot=currency,
+            source="import",
             date_start=start,
             date_end=start + timedelta(minutes=duration),
             service_name=(service.name if service is not None else visit_data.get("service_name")),

@@ -10,6 +10,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app.db.models.employee import Employee
 from app.db.models.salary_calculation import SalaryCalculation
+from tests.money_columns import float_money_row
 
 FIELDS = ('total_revenue', 'commission_amount', 'base_salary', 'total_salary',
           'adjustments_total', 'total_with_adjustments', 'paid_amount')
@@ -61,10 +62,11 @@ def test_legacy_roundtrip_does_not_guess_units(db, payroll):
     for table in tables:
         old_columns[table] = [c['name'] for c in inspect(db.get_bind()).get_columns(table)
             if c['name'] not in {'base_salary_currency','business_id_snapshot','salary_period_id','salary_payment_id'}
-            and not c['name'].endswith('_exact') and not (table.startswith('salary_') and c['name']=='currency')]
+            and not c['name'].endswith('_exact') and not (table.startswith('salary_') and c['name']=='currency')
+            and not (table=='employees' and c['name'] in {'business_id','role_ref'})]
     def snapshot():
         with db.get_bind().connect() as conn:
-            return {table: [dict(r) for r in conn.execute(text('SELECT '+','.join(old_columns[table])+f' FROM {table} ORDER BY id')).mappings()] for table in tables}
+            return {table: [float_money_row(table, r) for r in conn.execute(text('SELECT '+','.join(old_columns[table])+f' FROM {table} ORDER BY id')).mappings()] for table in tables}
     before=snapshot()
     try:
         for _ in range(2):
@@ -188,7 +190,7 @@ def test_payroll_roundtrip_preserves_prior_known_wallet_and_discount_data(db, mo
     bind=db.get_bind();db.rollback()
     def snapshot():
         with bind.connect() as conn:
-            return {table: [dict(r) for r in conn.execute(text(f'SELECT * FROM {table} ORDER BY id')).mappings()]
+            return {table: [float_money_row(table, r) for r in conn.execute(text(f'SELECT * FROM {table} ORDER BY id')).mappings()]
                     for table in ('client_cashback_balances','loyalty_transactions')}
     before=snapshot()
     try:
@@ -257,6 +259,7 @@ def test_one_policy_per_business_employee_period_and_lossy_rollback_is_refused(d
     with pytest.raises(IntegrityError):period_row(db,payroll)
     db.rollback()
     assert db.query(SalaryCalculation).one().salary_period_id is None
+    db.rollback()  # the downgrade alters salary_calculations: no read may stay open
     with pytest.raises(DBAPIError,match='Payroll currency data exists'):
         command.downgrade(Config('alembic.ini'),'0085_loyalty_discount_snapshot')
     db.expire_all()

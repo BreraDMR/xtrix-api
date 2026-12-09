@@ -24,5 +24,8 @@ class NotificationSettings(Base):
     visit_followups_enabled = Column(Boolean, nullable=False, default=False, server_default="false")
     # confirmations of visits the staff created, moved or cancelled in the CRM
     crm_visit_messages_enabled = Column(Boolean, nullable=False, default=True, server_default="true")
+    # D9: ask for a review after a completed visit; the Google link goes to everyone who answers
+    review_requests_enabled = Column(Boolean, nullable=False, default=False, server_default="false")
+    google_review_url = Column(String(500), nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)

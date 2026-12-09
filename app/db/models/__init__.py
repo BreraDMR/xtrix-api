@@ -44,6 +44,28 @@ from app.db.models.loyalty_program import (
 from app.db.models.user_preferences import UserPreferences
 from app.db.models.notification_log import NotificationLog
 from app.db.models.notification_outbox import NotificationOutbox
+from app.db.models.business_payment_account import BusinessPaymentAccount
+from app.db.models.business_channel_account import BusinessChannelAccount
+from app.db.models.message_template import MessageTemplate
+from app.db.models.client_telegram_link import ClientTelegramLink, ClientTelegramLinkToken, SalonTelegramUpdate
+from app.db.models.conversation import Conversation, ConversationMessage
+from app.db.models.client_field import ClientField, ClientFieldValue
+from app.db.models.resource import Resource, ServiceResource
+from app.db.models.business_owner import BusinessOwner
+from app.db.models.salon_role import SalonRole
+from app.db.models.money_account import MoneyAccount, MoneyAccountEntry
+from app.db.models.stock import ProductSale, StockLevel, StockLocation, StockMovement
+from app.db.models.salon_plan import SalonPlan
+from app.db.models.client_tag import ClientTagColor
+from app.db.models.client_segment import ClientSegment
+from app.db.models.client_merge import ClientMerge
+from app.db.models.marketing_consent_event import MarketingConsentEvent
+from app.db.models.visit_review import VisitReview
+from app.db.models.visit_series import VisitSeries
+from app.db.models.calendar_feed import CalendarFeed
+from app.db.models.telegram_link import (
+    TelegramJoinRequest, TelegramLink, TelegramLinkToken, TelegramLoginCode, TelegramUpdate,
+)
 from app.db.models.notification_settings import NotificationSettings
 
 from app.db.models.ai_usage import AIUsage
@@ -92,3 +114,5 @@ from app.db.models.visit_settlement_entry import VisitSettlementEntry
 from app.db.models.visitor_proof_mail_job import VisitorProofMailJob
 
 from app.db.models.visitor_push_token import VisitorPushToken
+
+from app.db.models.invoice import Invoice, InvoiceSeries

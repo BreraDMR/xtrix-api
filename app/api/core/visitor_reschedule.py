@@ -12,6 +12,7 @@ from app.api.core import visitor_action_target as targets, visitor_reschedule_ta
 from app.api.core.visitor_action_facts import AuthorizedActionTarget, ServiceMasterPair, read_booking_manage_eligibility
 from app.api.core.visitor_cancel import _notification_facts
 from app.api.core.released_slots import ReleasedSlot,chain_slots
+from app.api.core.visit_chain import total_minutes
 from app.db.models.notification_outbox import NotificationOutbox
 from app.db.models.business import Business
 from app.db.models.visit import Visit
@@ -92,7 +93,7 @@ def _destination_window(business, lines, start, now):
         raise booking_manage_policy.BookingActionNotAllowed('public_slot_unavailable')
     zone = availability.salon_zone(business.timezone)
     first = start.replace(tzinfo=timezone.utc).astimezone(zone).date()
-    last = (start + timedelta(minutes=sum(line.duration_minutes for line in lines))).replace(
+    last = (start + timedelta(minutes=total_minutes(lines))).replace(
         tzinfo=timezone.utc).astimezone(zone).date()
     allowed_first, allowed_last, _ = availability.booking_window(
         first, last, business.timezone, business.booking_horizon_days, now=now)
@@ -127,6 +128,16 @@ def reschedule_visit(db: Session, raw_session: str | None, visit_id: int,
         if not _slot_free(db, business, locked, new_start, visit_id):
             raise booking_manage_policy.BookingActionNotAllowed('public_slot_unavailable')
         _allowed(db, raw_session, locked, original, new_start)
+        if any(line.group for line in locked.lines):
+            # a group class moves through the salon or the booking link, which re-key the session
+            raise booking_manage_policy.BookingActionNotAllowed('public_slot_unavailable')
+        # rooms and equipment (H5): checked again under their locks, the rows are moved directly below
+        from app.api.core import resources
+        from app.api.core.visit_chain import spans_for
+        if not resources.check(db, spans_for(locked.lines, new_start),
+                               masters=[line.specialist_id for line in locked.lines if line.specialist_id],
+                               exclude_visit_id=visit_id):
+            raise booking_manage_policy.BookingActionNotAllowed('public_slot_unavailable')
         delta = new_start - original.date_start
         moved = _moved(locked, new_start)
         values = {'date_start': new_start, 'date_end': moved.signature[0][8]}
