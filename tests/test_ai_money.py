@@ -52,7 +52,10 @@ def test_the_owner_gets_the_counted_numbers_for_a_money_question(db, salon, text
     money = _ctx(db, a["owner"], text, now)["money"]
     if now.hour >= 7:  # all three visits fall on today (UTC)
         today = money["today"]
-        assert today["revenue"] == [{"currency": "CZK", "amount": "800.00", "visits": 2}]
+        # the visits keep the salon's currency; the test salon's isn't CZK
+        from app.db.models.business import Business
+        currency = db.get(Business, a["business"]["id"]).currency
+        assert today["revenue"] == [{"currency": currency, "amount": "800.00", "visits": 2}]
         assert today["no_show"] == 1
     month = money["this_month"]
     assert sum(int(float(row["amount"])) for row in month["revenue"]) >= 800  # can include today
