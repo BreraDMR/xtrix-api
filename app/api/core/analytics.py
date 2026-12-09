@@ -317,6 +317,7 @@ def get_payment_statistics(
         'payments_by_method': payments_by_method_dict,
         'card_payments': payments_by_method_dict.get('card', empty),
         'cash_payments': payments_by_method_dict.get('cash', empty),
+        'transfer_payments': payments_by_method_dict.get('transfer', empty),
         'other_payments': payments_by_method_dict.get('other', empty),
         'currency': single['currency'] if single else None,
         'by_currency': by_currency,

@@ -7,6 +7,7 @@ from uuid import uuid4
 from sqlalchemy import and_, or_, func, select
 from sqlalchemy.orm import Session, joinedload
 from app.api.core.pagination import PaginationParams
+from app.schemas.visit import VISIT_PAYMENT_METHODS
 from app.api.core.soft_delete import filter_active
 from app.api.core.visit_chain import (
     ChainError,
@@ -316,7 +317,7 @@ def update_visit(
             _apply_attendance(db, visit, previous[0], data.get("late_cancel"))
 
             if (visit.status == "completed" and visit.price and visit.price > 0
-                    and visit.payment_method not in {"card", "cash", "other"}):
+                    and visit.payment_method not in VISIT_PAYMENT_METHODS):
                 raise CompletedVisitPaymentRequired("Payment method is required for this completed visit")
 
             changes: dict[str, Any] = {}

@@ -51,6 +51,7 @@ from app.db.session import engine as db_engine, SessionLocal
 from app.api.core import client_fields as client_fields_core
 from app.db.models.client_field import ClientField, ClientFieldValue
 from app.schemas.import_batch import MAPPING_TARGETS
+from app.schemas.visit import VISIT_PAYMENT_METHODS
 
 logger = get_logger("import")
 
@@ -62,7 +63,7 @@ SOURCE_RETENTION_HOURS = 24
 MAX_PRICE = 100_000_000
 DEFAULT_DURATION_MINUTES = 60
 VISIT_STATUSES = ("planned", "completed", "cancelled", "in_progress")
-PAYMENT_METHODS = ("card", "cash", "other")
+PAYMENT_METHODS = VISIT_PAYMENT_METHODS
 GENDERS = ("male", "female", "other")
 LANGUAGES = ("en", "ru", "cs", "pl", "de")
 SAMPLE_COLUMNS = [

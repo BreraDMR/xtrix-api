@@ -8,6 +8,8 @@ from app.schemas.errors import invalid, invalid_choice
 from app.schemas.base import InputModel
 # no_show = the client didn't come to a visit that had started; it's set on an existing visit only
 VISIT_STATUSES = ("planned", "completed", "cancelled", "in_progress", "no_show")
+# how a visit was paid; "transfer" is a bank transfer, as for expenses, sales and money accounts
+VISIT_PAYMENT_METHODS = ("card", "cash", "transfer", "other")
 class UsedProduct(InputModel):
     product_id: int
     quantity: float = Field(..., gt=0)
@@ -39,7 +41,7 @@ class VisitBase(BaseModel):
     photo_url: Optional[str] = Field(None, max_length=2048)
     price: Optional[Money] = None
     status: Optional[str] = Field("planned", description="planned|completed|cancelled|in_progress|no_show")
-    payment_method: Optional[str] = Field(None, description="Payment method: card|cash|other")
+    payment_method: Optional[str] = Field(None, description="Payment method: card|cash|transfer|other")
     used_products: Optional[List[UsedProduct]] = Field(None, description="Products used")
     @field_validator('status')
     @classmethod
@@ -50,8 +52,8 @@ class VisitBase(BaseModel):
     @field_validator('payment_method')
     @classmethod
     def validate_payment_method(cls, v):
-        if v is not None and v not in ['card', 'cash', 'other']:
-            raise invalid_choice(['card', 'cash', 'other'], "Payment method")
+        if v is not None and v not in VISIT_PAYMENT_METHODS:
+            raise invalid_choice(list(VISIT_PAYMENT_METHODS), "Payment method")
         return v
 class VisitCreate(InputModel, VisitBase):
     items: Optional[List[VisitItemIn]] = Field(
@@ -117,7 +119,7 @@ class VisitUpdate(InputModel):
                                   "no_show only once the visit has started")
     late_cancel: Optional[bool] = Field(None, description="Only for cancelled visits; left out = decided by the "
                                         "salon's cancellation window when the visit gets cancelled")
-    payment_method: Optional[str] = Field(None, description="Payment method: card|cash|other")
+    payment_method: Optional[str] = Field(None, description="Payment method: card|cash|transfer|other")
     @field_validator('date_end')
     @classmethod
     def validate_date_end(cls, v, info):
@@ -136,12 +138,12 @@ class VisitUpdate(InputModel):
     @field_validator('payment_method')
     @classmethod
     def validate_payment_method(cls, v, info):
-        if v is not None and v not in ['card', 'cash', 'other']:
-            raise invalid_choice(['card', 'cash', 'other'], "Payment method")
+        if v is not None and v not in VISIT_PAYMENT_METHODS:
+            raise invalid_choice(list(VISIT_PAYMENT_METHODS), "Payment method")
         status = info.data.get('status') if 'status' in info.data else None
         price = info.data.get('price') if 'price' in info.data else None
         if status == 'completed' and price and price > 0:
-            if not v or v not in ['card', 'cash', 'other']:
+            if not v or v not in VISIT_PAYMENT_METHODS:
                 raise invalid("payment_method_required", "Payment method is required for completed visits with price")
         return v
 class VisitOut(VisitBase):
