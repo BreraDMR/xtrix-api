@@ -195,7 +195,8 @@ app.include_router(client_notes.router, prefix="/clients", tags=["clients"])
 app.include_router(client_overview.router, prefix="/clients", tags=["clients"])
 app.include_router(services.router, prefix="/services", tags=["services"])
 # before /visits/{visit_id}, which would take "series" for an id
-app.include_router(visit_series.router, prefix="/visits/series", tags=["visits"])
+app.include_router(visit_series.router, prefix="/visits/series", tags=["visits"],
+                   dependencies=[Depends(require_feature("visit_series"))])
 app.include_router(visits.router, prefix="/visits", tags=["visits"])
 app.include_router(metrics.router, prefix="/metrics", tags=["metrics"])
 app.include_router(subscriptions.router, prefix="/subscriptions", tags=["subscriptions"])
@@ -259,10 +260,13 @@ app.include_router(
     tags=["businesses"],
 )
 app.include_router(message_templates.router, prefix="/businesses/me/message-templates", tags=["businesses"])
-app.include_router(client_fields.router, prefix="/businesses/me/client-fields", tags=["businesses"])
-app.include_router(resources.router, prefix="/businesses/me/resources", tags=["businesses"])
+app.include_router(client_fields.router, prefix="/businesses/me/client-fields", tags=["businesses"],
+                   dependencies=[Depends(require_feature("client_fields"))])
+app.include_router(resources.router, prefix="/businesses/me/resources", tags=["businesses"],
+                   dependencies=[Depends(require_feature("resources"))])
 app.include_router(client_tags.router, prefix="/businesses/me/client-tags", tags=["businesses"])
-app.include_router(client_segments.router, prefix="/businesses/me/client-segments", tags=["businesses"])
+app.include_router(client_segments.router, prefix="/businesses/me/client-segments", tags=["businesses"],
+                   dependencies=[Depends(require_feature("client_segments"))])
 app.include_router(client_duplicates.router, prefix="/businesses/me/client-duplicates", tags=["businesses"])
 app.include_router(
     notification_deliveries.router,
@@ -284,7 +288,9 @@ app.include_router(waitlist.router, prefix="/public/waitlist", tags=["waitlist"]
 app.include_router(waitlist.staff_router, prefix="/waitlist", tags=["waitlist"], dependencies=[Depends(require_feature("waitlist"))])
 app.include_router(campaigns.router, prefix="/public/campaigns", tags=["campaigns"])
 app.include_router(reviews.router, prefix="/public/reviews", tags=["reviews"])
-app.include_router(reviews.staff_router, prefix="/businesses/me/reviews", tags=["reviews"])
+# answers to review links already sent still land; the switch closes the salon's list and new requests
+app.include_router(reviews.staff_router, prefix="/businesses/me/reviews", tags=["reviews"],
+                   dependencies=[Depends(require_feature("reviews"))])
 # unsubscribe links and the client consent switches stay available whatever the salon chose
 app.include_router(
     campaigns.staff_router,

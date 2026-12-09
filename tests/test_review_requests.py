@@ -87,6 +87,13 @@ def test_nothing_goes_out_while_the_salon_has_it_off(client, db, salon):
     assert notification_tasks.queue_review_requests() == 0
 
 
+def test_nothing_goes_out_while_the_reviews_feature_is_off(client, db, salon):
+    r = client.put("/businesses/me/features/reviews", json={"enabled": False}, headers=salon["headers"])
+    assert r.status_code == 200, r.text
+    _visit(client, salon, (utcnow() - timedelta(hours=4)).replace(microsecond=0))
+    assert notification_tasks.queue_review_requests() == 0
+
+
 def test_any_rating_gets_the_google_link_and_a_low_one_reaches_the_owner(client, db, salon):
     bid = salon["business"]["id"]
     _visit(client, salon, (utcnow() - timedelta(hours=4)).replace(microsecond=0))

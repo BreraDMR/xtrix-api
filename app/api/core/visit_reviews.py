@@ -17,7 +17,7 @@ from urllib.parse import quote
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.core import client_contacts, notification_preferences
+from app.api.core import client_contacts, features, notification_preferences
 from app.api.core.clock import utcnow
 from app.api.core.config import settings
 from app.api.core.i18n import _
@@ -121,6 +121,8 @@ def queue_requests(db: Session, now=None) -> int:
         if visit.business_id is None or visit.client_id is None:
             continue
         if notification_preferences.message_channel(db, visit.business_id, SWITCH) != "email":
+            continue
+        if not features.is_enabled(db, visit.business_id, "reviews"):
             continue
         if db.query(VisitReview.id).filter(VisitReview.visit_id == visit.id).first() is not None:
             continue
