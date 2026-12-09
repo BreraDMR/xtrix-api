@@ -2,6 +2,8 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.schemas.base import InputModel
+
 ClientFieldKind = Literal["text", "number", "select", "multiselect", "date", "datetime", "checkbox"]
 MAX_OPTIONS = 50
 
@@ -26,7 +28,7 @@ def _options(value: Optional[list[str]]) -> Optional[list[str]]:
     return cleaned
 
 
-class ClientFieldCreate(BaseModel):
+class ClientFieldCreate(InputModel):
     model_config = ConfigDict(extra="forbid")
 
     label: str = Field(max_length=80)
@@ -43,7 +45,7 @@ class ClientFieldCreate(BaseModel):
     _options = field_validator("options")(_options)
 
 
-class ClientFieldUpdate(BaseModel):
+class ClientFieldUpdate(InputModel):
     """The type stays: values already saved were checked against it."""
     model_config = ConfigDict(extra="forbid")
 

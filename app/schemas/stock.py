@@ -4,12 +4,13 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
+from app.schemas.base import InputModel
 from app.schemas.datetimes import UtcDatetime
 
 Quantity = Decimal
 
 
-class StockLocationIn(BaseModel):
+class StockLocationIn(InputModel):
     name: str = Field(..., min_length=1, max_length=60)
 
 
@@ -30,7 +31,7 @@ class ProductStockLevelsOut(BaseModel):
     levels: list[StockLevelOut]
 
 
-class StockReceiptIn(BaseModel):
+class StockReceiptIn(InputModel):
     product_id: int
     location_id: Optional[int] = Field(None, description="null = the main location")
     quantity: Quantity = Field(..., gt=0, max_digits=14, decimal_places=3)
@@ -40,7 +41,7 @@ class StockReceiptIn(BaseModel):
     note: Optional[str] = Field(None, max_length=300)
 
 
-class StockTransferIn(BaseModel):
+class StockTransferIn(InputModel):
     product_id: int
     from_location_id: Optional[int] = None
     to_location_id: Optional[int] = None
@@ -53,7 +54,7 @@ class StockCountLine(BaseModel):
     counted: Quantity = Field(..., ge=0, max_digits=14, decimal_places=3)
 
 
-class StockCountIn(BaseModel):
+class StockCountIn(InputModel):
     location_id: Optional[int] = Field(None, description="null = the main location")
     lines: list[StockCountLine] = Field(..., min_length=1, max_length=500)
     note: Optional[str] = Field(None, max_length=300)
@@ -80,7 +81,7 @@ class StockMovementOut(BaseModel):
     occurred_at: UtcDatetime
 
 
-class ProductSaleIn(BaseModel):
+class ProductSaleIn(InputModel):
     product_id: int
     location_id: Optional[int] = Field(None, description="null = the main location")
     quantity: Quantity = Field(..., gt=0, max_digits=14, decimal_places=3)
@@ -94,7 +95,7 @@ class ProductSaleIn(BaseModel):
                                              description="The same id with the same body returns the same sale")
 
 
-class ProductSaleVoidIn(BaseModel):
+class ProductSaleVoidIn(InputModel):
     reason: str = Field(..., min_length=3, max_length=300)
 
 

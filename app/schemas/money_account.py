@@ -5,6 +5,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
+from app.schemas.base import InputModel
 from app.schemas.datetimes import UtcDatetime
 from app.schemas.limits import Currency
 
@@ -14,7 +15,7 @@ Amount = Decimal
 Day = date
 
 
-class MoneyAccountCreate(BaseModel):
+class MoneyAccountCreate(InputModel):
     name: str = Field(..., min_length=1, max_length=60)
     kind: AccountKind
     currency: Optional[Currency] = Field(None, description="Defaults to the salon currency")
@@ -23,7 +24,7 @@ class MoneyAccountCreate(BaseModel):
     opening_date: Optional[date] = Field(None, description="Defaults to today")
 
 
-class MoneyAccountUpdate(BaseModel):
+class MoneyAccountUpdate(InputModel):
     name: Optional[str] = Field(None, min_length=1, max_length=60)
     payment_methods: Optional[list[Method]] = None
     archived: Optional[bool] = None
@@ -41,7 +42,7 @@ class MoneyAccountOut(BaseModel):
     archived: bool
 
 
-class MoneyTransferIn(BaseModel):
+class MoneyTransferIn(InputModel):
     from_account_id: int
     to_account_id: int
     amount: Amount = Field(..., gt=0, max_digits=14, decimal_places=2)
@@ -49,7 +50,7 @@ class MoneyTransferIn(BaseModel):
     occurred_at: Optional[UtcDatetime] = None
 
 
-class MoneyEntryIn(BaseModel):
+class MoneyEntryIn(InputModel):
     amount: Amount = Field(..., max_digits=14, decimal_places=2, description="+ income, - outgoing")
     reason: str = Field(..., min_length=3, max_length=300)
     occurred_at: Optional[UtcDatetime] = None
