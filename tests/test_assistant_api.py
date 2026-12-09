@@ -413,7 +413,7 @@ def test_provider_failure_is_503_unavailable(client, ab, fakes):
 
 
 @pytest.mark.parametrize("body", [
-    {"text": ""}, {"text": "   "}, {"text": "x" * 2001}, {"text": "hi", "locale": "de"}, {"text": "hi", "extra": 1},
+    {"text": ""}, {"text": "   "}, {"text": "x" * 2001}, {"text": "hi", "locale": "fr"}, {"text": "hi", "extra": 1},
     {"text": 5}, {},
 ])
 def test_bad_plan_input_is_422(client, ab, fakes, body):
