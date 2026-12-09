@@ -24,7 +24,7 @@ def _pages(client, path, headers, params, expected_ids):
 def test_products_filter_count_and_tied_pages(client, make_user, headers_for, db):
     _, headers, business = _owner_with_business(client, make_user, headers_for, 'Alpha')
     _, _, other = _owner_with_business(client, make_user, headers_for, 'Beta')
-    common = dict(business_id=business, name='Needle', category='supplies', quantity=1, min_quantity=5)
+    common = dict(business_id=business, name='Needle', category='supplies', quantity=1, min_quantity=5, currency='EUR')
     # Reverse insertion order so equal names cannot accidentally stand in for an ID sort.
     matching = [Product(id=1000 + i, **common) for i in reversed(range(125))]
     noise = [

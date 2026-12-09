@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 revision = '0125_whatsapp_templates'
-down_revision = '0116_client_field_flags'
+down_revision = '0124_payroll_templates'
 branch_labels = None
 depends_on = None
 

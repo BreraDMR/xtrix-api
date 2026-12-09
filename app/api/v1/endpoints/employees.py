@@ -1,5 +1,5 @@
 from typing import Optional, List
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.private_routes import NoStoreRoute
@@ -12,7 +12,9 @@ from app.db.models.user import User
 from app.db.models.employee import Employee
 from app.schemas.employee import EmployeeCreate, EmployeeUpdate, EmployeeOut, EmployeeCreateWithUser, EmployeeCreateResponse
 from app.schemas.salary import (
-    SalaryCalculationOut, 
+    SalaryCalculationOut,
+    SalaryLineOut,
+    SalaryDiscrepancies,
     SalaryCalculationUpdate,
     CalculateSalaryRequest,
     SalaryCalculationDetail,
@@ -708,6 +710,10 @@ _SALARY_MESSAGES = {
         'payroll_correction_required': 'Завершённые выплаты требуют отдельной финансовой корректировки.',
         'payroll_payment_required': 'Для изменения оплаты создайте выплату через журнал платежей.',
         'payroll_period_overlap': 'Период пересекается с существующим расчётом зарплаты.',
+        'payroll_accrued': 'Расчёт уже начислен — пересчитайте явно, он снова станет черновиком.',
+        'payroll_already_accrued': 'Расчёт уже начислен.',
+        'payroll_not_accrued': 'Расчёт ещё черновик — сравнивать не с чем.',
+        'payroll_scheme_changed_in_period': 'Внутри периода у сотрудника начинается другая схема зарплаты — разделите период по дате начала схемы.',
         'payroll_payment_exceeds_remaining': 'Сумма выплаты превышает остаток зарплаты.',
         'payroll_total_below_paid': 'Итог зарплаты не может быть отрицательным или меньше выплаченной суммы.',
         'payroll_currency_mismatch': 'Валюта должна совпадать с валютой расчёта зарплаты.',
@@ -730,6 +736,10 @@ _SALARY_MESSAGES = {
         'payroll_correction_required': 'Dokončená výplata vyžaduje samostatnou finanční opravu.',
         'payroll_payment_required': 'Platbu zadejte do evidence výplat.',
         'payroll_period_overlap': 'Období se překrývá s existujícím výpočtem mzdy.',
+        'payroll_accrued': 'Výpočet je už zaúčtovaný — přepočítejte výslovně, stane se znovu konceptem.',
+        'payroll_already_accrued': 'Výpočet je už zaúčtovaný.',
+        'payroll_not_accrued': 'Výpočet je zatím koncept — není s čím porovnávat.',
+        'payroll_scheme_changed_in_period': 'Uvnitř období začíná zaměstnanci jiné mzdové schéma — rozdělte období podle data začátku schématu.',
         'payroll_payment_exceeds_remaining': 'Výplata převyšuje zbývající mzdu.',
         'payroll_total_below_paid': 'Mzda nesmí být záporná ani nižší než vyplacená částka.',
         'payroll_currency_mismatch': 'Měna musí odpovídat výpočtu mzdy.',
@@ -796,6 +806,10 @@ _SALARY_MESSAGES = {
         'payroll_correction_required': 'Completed payments require a separate financial correction.',
         'payroll_payment_required': 'Create a payment through the payment ledger.',
         'payroll_period_overlap': 'The period overlaps an existing payroll calculation.',
+        'payroll_accrued': 'The calculation is accrued - recount it on purpose and it becomes a draft again.',
+        'payroll_already_accrued': 'The calculation is already accrued.',
+        'payroll_not_accrued': 'The calculation is still a draft - there is nothing to compare with.',
+        'payroll_scheme_changed_in_period': 'Another payroll scheme starts for the employee inside the period - split the period at its start date.',
         'payroll_payment_exceeds_remaining': 'The payment exceeds the remaining salary.',
         'payroll_total_below_paid': 'Salary cannot be negative or below the paid amount.',
         'payroll_currency_mismatch': 'Currency must match the payroll calculation.',
@@ -853,7 +867,8 @@ def calculate_employee_salary(
             period_end=request.period_end,
             calculated_by_id=current_user.id,
             notes=request.notes,
-            currency=request.currency
+            currency=request.currency,
+            recount_accrued=request.recount_accrued,
         )
         return salary_calculation
     except ValueError:
@@ -1009,6 +1024,84 @@ def get_salary_adjustments(
         raise HTTPException(status_code=404, detail=_("salary_calculation_not_found", locale))
     adjustments = crud_salary.list_salary_adjustments(db, salary_id, adjustment_type)
     return adjustments
+def _managed_salary(db, current_user, employee_id, salary_id, locale):
+    owner_id = _manager_owner_id(current_user, locale)
+    employee = crud_employee.get_employee(db=db, employee_id=employee_id, business_owner_id=owner_id)
+    if not employee:
+        raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
+    salary = crud_salary.get_salary_calculation(db=db, salary_id=salary_id, employee_id=employee_id)
+    if not salary:
+        raise HTTPException(status_code=404, detail=_("salary_calculation_not_found", locale))
+    return salary
+
+
+@router.post("/{employee_id}/salary/{salary_id}/accrue", response_model=SalaryCalculationOut,
+             summary="Accrue a draft salary calculation: keep its total and lines (F3a)")
+@_salary_operation
+def accrue_salary(employee_id: int, salary_id: int, db: Session = Depends(deps.get_db),
+                  current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
+    salary = _managed_salary(db, current_user, employee_id, salary_id, locale)
+    return crud_salary.accrue_salary(db, salary.id, accrued_by_id=current_user.id)
+
+
+@router.get("/{employee_id}/salary/{salary_id}/discrepancies", response_model=SalaryDiscrepancies,
+            summary="What a recount would change against the accrual, without saving (F3a)")
+@_salary_operation
+def salary_discrepancies(employee_id: int, salary_id: int, db: Session = Depends(deps.get_db),
+                         current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
+    salary = _managed_salary(db, current_user, employee_id, salary_id, locale)
+    return crud_salary.salary_discrepancies(db, salary.id)
+
+
+@router.get("/{employee_id}/salary/{salary_id}/pdf", summary="A salary calculation as a PDF (F4)",
+            response_class=Response, responses={200: {"content": {"application/pdf": {}}}})
+@_salary_operation
+def get_salary_pdf(
+    employee_id: int,
+    salary_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    from app.api.core.payroll_pdf import render_salary_pdf
+    from app.db.models.business import Business
+    from app.db.models.salary_calculation_line import SalaryCalculationLine
+    employee = _employee_for_viewer(db, current_user, employee_id, locale)
+    salary = crud_salary.get_salary_calculation(db=db, salary_id=salary_id, employee_id=employee_id)
+    if not salary:
+        raise HTTPException(status_code=404, detail=_("salary_calculation_not_found", locale))
+    lines = db.query(SalaryCalculationLine).filter(SalaryCalculationLine.salary_calculation_id == salary.id).order_by(
+        SalaryCalculationLine.visit_date, SalaryCalculationLine.id).all()
+    business = db.get(Business, salary.business_id_snapshot) if salary.business_id_snapshot else None
+    payments = [p for p in crud_salary.list_salary_payments(db, salary.id) if p.status == 'completed']
+    content = render_salary_pdf(
+        salary, master=employee.employee_user.full_name if employee.employee_user else '',
+        salon=business.name if business else '', lines=lines, adjustments=crud_salary.list_salary_adjustments(db, salary.id),
+        payments=payments, locale=locale)
+    name = f"salary-{salary.period_start:%Y%m%d}-{salary.period_end:%Y%m%d}.pdf"
+    return Response(content=content, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
+
+@router.get("/{employee_id}/salary/{salary_id}/lines", response_model=List[SalaryLineOut],
+            summary="The lines of a salary calculation: one per own service of a counted visit (F2)")
+@_salary_operation
+def get_salary_lines(
+    employee_id: int,
+    salary_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    from app.db.models.salary_calculation_line import SalaryCalculationLine
+    _employee_for_viewer(db, current_user, employee_id, locale)
+    salary = crud_salary.get_salary_calculation(db=db, salary_id=salary_id, employee_id=employee_id)
+    if not salary:
+        raise HTTPException(status_code=404, detail=_("salary_calculation_not_found", locale))
+    return db.query(SalaryCalculationLine).filter(SalaryCalculationLine.salary_calculation_id == salary.id).order_by(
+        SalaryCalculationLine.visit_date, SalaryCalculationLine.id).all()
+
+
 @router.delete("/{employee_id}/salary/{salary_id}/adjustments/{adjustment_id}", summary="Delete salary adjustment")
 @_salary_operation
 def delete_salary_adjustment(

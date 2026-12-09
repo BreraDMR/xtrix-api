@@ -13,7 +13,7 @@ from app.api.v1.endpoints import (
     analytics, audit, archiving, specialist_profiles, client_relations, employees, businesses, products, expenses, loyalty, user_preferences,
     assistant, assistant_conversations, offers, onboarding, public_booking, questionnaires,
     questionnaire_answers, questionnaire_attachments, public_booking_manage, service_payments,
-    notification_settings, notification_deliveries, business_features, password_reset, client_portal, waitlist, gifts,
+    notification_settings, notification_deliveries, business_features, payroll_settings, payroll_rules, password_reset, client_portal, waitlist, gifts,
     campaigns, reviews, visit_series, calendar_feed, promo_codes, referrals, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push, telegram, platform, payment_connect,
     channel_accounts, message_templates, salon_telegram, inbox, bulkgate_reports, client_fields, resources, business_owners, salon_roles, money_accounts, stock, salon_plan, client_tags, client_segments, client_duplicates,
     twilio_webhooks,
@@ -260,6 +260,9 @@ app.include_router(business_features.router, prefix="/businesses/me/features", t
 app.include_router(business_owners.router, prefix="/businesses/me/owners", tags=["businesses"])
 app.include_router(salon_roles.router, prefix="/businesses/me/roles", tags=["businesses"])
 app.include_router(money_accounts.router, prefix="/businesses/me/accounts", tags=["businesses"])
+app.include_router(payroll_settings.router, prefix="/businesses/me/payroll-settings", tags=["businesses"])
+app.include_router(payroll_rules.router, prefix="/payroll", tags=["payroll"])
+app.include_router(payroll_rules.employee_router, prefix="/employees", tags=["payroll"])
 app.include_router(
     notification_settings.router,
     prefix="/businesses/me/notification-settings",

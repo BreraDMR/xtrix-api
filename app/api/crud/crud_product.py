@@ -22,7 +22,13 @@ def _commit_product(db: Session, product: Product) -> Product:
 
 
 def create_product(db: Session, product_in: ProductCreate) -> Product:
-    product = Product(**product_in.model_dump())
+    data = product_in.model_dump()
+    if data.get('currency') is None:
+        # a price is in the salon's money unless said otherwise
+        from app.db.models.business import Business
+        salon = db.get(Business, data['business_id'])
+        data['currency'] = (salon.currency or 'EUR').upper() if salon else 'EUR'
+    product = Product(**data)
     db.add(product)
     return _commit_product(db, product)
 def get_product(db: Session, product_id: int, business_id: Optional[int] = None) -> Optional[Product]:
@@ -73,6 +79,8 @@ def list_products(
     ).offset(skip).limit(limit).all()
 def update_product(db: Session, product: Product, product_in: ProductUpdate) -> Product:
     update_data = product_in.model_dump(exclude_unset=True)
+    if update_data.get('currency', '') is None:
+        update_data.pop('currency')  # a product always has a currency
     for field, value in update_data.items():
         setattr(product, field, value)
     return _commit_product(db, product)

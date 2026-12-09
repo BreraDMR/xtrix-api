@@ -26,6 +26,7 @@ from app.api.core.visit_chain import ChainError
 from app.db.models.service import Service
 from app.db.models.user import User
 from app.schemas.visit import VisitCreate, VisitOut, VisitUpdate
+from app.schemas.visit_tip import VisitTipIn, VisitTipOut
 from app.api.core.clock import utcnow
 from app.api.middleware.rate_limit import limiter, EXPORT_LIMIT
 router = APIRouter()
@@ -840,6 +841,46 @@ def read_visit_loyalty_price(request: Request, visit_id: int = Path(gt=0),
     if result.requires_review:
         response.message = _("loyalty_payment_history_review", locale)
     return response
+
+
+def _tip_out(visit):
+    return VisitTipOut(visit_id=visit.id, currency=visit.currency_snapshot,
+                       amount=None if visit.tip_amount is None else float(visit.tip_amount))
+
+
+@price_router.get('/{visit_id}/tip', response_model=VisitTipOut, summary="The visit's tip (F1.1)")
+@limiter.limit('60/minute')
+def read_visit_tip(request: Request, visit_id: int = Path(gt=0), db: Session = Depends(deps.get_db),
+                   current_user: User = Depends(deps.role_required('admin', 'business_owner', 'specialist', 'employee')),
+                   locale: str = Depends(deps.get_locale)):
+    return _tip_out(_price_target(db, current_user, visit_id, locale))
+
+
+@price_router.put('/{visit_id}/tip', response_model=VisitTipOut, summary="Record or remove the visit's tip (F1.1)",
+                  responses={409: {'description': "Tips are off in the salon's payroll settings, or the visit has no currency."}})
+@limiter.limit('30/minute')
+def write_visit_tip(request: Request, payload: VisitTipIn, visit_id: int = Path(gt=0),
+                    db: Session = Depends(deps.get_db),
+                    current_user: User = Depends(deps.role_required('admin', 'business_owner', 'specialist', 'employee')),
+                    locale: str = Depends(deps.get_locale)):
+    from decimal import Decimal
+    from app.db.models.business import Business
+    from app.db.models.visit import Visit
+    target = _price_target(db, current_user, visit_id, locale)
+    salon = db.get(Business, target.business_id) if target.business_id else None
+    if salon is None or not salon.tips_enabled:
+        raise _correction_error('tips_disabled', locale)
+    visit = db.query(Visit).filter(Visit.id == target.id).populate_existing().with_for_update().one()
+    value = None if payload.amount is None else Decimal(str(payload.amount)).quantize(Decimal('.01'))
+    if value is not None and visit.currency_snapshot is None:
+        raise _correction_error('tip_currency_unknown', locale)
+    visit.tip_amount = value
+    audit_service.record_event(db, action='visit.tip_changed', entity_type='visit', entity_id=visit.id,
+                               business_id=visit.business_id, actor=current_user,
+                               changes={'tip_amount': value, 'currency': visit.currency_snapshot},
+                               request_id=audit_service.request_id_for(request))
+    db.commit()
+    return _tip_out(visit)
 
 
 router.include_router(price_router)

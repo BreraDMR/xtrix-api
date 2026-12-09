@@ -241,6 +241,105 @@
         "title": "AddNotePlanned",
         "type": "object"
       },
+      "AdjustmentTemplateIn": {
+        "description": "F3b: a bonus or deduction template. The sum is positive; penalty and deduction take it off when used.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "bonus",
+              "penalty",
+              "overtime",
+              "allowance",
+              "deduction"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "amount"
+        ],
+        "title": "AdjustmentTemplateIn",
+        "type": "object"
+      },
+      "AdjustmentTemplateOut": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "amount",
+          "created_at"
+        ],
+        "title": "AdjustmentTemplateOut",
+        "type": "object"
+      },
       "AiPauseIn": {
         "properties": {
           "paused": {
@@ -438,6 +537,61 @@
         "title": "AnonymousBenchmarksResponse",
         "type": "object"
       },
+      "AssignmentIn": {
+        "properties": {
+          "scheme_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Scheme Id",
+            "type": "integer"
+          },
+          "valid_from": {
+            "format": "date-time",
+            "title": "Valid From",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scheme_id",
+          "valid_from"
+        ],
+        "title": "AssignmentIn",
+        "type": "object"
+      },
+      "AssignmentOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "employee_id": {
+            "title": "Employee Id",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "scheme_id": {
+            "title": "Scheme Id",
+            "type": "integer"
+          },
+          "valid_from": {
+            "format": "date-time",
+            "title": "Valid From",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "employee_id",
+          "scheme_id",
+          "valid_from",
+          "created_at"
+        ],
+        "title": "AssignmentOut",
+        "type": "object"
+      },
       "AssistantPersonaOut": {
         "properties": {
           "gender": {
@@ -515,6 +669,63 @@
           "period"
         ],
         "title": "AssistantStatusOut",
+        "type": "object"
+      },
+      "Attendance-Input": {
+        "additionalProperties": false,
+        "description": "F1.2c: pay for coming to work by the work schedule - per scheduled hour or per scheduled day (shift).",
+        "properties": {
+          "kind": {
+            "enum": [
+              "hour",
+              "shift"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "kind",
+          "value"
+        ],
+        "title": "Attendance",
+        "type": "object"
+      },
+      "Attendance-Output": {
+        "additionalProperties": false,
+        "description": "F1.2c: pay for coming to work by the work schedule - per scheduled hour or per scheduled day (shift).",
+        "properties": {
+          "kind": {
+            "enum": [
+              "hour",
+              "shift"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "value"
+        ],
+        "title": "Attendance",
         "type": "object"
       },
       "AttendanceSpecialistStats": {
@@ -1951,6 +2162,12 @@
             "format": "date-time",
             "title": "Period Start",
             "type": "string"
+          },
+          "recount_accrued": {
+            "default": false,
+            "description": "Recount an accrued calculation; it becomes a draft again",
+            "title": "Recount Accrued",
+            "type": "boolean"
           }
         },
         "required": [
@@ -6291,6 +6508,105 @@
         "title": "CreateVisitPlanned",
         "type": "object"
       },
+      "Criterion-Input": {
+        "additionalProperties": false,
+        "description": "Met when the period's metric is above the threshold. Revenue is the base the pay is counted from\n(the employee's) or the quoted price after discounts of the completed visits (the salon's), in one currency.",
+        "properties": {
+          "above": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Above"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "metric": {
+            "enum": [
+              "revenue",
+              "services"
+            ],
+            "title": "Metric",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "employee",
+              "salon"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric",
+          "scope",
+          "above"
+        ],
+        "title": "Criterion",
+        "type": "object"
+      },
+      "Criterion-Output": {
+        "additionalProperties": false,
+        "description": "Met when the period's metric is above the threshold. Revenue is the base the pay is counted from\n(the employee's) or the quoted price after discounts of the completed visits (the salon's), in one currency.",
+        "properties": {
+          "above": {
+            "title": "Above",
+            "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "metric": {
+            "enum": [
+              "revenue",
+              "services"
+            ],
+            "title": "Metric",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "employee",
+              "salon"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric",
+          "scope",
+          "above"
+        ],
+        "title": "Criterion",
+        "type": "object"
+      },
       "CrmUsageOut": {
         "properties": {
           "active_clients": {
@@ -6396,6 +6712,39 @@
           "count"
         ],
         "title": "CurrencyMoneySlice",
+        "type": "object"
+      },
+      "DiscrepancyVisit": {
+        "properties": {
+          "accrued": {
+            "title": "Accrued",
+            "type": "number"
+          },
+          "change": {
+            "enum": [
+              "added",
+              "removed",
+              "changed"
+            ],
+            "title": "Change",
+            "type": "string"
+          },
+          "now": {
+            "title": "Now",
+            "type": "number"
+          },
+          "visit_id": {
+            "title": "Visit Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "visit_id",
+          "change",
+          "accrued",
+          "now"
+        ],
+        "title": "DiscrepancyVisit",
         "type": "object"
       },
       "DuplicateClientOut": {
@@ -14345,6 +14694,111 @@
         "title": "OnboardingUpdate",
         "type": "object"
       },
+      "Override-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "kind": {
+            "enum": [
+              "percent",
+              "fixed"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "service_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Id"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "kind",
+          "value"
+        ],
+        "title": "Override",
+        "type": "object"
+      },
+      "Override-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "kind": {
+            "enum": [
+              "percent",
+              "fixed"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "service_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Id"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "value"
+        ],
+        "title": "Override",
+        "type": "object"
+      },
       "OwnedSalonOut": {
         "description": "One of the owner's salons (N3); active = the one the owner works in now.",
         "properties": {
@@ -15006,6 +15460,61 @@
         "title": "PasswordSetupOut",
         "type": "object"
       },
+      "Pay-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "percent",
+              "fixed"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "kind",
+          "value"
+        ],
+        "title": "Pay",
+        "type": "object"
+      },
+      "Pay-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "percent",
+              "fixed"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "value"
+        ],
+        "title": "Pay",
+        "type": "object"
+      },
       "PaymentConnectLinkOut": {
         "properties": {
           "url": {
@@ -15241,6 +15750,97 @@
           "other_payments"
         ],
         "title": "PaymentStatisticsResponse",
+        "type": "object"
+      },
+      "PayrollSettingsIn": {
+        "description": "Only the fields sent change. A field sent as null is refused (the defaults are not validated).",
+        "properties": {
+          "materials_mode": {
+            "description": "none | full | commission",
+            "enum": [
+              "none",
+              "full",
+              "commission"
+            ],
+            "title": "Materials Mode",
+            "type": "string"
+          },
+          "tips_enabled": {
+            "description": "Show the tip field on visits and count tips in payroll",
+            "title": "Tips Enabled",
+            "type": "boolean"
+          },
+          "tips_share": {
+            "description": "The master's part of a tip, %",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Tips Share",
+            "type": "number"
+          }
+        },
+        "title": "PayrollSettingsIn",
+        "type": "object"
+      },
+      "PayrollSettingsOut": {
+        "properties": {
+          "materials_mode": {
+            "enum": [
+              "none",
+              "full",
+              "commission"
+            ],
+            "title": "Materials Mode",
+            "type": "string"
+          },
+          "tips_enabled": {
+            "title": "Tips Enabled",
+            "type": "boolean"
+          },
+          "tips_share": {
+            "title": "Tips Share",
+            "type": "number"
+          }
+        },
+        "required": [
+          "materials_mode",
+          "tips_enabled",
+          "tips_share"
+        ],
+        "title": "PayrollSettingsOut",
+        "type": "object"
+      },
+      "PayrollWarnings": {
+        "properties": {
+          "materials_currency": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Materials Currency",
+            "type": "array"
+          },
+          "payment_missing": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Payment Missing",
+            "type": "array"
+          },
+          "payment_review": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Payment Review",
+            "type": "array"
+          },
+          "rule_currency": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Rule Currency",
+            "type": "array"
+          }
+        },
+        "title": "PayrollWarnings",
         "type": "object"
       },
       "PlanOut": {
@@ -15846,6 +16446,19 @@
             ],
             "title": "Category"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Currency of price_per_unit; the salon's when left out",
+            "title": "Currency"
+          },
           "description": {
             "anyOf": [
               {
@@ -15970,6 +16583,10 @@
             "title": "Created At",
             "type": "string"
           },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
           "description": {
             "anyOf": [
               {
@@ -16063,6 +16680,7 @@
         },
         "required": [
           "name",
+          "currency",
           "id",
           "business_id",
           "created_at",
@@ -16397,6 +17015,18 @@
               }
             ],
             "title": "Category"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "description": {
             "anyOf": [
@@ -19954,6 +20584,223 @@
         "title": "RetentionMetricsResponse",
         "type": "object"
       },
+      "RuleApplied": {
+        "description": "F1.2b: the rule a count took - step is the planned scheme's criterion met (0 = the first), null - the default;\nmetric is that criterion's value in the period.",
+        "properties": {
+          "metric": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metric"
+          },
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "integer"
+          },
+          "rule_name": {
+            "title": "Rule Name",
+            "type": "string"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          }
+        },
+        "required": [
+          "rule_id",
+          "rule_name"
+        ],
+        "title": "RuleApplied",
+        "type": "object"
+      },
+      "RuleDefinition-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "attendance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Attendance-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "base_salary": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Base Salary"
+          },
+          "minimum": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Minimum"
+          },
+          "overrides": {
+            "items": {
+              "$ref": "#/components/schemas/Override-Input"
+            },
+            "maxItems": 500,
+            "title": "Overrides",
+            "type": "array"
+          },
+          "services": {
+            "$ref": "#/components/schemas/Pay-Input"
+          }
+        },
+        "required": [
+          "services"
+        ],
+        "title": "RuleDefinition",
+        "type": "object"
+      },
+      "RuleDefinition-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "attendance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Attendance-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "base_salary": {
+            "default": "0",
+            "title": "Base Salary",
+            "type": "string"
+          },
+          "minimum": {
+            "default": "0",
+            "title": "Minimum",
+            "type": "string"
+          },
+          "overrides": {
+            "items": {
+              "$ref": "#/components/schemas/Override-Output"
+            },
+            "maxItems": 500,
+            "title": "Overrides",
+            "type": "array"
+          },
+          "services": {
+            "$ref": "#/components/schemas/Pay-Output"
+          }
+        },
+        "required": [
+          "services"
+        ],
+        "title": "RuleDefinition",
+        "type": "object"
+      },
+      "RuleIn": {
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/RuleDefinition-Input"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "definition"
+        ],
+        "title": "RuleIn",
+        "type": "object"
+      },
+      "RuleOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/RuleDefinition-Output"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "definition",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "RuleOut",
+        "type": "object"
+      },
       "SalaryAdjustmentCreate": {
         "properties": {
           "amount": {
@@ -20087,6 +20934,30 @@
       },
       "SalaryCalculationDetail": {
         "properties": {
+          "accrued_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accrued At"
+          },
+          "accrued_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The total with adjustments when it was accrued",
+            "title": "Accrued Total"
+          },
           "adjustments": {
             "description": "Bonuses/penalties",
             "items": {
@@ -20298,6 +21169,17 @@
             "title": "Period Start",
             "type": "string"
           },
+          "rule_applied": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RuleApplied"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The rule the last count took; null - the employee's percent"
+          },
           "salary_period": {
             "anyOf": [
               {
@@ -20318,6 +21200,15 @@
               }
             ],
             "title": "Salary Period Id"
+          },
+          "status": {
+            "default": "draft",
+            "enum": [
+              "draft",
+              "accrued"
+            ],
+            "title": "Status",
+            "type": "string"
           },
           "total_revenue": {
             "default": 0.0,
@@ -20380,6 +21271,10 @@
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "warnings": {
+            "$ref": "#/components/schemas/PayrollWarnings",
+            "description": "Visits counted without a recorded payment or with one to review"
           }
         },
         "required": [
@@ -20396,6 +21291,30 @@
       },
       "SalaryCalculationOut": {
         "properties": {
+          "accrued_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accrued At"
+          },
+          "accrued_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The total with adjustments when it was accrued",
+            "title": "Accrued Total"
+          },
           "adjustments_total": {
             "default": 0.0,
             "description": "Sum of bonuses/penalties",
@@ -20591,6 +21510,17 @@
             "title": "Period Start",
             "type": "string"
           },
+          "rule_applied": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RuleApplied"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The rule the last count took; null - the employee's percent"
+          },
           "salary_period": {
             "anyOf": [
               {
@@ -20611,6 +21541,15 @@
               }
             ],
             "title": "Salary Period Id"
+          },
+          "status": {
+            "default": "draft",
+            "enum": [
+              "draft",
+              "accrued"
+            ],
+            "title": "Status",
+            "type": "string"
           },
           "total_revenue": {
             "default": 0.0,
@@ -20673,6 +21612,10 @@
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "warnings": {
+            "$ref": "#/components/schemas/PayrollWarnings",
+            "description": "Visits counted without a recorded payment or with one to review"
           }
         },
         "required": [
@@ -20716,6 +21659,145 @@
           }
         },
         "title": "SalaryCalculationUpdate",
+        "type": "object"
+      },
+      "SalaryDiscrepancies": {
+        "description": "F3a: what a recount would change against the accrual - per visit, and the total with adjustments.",
+        "properties": {
+          "accrued_total": {
+            "title": "Accrued Total",
+            "type": "number"
+          },
+          "changed": {
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "total_now": {
+            "title": "Total Now",
+            "type": "number"
+          },
+          "visits": {
+            "items": {
+              "$ref": "#/components/schemas/DiscrepancyVisit"
+            },
+            "title": "Visits",
+            "type": "array"
+          }
+        },
+        "required": [
+          "changed",
+          "accrued_total",
+          "total_now"
+        ],
+        "title": "SalaryDiscrepancies",
+        "type": "object"
+      },
+      "SalaryLineOut": {
+        "description": "F2: one own service of a completed visit in a payroll calculation.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "base": {
+            "description": "The service's part of what the visit was paid, or its price when marked",
+            "title": "Base",
+            "type": "number"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "percent",
+              "fixed"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "marks": {
+            "description": "payment_missing, payment_review, rule_currency",
+            "items": {
+              "type": "string"
+            },
+            "title": "Marks",
+            "type": "array"
+          },
+          "price": {
+            "title": "Price",
+            "type": "number"
+          },
+          "service_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Id"
+          },
+          "service_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Name"
+          },
+          "value": {
+            "description": "The percent, or the fixed sum per service",
+            "title": "Value",
+            "type": "number"
+          },
+          "visit_date": {
+            "format": "date-time",
+            "title": "Visit Date",
+            "type": "string"
+          },
+          "visit_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visit Id"
+          },
+          "visit_item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visit Item Id"
+          }
+        },
+        "required": [
+          "id",
+          "visit_date",
+          "currency",
+          "price",
+          "base",
+          "kind",
+          "value",
+          "amount"
+        ],
+        "title": "SalaryLineOut",
         "type": "object"
       },
       "SalaryPaymentCreate": {
@@ -21039,6 +22121,16 @@
             "title": "Id",
             "type": "integer"
           },
+          "materials_mode": {
+            "default": "none",
+            "enum": [
+              "none",
+              "full",
+              "commission"
+            ],
+            "title": "Materials Mode",
+            "type": "string"
+          },
           "period_end": {
             "format": "date-time",
             "title": "Period End",
@@ -21048,6 +22140,49 @@
             "format": "date-time",
             "title": "Period Start",
             "type": "string"
+          },
+          "revenue_basis": {
+            "default": "price",
+            "enum": [
+              "paid",
+              "price"
+            ],
+            "title": "Revenue Basis",
+            "type": "string"
+          },
+          "rule_snapshot": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Snapshot"
+          },
+          "scheme_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheme Id"
+          },
+          "tips_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tips Share"
           }
         },
         "required": [
@@ -21667,6 +22802,85 @@
           }
         },
         "title": "ScheduleExceptionUpdate",
+        "type": "object"
+      },
+      "SchemeIn": {
+        "properties": {
+          "kind": {
+            "default": "normal",
+            "enum": [
+              "normal",
+              "planned"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "rule_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Rule Id",
+            "type": "integer"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/Step-Input"
+            },
+            "maxItems": 20,
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "rule_id"
+        ],
+        "title": "SchemeIn",
+        "type": "object"
+      },
+      "SchemeOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "integer"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/Step-Output"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "rule_id",
+          "created_at"
+        ],
+        "title": "SchemeOut",
         "type": "object"
       },
       "SendMessagePlanned": {
@@ -23569,6 +24783,44 @@
           "lines"
         ],
         "title": "StatementOut",
+        "type": "object"
+      },
+      "Step-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "criterion": {
+            "$ref": "#/components/schemas/Criterion-Input"
+          },
+          "rule_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Rule Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rule_id",
+          "criterion"
+        ],
+        "title": "Step",
+        "type": "object"
+      },
+      "Step-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "criterion": {
+            "$ref": "#/components/schemas/Criterion-Output"
+          },
+          "rule_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Rule Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rule_id",
+          "criterion"
+        ],
+        "title": "Step",
         "type": "object"
       },
       "StockCountIn": {
@@ -27702,6 +28954,64 @@
           "monthly_visits"
         ],
         "title": "VisitStatisticsResponse",
+        "type": "object"
+      },
+      "VisitTipIn": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tip in the visit's currency; null - no tip",
+            "title": "Amount"
+          }
+        },
+        "required": [
+          "amount"
+        ],
+        "title": "VisitTipIn",
+        "type": "object"
+      },
+      "VisitTipOut": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "visit_id": {
+            "title": "Visit Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "visit_id"
+        ],
+        "title": "VisitTipOut",
         "type": "object"
       },
       "VisitUpdate": {
@@ -37465,6 +38775,122 @@
         ]
       }
     },
+    "/businesses/me/payroll-settings": {
+      "get": {
+        "operationId": "get_settings_businesses_me_payroll_settings_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The salon's payroll settings",
+        "tags": [
+          "businesses"
+        ]
+      },
+      "put": {
+        "operationId": "put_settings_businesses_me_payroll_settings_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Change the salon's payroll settings; only the fields sent",
+        "tags": [
+          "businesses"
+        ]
+      }
+    },
     "/businesses/me/public-booking": {
       "get": {
         "operationId": "get_public_booking_settings_businesses_me_public_booking_get",
@@ -42383,6 +43809,213 @@
         ]
       }
     },
+    "/employees/{employee_id}/payroll-schemes": {
+      "get": {
+        "operationId": "list_assignments_employees__employee_id__payroll_schemes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "employee_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Employee Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AssignmentOut"
+                  },
+                  "title": "Response List Assignments Employees  Employee Id  Payroll Schemes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The employee's payroll schemes by date",
+        "tags": [
+          "payroll"
+        ]
+      },
+      "post": {
+        "operationId": "create_assignment_employees__employee_id__payroll_schemes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "employee_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Employee Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignmentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Put the employee on a payroll scheme from a date",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/employees/{employee_id}/payroll-schemes/{assignment_id}": {
+      "delete": {
+        "operationId": "delete_assignment_employees__employee_id__payroll_schemes__assignment_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "employee_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Employee Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Assignment Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Remove a scheme assignment no counted period depends on",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
     "/employees/{employee_id}/salary/calculate": {
       "post": {
         "operationId": "calculate_employee_salary_employees__employee_id__salary_calculate_post",
@@ -42797,6 +44430,78 @@
         ]
       }
     },
+    "/employees/{employee_id}/salary/{salary_id}/accrue": {
+      "post": {
+        "operationId": "accrue_salary_employees__employee_id__salary__salary_id__accrue_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "employee_id",
+            "required": true,
+            "schema": {
+              "title": "Employee Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "salary_id",
+            "required": true,
+            "schema": {
+              "title": "Salary Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalaryCalculationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Accrue a draft salary calculation: keep its total and lines (F3a)",
+        "tags": [
+          "employees"
+        ]
+      }
+    },
     "/employees/{employee_id}/salary/{salary_id}/adjustments": {
       "get": {
         "operationId": "get_salary_adjustments_employees__employee_id__salary__salary_id__adjustments_get",
@@ -43045,6 +44750,154 @@
           }
         ],
         "summary": "Delete salary adjustment",
+        "tags": [
+          "employees"
+        ]
+      }
+    },
+    "/employees/{employee_id}/salary/{salary_id}/discrepancies": {
+      "get": {
+        "operationId": "salary_discrepancies_employees__employee_id__salary__salary_id__discrepancies_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "employee_id",
+            "required": true,
+            "schema": {
+              "title": "Employee Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "salary_id",
+            "required": true,
+            "schema": {
+              "title": "Salary Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalaryDiscrepancies"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "What a recount would change against the accrual, without saving (F3a)",
+        "tags": [
+          "employees"
+        ]
+      }
+    },
+    "/employees/{employee_id}/salary/{salary_id}/lines": {
+      "get": {
+        "operationId": "get_salary_lines_employees__employee_id__salary__salary_id__lines_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "employee_id",
+            "required": true,
+            "schema": {
+              "title": "Employee Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "salary_id",
+            "required": true,
+            "schema": {
+              "title": "Salary Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SalaryLineOut"
+                  },
+                  "title": "Response Get Salary Lines Employees  Employee Id  Salary  Salary Id  Lines Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The lines of a salary calculation: one per own service of a counted visit (F2)",
         "tags": [
           "employees"
         ]
@@ -43387,6 +45240,74 @@
           }
         ],
         "summary": "Update salary payment",
+        "tags": [
+          "employees"
+        ]
+      }
+    },
+    "/employees/{employee_id}/salary/{salary_id}/pdf": {
+      "get": {
+        "operationId": "get_salary_pdf_employees__employee_id__salary__salary_id__pdf_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "employee_id",
+            "required": true,
+            "schema": {
+              "title": "Employee Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "salary_id",
+            "required": true,
+            "schema": {
+              "title": "Salary Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "A salary calculation as a PDF (F4)",
         "tags": [
           "employees"
         ]
@@ -47205,6 +49126,753 @@
         "summary": "Connect Onboarding",
         "tags": [
           "payments"
+        ]
+      }
+    },
+    "/payroll/adjustment-templates": {
+      "get": {
+        "operationId": "list_templates_payroll_adjustment_templates_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdjustmentTemplateOut"
+                  },
+                  "title": "Response List Templates Payroll Adjustment Templates Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The salon's bonus and deduction templates (F3b)",
+        "tags": [
+          "payroll"
+        ]
+      },
+      "post": {
+        "operationId": "create_template_payroll_adjustment_templates_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdjustmentTemplateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdjustmentTemplateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Create a bonus or deduction template",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/payroll/adjustment-templates/{template_id}": {
+      "delete": {
+        "operationId": "archive_template_payroll_adjustment_templates__template_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Template Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Archive a bonus or deduction template",
+        "tags": [
+          "payroll"
+        ]
+      },
+      "put": {
+        "operationId": "update_template_payroll_adjustment_templates__template_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Template Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdjustmentTemplateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdjustmentTemplateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Change a bonus or deduction template",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/payroll/rules": {
+      "get": {
+        "operationId": "list_rules_payroll_rules_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RuleOut"
+                  },
+                  "title": "Response List Rules Payroll Rules Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The salon's payroll rules",
+        "tags": [
+          "payroll"
+        ]
+      },
+      "post": {
+        "operationId": "create_rule_payroll_rules_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Create a payroll rule",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/payroll/rules/{rule_id}": {
+      "delete": {
+        "operationId": "archive_rule_payroll_rules__rule_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Rule Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Archive a payroll rule no scheme uses",
+        "tags": [
+          "payroll"
+        ]
+      },
+      "put": {
+        "operationId": "update_rule_payroll_rules__rule_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Rule Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Change a payroll rule; periods already counted keep their snapshot",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/payroll/schemes": {
+      "get": {
+        "operationId": "list_schemes_payroll_schemes_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SchemeOut"
+                  },
+                  "title": "Response List Schemes Payroll Schemes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The salon's payroll schemes",
+        "tags": [
+          "payroll"
+        ]
+      },
+      "post": {
+        "operationId": "create_scheme_payroll_schemes_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchemeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Create a payroll scheme",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/payroll/schemes/{scheme_id}": {
+      "delete": {
+        "operationId": "archive_scheme_payroll_schemes__scheme_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scheme_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Scheme Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Archive a payroll scheme nobody is on",
+        "tags": [
+          "payroll"
+        ]
+      },
+      "put": {
+        "operationId": "update_scheme_payroll_schemes__scheme_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scheme_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Scheme Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchemeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Change a payroll scheme",
+        "tags": [
+          "payroll"
         ]
       }
     },
@@ -60733,6 +63401,145 @@
           }
         ],
         "summary": "Record an explicit charge, or a manual receipt/refund with its exact amount",
+        "tags": [
+          "visits"
+        ]
+      }
+    },
+    "/visits/{visit_id}/tip": {
+      "get": {
+        "operationId": "read_visit_tip_visits__visit_id__tip_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "visit_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Visit Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitTipOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The visit's tip (F1.1)",
+        "tags": [
+          "visits"
+        ]
+      },
+      "put": {
+        "operationId": "write_visit_tip_visits__visit_id__tip_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "visit_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Visit Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitTipIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitTipOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "Tips are off in the salon's payroll settings, or the visit has no currency."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Record or remove the visit's tip (F1.1)",
         "tags": [
           "visits"
         ]
