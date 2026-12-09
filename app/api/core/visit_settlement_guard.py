@@ -36,12 +36,15 @@ _FINANCIAL = (ServicePaymentAttempt, ServicePaymentEvent, ServicePaymentRefund, 
               VisitSettlementEntry)
 
 
-def settlement_reason(db: Session, visit_id: int, business_id: int | None) -> str | None:
+def settlement_reason(db: Session, visit_id: int, business_id: int | None, *,
+                      loyalty_spends_count: bool = True) -> str | None:
     """Visit NOWAIT -> every existing attempt NOWAIT -> current scalar evidence.
 
     All attempts participate, including closed ones that can still receive a late
     paid event. Reversals never subtract from the historical fact of a settlement.
     This is not CRM authorization; the caller supplies its already authorized scope.
+    A promo code (I6a) is a loyalty payment too. loyalty_spends_count=False leaves bonus and code payments
+    out - only for adding another loyalty payment under the shared cap.
     """
     try:
         with db.no_autoflush:
@@ -67,9 +70,11 @@ def settlement_reason(db: Session, visit_id: int, business_id: int | None) -> st
             refunds = exists(select(1).where(ServicePaymentRefund.attempt_id.in_(attempt_ids)))
             gifts = exists(select(1).where(GiftLedgerEntry.visit_id == visit_id, or_(
                 GiftLedgerEntry.entry_type == 'redeemed', GiftLedgerEntry.business_id.is_distinct_from(business_id))))
+            money_types = ('earned', 'spent') if loyalty_spends_count else ('earned',)
             loyalty = exists(select(1).where(LoyaltyTransaction.visit_id == visit_id, or_(
-                (LoyaltyTransaction.transaction_type.in_(('earned', 'spent')) & (
-                    (LoyaltyTransaction.points_amount != 0) | (func.coalesce(LoyaltyTransaction.cashback_amount, 0) != 0))),
+                (LoyaltyTransaction.transaction_type.in_(money_types) & (
+                    (LoyaltyTransaction.points_amount != 0) | (func.coalesce(LoyaltyTransaction.cashback_amount, 0) != 0)
+                    | LoyaltyTransaction.promo_code_id.is_not(None))),
                 LoyaltyTransaction.business_id.is_distinct_from(business_id),
                 LoyaltyTransaction.client_id.is_distinct_from(visit.client_id))))
             # an explicit charge or manual receipt/refund is a money fact too

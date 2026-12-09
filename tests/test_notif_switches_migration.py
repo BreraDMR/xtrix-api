@@ -27,7 +27,7 @@ def test_downgrade_refuses_to_drop_a_changed_switch(db, switches):
         with pytest.raises(DBAPIError):
             command.downgrade(config, "0094_visitor_push_tokens")
         with db.get_bind().connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0146_salon_plans"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0148_referrals"
     finally:
         db.rollback()
         command.upgrade(config, "head")

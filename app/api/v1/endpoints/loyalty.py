@@ -45,6 +45,10 @@ def _check_client(db: Session, user: User, client_id, locale: str, status: int =
     from app.api.core.permissions import check_client_access
     if client_id is not None and not check_client_access(db, user, client_id):
         raise HTTPException(status_code=status, detail=_("client_not_found" if status == 404 else "not_allowed", locale))
+def _check_referral(program_type, referral_cashback, locale: str) -> None:
+    # I6b: the referral reward is cashback, so a points-only program cannot pay it
+    if referral_cashback and program_type not in ("cashback", "hybrid"):
+        raise HTTPException(status_code=422, detail=_("referral_needs_cashback", locale))
 def _check_services(db: Session, service_ids, business_id: int, locale: str) -> None:
     # service_ids is a comma separated string - every id in it has to be one of our services
     if not service_ids:
@@ -70,6 +74,7 @@ def create_loyalty_program(
     existing = crud_loyalty.get_loyalty_program(db, business_id)
     if existing:
         raise HTTPException(status_code=400, detail=_("loyalty_program_already_exists", locale))
+    _check_referral(program.program_type, program.referral_cashback, locale)
     try:
         result = crud_loyalty.create_loyalty_program(db, program)
         logger.info(f"Created loyalty program {result.id} for business {business_id}")
@@ -99,6 +104,9 @@ def update_loyalty_program(
     program = crud_loyalty.get_loyalty_program(db, business_id)
     if not program:
         raise HTTPException(status_code=404, detail=_("loyalty_program_not_found", locale))
+    sent = program_update.model_dump(exclude_unset=True)
+    _check_referral(sent.get("program_type", program.program_type),
+                    sent["referral_cashback"] if "referral_cashback" in sent else program.referral_cashback, locale)
     try:
         result = crud_loyalty.update_loyalty_program(db, program, program_update)
         logger.info(f"Updated loyalty program {result.id} for business {business_id}")
