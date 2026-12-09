@@ -69,15 +69,17 @@ def test_the_google_link_must_be_a_web_address(client, salon):
 
 def test_a_completed_visit_gets_one_request_and_the_client_not_more_than_monthly(client, db, salon):
     bid = salon["business"]["id"]
-    _visit(client, salon, (utcnow() - timedelta(hours=4)).replace(microsecond=0))
-    _visit(client, salon, (utcnow() - timedelta(hours=5)).replace(microsecond=0), status="planned")
+    # one clock for the back-to-back visits: separate utcnow() calls drift apart under load and make them overlap
+    now = utcnow().replace(second=0, microsecond=0)
+    _visit(client, salon, now - timedelta(hours=4))
+    _visit(client, salon, now - timedelta(hours=5), status="planned")
     assert notification_tasks.queue_review_requests() == 1
     assert notification_tasks.queue_review_requests() == 0
     rows = _requests(db, bid)
     assert len(rows) == 1 and rows[0].recipient == "alpha.client@example.com" and rows[0].channel == "email"
 
     # another visit of the same client a few hours later: no second request within 30 days
-    _visit(client, salon, (utcnow() - timedelta(hours=3)).replace(microsecond=0))
+    _visit(client, salon, now - timedelta(hours=3))
     assert notification_tasks.queue_review_requests() == 0
 
 

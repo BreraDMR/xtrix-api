@@ -64,7 +64,9 @@ def test_staff_and_other_owners_cannot_rename(client, make_user, headers_for):
     assert client.get("/businesses/me", headers=h).json()["assistant_name"] is None
 
 
-@pytest.mark.parametrize("lang,name", [("ru", "Сашенька"), ("cz", "Saška"), ("en", "Sasha"), ("de", "Sasha"), (None, "Sasha")])
+# German and Polish have their own default names since J1 (api #61); an unknown language falls back to English
+@pytest.mark.parametrize("lang,name", [("ru", "Сашенька"), ("cz", "Saška"), ("en", "Sasha"), ("de", "Sascha"),
+                                       ("pl", "Sasza"), ("fr", "Sasha"), (None, "Sasha")])
 def test_default_name_by_language(lang, name):
     persona = effective_assistant(SimpleNamespace(assistant_name=None, assistant_gender="female"), lang)
     assert (persona.name, persona.gender, persona.is_default) == (name, "female", True)
