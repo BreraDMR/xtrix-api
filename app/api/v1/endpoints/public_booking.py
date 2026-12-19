@@ -35,6 +35,7 @@ from app.db.models.business import Business
 from app.db.models.public_booking import PublicBookingSettings
 from app.db.models.user import User
 from app.api.core import client_fields
+from app.api.core.booking_slots import free_slots, without_busy_resources
 from app.schemas.client_field import PublicClientFieldOut
 from app.schemas.public_booking import (
     PublicBookingCreate,
@@ -51,30 +52,6 @@ from app.schemas.public_booking import (
 
 router = APIRouter()
 settings_router = APIRouter()
-
-
-def _without_busy_resources(db: Session, services, timings, slots, first: date, last: date):
-    """Drop starts where a room or device the services take is full (H5)."""
-    from datetime import datetime, time as day_time
-
-    from app.api.core import resources
-    from app.api.core.availability import timing_offsets
-
-    fits = resources.slot_filter(
-        db, [service.id for service in services],
-        datetime.combine(first - timedelta(days=1), day_time.min), datetime.combine(last + timedelta(days=2), day_time.min),
-    )
-    if fits is None:
-        return slots
-    offsets = timing_offsets(timings)
-    return [
-        slot for slot in slots
-        if fits([
-            (service.id, slot.start + timedelta(minutes=offset), slot.start + timedelta(minutes=finish),
-             timing.buffer_before_minutes, timing.buffer_after_minutes)
-            for service, timing, (offset, finish) in zip(services, timings, offsets)
-        ])
-    ]
 
 
 def _resolve_published(db: Session, slug: str, locale: str) -> tuple[PublicBookingSettings, Business]:
@@ -245,16 +222,12 @@ def list_public_slots(
             raise HTTPException(status_code=404, detail=_("public_staff_unavailable", locale))
     master_ids = [person.id for person in people]
 
-    from app.api.core.booking_slots import free_slots
     # the endpoint's own clock, so a test can pin "now" here
     now = utcnow()
     first, last, slots = free_slots(db, business, service, people, date_from, last_requested, now=now)
     if last < first or not master_ids:
         return PublicSlotsOut(timezone=business.timezone, days=[])
 
-    slots = _without_busy_resources(db, [service], [ChainTiming(
-        service.duration_minutes, service.buffer_before_minutes or 0, service.buffer_after_minutes or 0,
-    )], slots, first, last)
     # a group class also offers the sessions already running with seats left (they hold their room)
     taken = {slot.start for slot in slots}
     slots = sorted(
@@ -365,7 +338,7 @@ def list_public_chain_slots(
         busy=busy,
         now=now,
     )
-    slots = _without_busy_resources(db, services, timings, slots, first, last)
+    slots = without_busy_resources(db, services, timings, slots, first, last)
 
     by_day: dict[date, list[PublicSlotOut]] = {
         first + timedelta(days=offset): []
@@ -409,7 +382,7 @@ def _item_master_slots(db, business, services, staff_ids, parallel, date_from, d
         now=now,
         choose=lambda ids, day: booking_service.least_loaded(ids, busy, day, business.timezone),
     )
-    slots = _without_busy_resources(db, services, booking_service.chain_timings(services, parallel), slots, first, last)
+    slots = without_busy_resources(db, services, booking_service.chain_timings(services, parallel), slots, first, last)
     by_day: dict[date, list[PublicSlotOut]] = {
         first + timedelta(days=offset): [] for offset in range((last - first).days + 1)
     }

@@ -44,7 +44,8 @@ def test_existing_salons_keep_every_feature_on(client, ab):
     # switching the registry on must not take anything away from a salon that never touched it
     a, _ = ab
     states = _states(client, a["headers"]).values()
-    assert all(item["enabled"] for item in states if not item["paid"])
+    # group classes are the one exception: off for everyone by decision 09.12, existing group services stay
+    assert {item["key"] for item in states if not item["paid"] and not item["enabled"]} == {"group_classes"}
     # a paid feature (C10 ai_admin) is new, off until the salon buys it - nothing was taken away
     assert not any(item["enabled"] for item in states if item["paid"])
     assert client.get("/loyalty/program", headers=a["headers"]).status_code != 403
@@ -182,6 +183,15 @@ def test_downgrade_refuses_while_a_salon_switched_something(db, client, ab):
     finally:
         db.rollback()
         command.upgrade(config, "head")
+
+
+def test_group_classes_are_off_until_a_salon_turns_them_on(client, ab):
+    # decision 09.12: beauty salons don't need them; the code and the data stay
+    a, _ = ab
+    listed = client.get("/businesses/me/features", headers=a["headers"]).json()
+    assert {f["key"]: f["enabled"] for f in listed}["group_classes"] is False
+    body = {"name": "Yoga", "price": 10, "duration_minutes": 60, "specialist_id": a["owner"].id, "capacity": 6}
+    assert client.post("/services/", json=body, headers=a["headers"]).status_code == 403
 
 
 def test_group_classes_off_keeps_new_services_to_one_seat(client, ab):

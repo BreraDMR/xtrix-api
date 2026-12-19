@@ -10,6 +10,7 @@ from app.ai.config import load_ai_config
 from app.ai.cooldown import CooldownBoard
 from app.ai.errors import AINotConfigured
 from app.ai.providers.anthropic import AnthropicAdapter
+from app.ai.providers.openai_compat import OpenAICompatAdapter
 from app.ai.providers.base import Message, ProviderError
 from app.ai.providers.cli import CLIAdapter
 from app.ai.router import build_router
@@ -64,6 +65,15 @@ def test_anthropic_errors_map_to_kinds(status, kind):
     with pytest.raises(ProviderError) as exc:
         adapter.complete(MSGS, model="m", json_schema=None, max_tokens=10, timeout=5)
     assert exc.value.kind == kind
+
+
+def test_a_reply_the_provider_rejects_as_json_is_not_our_bad_request():
+    # Groq's json mode answers 400 when the model itself wrote broken JSON: the slot is fine, only this reply is not
+    adapter = OpenAICompatAdapter("https://api.groq.com/openai/v1", "k", http=httpx.Client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(400, json={"error": {"code": "json_validate_failed", "failed_generation": "{oops"}}))))
+    with pytest.raises(ProviderError) as exc:
+        adapter.complete(MSGS, model="m", json_schema=None, max_tokens=10, timeout=5)
+    assert exc.value.kind == "bad_response"
 
 
 def test_anthropic_refusal_is_a_bad_response():

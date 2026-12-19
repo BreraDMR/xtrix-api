@@ -92,6 +92,9 @@ def error_from_response(response: httpx.Response) -> ProviderError:
         return ProviderError("auth", status=status, detail=detail)
     if status in (408, 409, 425) or status >= 500:
         return ProviderError("server", status=status, retry_after=retry_after, detail=detail)
+    if status == 400 and "json_validate_failed" in body:
+        # json mode: the model wrote broken JSON this time, the next request may be fine
+        return ProviderError("bad_response", status=status, detail=detail)
     return ProviderError("bad_request", status=status, detail=detail)
 
 

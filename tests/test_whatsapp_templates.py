@@ -13,7 +13,8 @@ from app.api.core.notification_transport import OutboundMessage, TwilioConfig, T
 from app.db.models.business_channel_account import BusinessChannelAccount
 from app.db.models.conversation import ConversationMessage
 from app.db.models.notification_outbox import NotificationOutbox
-from tests.test_multi_service import _ok
+# salon by import, not only by plugin: the waitlist tests have a salon of their own, and in a full run theirs can win
+from tests.test_multi_service import _ok, salon  # noqa: F401 - fixture
 from tests.test_twilio_webhooks import ACCOUNT, owner, twilio  # noqa: F401 - fixtures
 
 pytest_plugins = ["tests.test_multi_service"]
@@ -59,7 +60,7 @@ def test_the_platform_account_keeps_sending_text(twilio):  # noqa: F811
     assert twilio[-1][1]["Body"]
 
 
-def test_the_rendered_reminder_knows_the_window(client, db, salon):
+def test_the_rendered_reminder_knows_the_window(client, db, salon):  # noqa: F811
     visit = _ok(client.post('/visits/', headers=salon['headers'], json={
         'client_id': salon['client']['id'], 'specialist_id': salon['owner'].id, 'service_id': salon['first']['id'],
         'date_start': (salon['start'] + timedelta(days=1)).isoformat()}), 'visit')

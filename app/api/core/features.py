@@ -37,7 +37,8 @@ REGISTRY: dict[str, Feature] = {f.key: f for f in (
     Feature("reviews", default=True),
     Feature("visit_series", default=True),
     Feature("resources", default=True),
-    Feature("group_classes", default=True),
+    # decision 09.12: beauty salons don't need them, so off until a salon asks
+    Feature("group_classes", default=False),
     # C10, decision 06.12: a separate paid feature; off until the platform turns it on for a salon
     Feature("ai_admin", default=False, paid=True),
 )}
