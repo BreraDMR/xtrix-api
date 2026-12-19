@@ -1,4 +1,7 @@
-"""Compare saved service quotes with explicit expenses, without FX or cash claims."""
+"""Compare saved service quotes and product sales with explicit expenses, without FX or cash claims.
+
+Revenue stays the services only; product sales (I4) are a line of their own and count in the profit.
+"""
 from collections import defaultdict
 from decimal import Decimal, Inexact, Rounded, localcontext
 from math import isfinite
@@ -7,6 +10,7 @@ from sqlalchemy import Date, Integer, Numeric, String, and_, case, cast, func, l
 
 from app.db.models.expense import Expense
 from app.db.models.expense_category import ExpenseCategory
+from app.db.models.stock import ProductSale
 from app.db.models.visit import Visit
 from app.schemas.limits import ISO_4217
 
@@ -45,27 +49,30 @@ def _summary(groups):
         parts = units[unit]
         review = unit is None or any(row['valid_count'] != row['count'] for row in parts.values())
         cents = {}
-        for source in ['quote', 'expense']:
+        for source in ['quote', 'sale', 'expense']:
             row = parts.get(source)
             cents[source] = (None if unit is None or (row and row['valid_count'] != row['count'])
                              else int(row['total_cents'] or 0) if row else 0)
-        profit = (cents['quote'] - cents['expense'] if None not in cents.values() else None)
+        profit = (cents['quote'] + cents['sale'] - cents['expense'] if None not in cents.values() else None)
         margin = None
         if profit is not None:
             with localcontext() as context:
-                context.prec = max(32, len(str(abs(profit))) + len(str(abs(cents['quote']))) + 16)
+                earned = cents['quote'] + cents['sale']
+                context.prec = max(32, len(str(abs(profit))) + len(str(abs(earned))) + 16)
                 context.traps[Inexact] = False
                 context.traps[Rounded] = False
-                margin = _float(Decimal(profit) / Decimal(cents['quote']) * 100) if cents['quote'] > 0 else 0.0
+                margin = _float(Decimal(profit) / Decimal(earned) * 100) if earned > 0 else 0.0
         slices.append({'currency': unit, 'revenue': _money(cents['quote']) if cents['quote'] is not None else None,
+                       'product_sales': _money(cents['sale']) if cents['sale'] is not None else None,
                        'expenses': _money(cents['expense']) if cents['expense'] is not None else None,
                        'profit': _money(profit) if profit is not None else None, 'profit_margin': margin,
                        'quote_count': int(parts.get('quote', {}).get('count', 0)),
+                       'sale_count': int(parts.get('sale', {}).get('count', 0)),
                        'expense_count': int(parts.get('expense', {}).get('count', 0)), 'requires_review': review})
     single = slices[0] if len(slices) == 1 and not slices[0]['requires_review'] else None
     return {'currency': single['currency'] if single else None,
             **{key: _float(single[key]) if single else (0.0 if not slices else None)
-               for key in ['revenue', 'expenses', 'profit', 'profit_margin']},
+               for key in ['revenue', 'product_sales', 'expenses', 'profit', 'profit_margin']},
             'requires_review': bool(slices) and (single is None), 'by_currency': slices}
 
 
@@ -98,7 +105,15 @@ def get_profit_projection(db, business_id, date_from=None, date_to=None, include
             filters.append(Visit.date_start <= date_to)
         quotes = select(literal('quote'), unit, cast(Visit.date_start, Date()), empty_id,
                         empty_text, empty_text, empty_text, cents).where(*filters)
-        base = union_all(expenses, quotes).cte('stored_profit_rows')
+        unit, cents = _stored_money(ProductSale.total, ProductSale.currency)
+        filters = [ProductSale.business_id == business_id, ProductSale.voided_at.is_(None)]
+        if date_from is not None:
+            filters.append(ProductSale.sold_at >= date_from)
+        if date_to is not None:
+            filters.append(ProductSale.sold_at <= date_to)
+        sales = select(literal('sale'), unit, cast(ProductSale.sold_at, Date()), empty_id,
+                       empty_text, empty_text, empty_text, cents).where(*filters)
+        base = union_all(expenses, quotes, sales).cte('stored_profit_rows')
     else:
         base = expenses.cte('stored_profit_rows')
 

@@ -53,10 +53,12 @@ class ExpenseCategoryTotal(BaseModel):
 class ProfitCurrencySlice(BaseModel):
     currency: Optional[str] = None
     revenue: Optional[Decimal] = None
+    product_sales: Optional[Decimal] = None
     expenses: Optional[Decimal] = None
     profit: Optional[Decimal] = None
     profit_margin: Optional[float] = None
     quote_count: int
+    sale_count: int = 0
     expense_count: int
     requires_review: bool = False
 
@@ -70,6 +72,7 @@ class ProfitDay(BaseModel):
     by_currency: List[ProfitCurrencySlice] = Field(default_factory=list)
     date: date
     revenue: Optional[float] = None
+    product_sales: Optional[float] = Field(None, description="Products sold, not part of revenue but counted in the profit")
     expenses: Optional[float] = None
     profit: Optional[float] = None
 class ProfitReportResponse(BaseModel):
@@ -79,9 +82,10 @@ class ProfitReportResponse(BaseModel):
     by_currency: List[ProfitCurrencySlice] = Field(default_factory=list)
     period: ProfitReportPeriod
     revenue: Optional[float] = None
+    product_sales: Optional[float] = Field(None, description="Products sold, not part of revenue but counted in the profit")
     expenses: Optional[float] = None
     profit: Optional[float] = None
-    profit_margin: Optional[float] = Field(None, description="Profit as a percent of revenue, 0 when there is no revenue")
+    profit_margin: Optional[float] = Field(None, description="Profit as a percent of revenue and product sales, 0 when there are none")
     expenses_by_category: List[ExpenseCategoryTotal]
     daily: List[ProfitDay]
 from app.schemas.expense_category import ExpenseCategoryOut

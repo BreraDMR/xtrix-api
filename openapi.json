@@ -17193,6 +17193,17 @@
             ],
             "title": "Expenses"
           },
+          "product_sales": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Sales"
+          },
           "profit": {
             "anyOf": [
               {
@@ -17234,6 +17245,11 @@
               }
             ],
             "title": "Revenue"
+          },
+          "sale_count": {
+            "default": 0,
+            "title": "Sale Count",
+            "type": "integer"
           }
         },
         "required": [
@@ -17278,6 +17294,18 @@
               }
             ],
             "title": "Expenses"
+          },
+          "product_sales": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Products sold, not part of revenue but counted in the profit",
+            "title": "Product Sales"
           },
           "profit": {
             "anyOf": [
@@ -17381,6 +17409,18 @@
           "period": {
             "$ref": "#/components/schemas/ProfitReportPeriod"
           },
+          "product_sales": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Products sold, not part of revenue but counted in the profit",
+            "title": "Product Sales"
+          },
           "profit": {
             "anyOf": [
               {
@@ -17401,7 +17441,7 @@
                 "type": "null"
               }
             ],
-            "description": "Profit as a percent of revenue, 0 when there is no revenue",
+            "description": "Profit as a percent of revenue and product sales, 0 when there are none",
             "title": "Profit Margin"
           },
           "requires_review": {
