@@ -184,6 +184,15 @@ def test_downgrade_refuses_while_a_salon_switched_something(db, client, ab):
         command.upgrade(config, "head")
 
 
+def test_group_classes_are_off_until_a_salon_turns_them_on(client, ab):
+    # decision 09.12: beauty salons don't need them; the code and the data stay
+    a, _ = ab
+    listed = client.get("/businesses/me/features", headers=a["headers"]).json()
+    assert {f["key"]: f["enabled"] for f in listed}["group_classes"] is False
+    body = {"name": "Yoga", "price": 10, "duration_minutes": 60, "specialist_id": a["owner"].id, "capacity": 6}
+    assert client.post("/services/", json=body, headers=a["headers"]).status_code == 403
+
+
 def test_group_classes_off_keeps_new_services_to_one_seat(client, ab):
     a, _ = ab
     body = {"name": "Yoga", "price": 10, "duration_minutes": 60, "specialist_id": a["owner"].id, "capacity": 6}
