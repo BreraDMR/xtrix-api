@@ -208,6 +208,13 @@ cases:
     plan:
       summary: "Here are this month's revenue from completed visits and the no-shows, as Xtrix counted them."
 
+  - id: en-money-salary-to-pay
+    tags: [money, no-action]
+    text: "How much salary do we still have to pay out?"
+    expect: {no_actions: true}
+    plan:
+      summary: "This is what is left to pay by the saved payroll calculations. Periods not calculated yet are not included."
+
   - id: en-small-talk
     tags: [no-action]
     text: "Thanks, that's all for today"
