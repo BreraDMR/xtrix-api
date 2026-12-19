@@ -167,7 +167,9 @@ def _book(db: Session, business: Business, conversation: Conversation, args: dic
     if args.get("client_confirmed") is not True:
         raise ToolError("ask the client first and book only after their explicit yes")
     try:
-        local = datetime.strptime(str(args.get("start")), "%Y-%m-%dT%H:%M")
+        local = datetime.fromisoformat(str(args.get("start")))
+        if local.tzinfo is not None or "T" not in str(args.get("start")):
+            raise ValueError("not a salon-local time")
     except ValueError:
         raise ToolError("start must be YYYY-MM-DDTHH:MM in the salon's time") from None
     start = local.replace(tzinfo=salon_zone(business.timezone)).astimezone(timezone.utc)
@@ -371,7 +373,9 @@ def answer_from_pool(db: Session, conversation: Conversation, router, mode: str 
         except (ToolError, ValueError, TypeError) as exc:
             result = f"Error: {exc}"
         messages.append(Message("assistant", json.dumps(step.model_dump(exclude_defaults=True), ensure_ascii=False)))
-        messages.append(Message("user", f"[{marker}]\n{result}"))
+        # small models drift into the salon's language after a few results, so the rule goes along with each one
+        messages.append(Message("user", f"[{marker}]\n{result}\n\nNext JSON object. A reply to the client is in the "
+                                        "language of the client's last message."))
     logger.warning("AI administrator ran out of tool rounds for conversation %s", conversation.id)
     return None
 
