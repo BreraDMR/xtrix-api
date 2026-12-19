@@ -112,7 +112,7 @@ class Settings(BaseSettings):
     push_notifications_enabled: bool = False
     # optional: Expo accepts unauthenticated sends unless "enhanced security" is on for the project
     expo_push_access_token: SecretStr = SecretStr("")
-    # C10: the AI administrator in chats (Claude Opus); empty - no AI answers, the staff answer as before
+    # C10: the AI administrator in chats on Claude Opus; empty - it works on the LLM_* pool instead
     ai_admin_anthropic_api_key: SecretStr = SecretStr("")
     # the Xtrix service bot (one for the platform); without a token nothing is sent, without a secret no webhook
     telegram_bot_token: SecretStr = SecretStr("")

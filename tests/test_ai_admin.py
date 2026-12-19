@@ -171,10 +171,11 @@ def test_the_staff_sends_a_suggestion_as_it_is_or_edited(client, db, salon, make
     assert again.status_code == 409
 
 
-def test_without_a_key_the_conversation_stays_with_the_staff(client, db, salon, make_user, headers_for, monkeypatch, sent):
+def test_without_any_model_the_conversation_stays_with_the_staff(client, db, salon, make_user, headers_for, monkeypatch, sent):
     _switch_on(client, db, salon, make_user, headers_for, mode="auto")
     conversation = _inbound(db, salon)
     monkeypatch.setattr(chat_admin, "client_factory", lambda: None)
+    monkeypatch.setattr(chat_admin, "pool_factory", lambda: None)
     assert chat_admin.run_pending(db) == {"answered": 0}
     db.refresh(conversation)
     assert conversation.ai_pending_since is None
