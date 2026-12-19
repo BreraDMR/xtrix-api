@@ -132,3 +132,29 @@ def test_an_empty_pool_means_no_ai(monkeypatch):
     from app.ai.router import LLMRouter
     monkeypatch.setattr("app.ai.router.get_router", lambda: LLMRouter([]))
     assert chat_admin.pool_factory() is None
+
+
+def test_the_client_is_answered_in_their_language(client, db, salon, make_user, headers_for, pool, sent):  # noqa: F811
+    _switch_on(client, db, salon, make_user, headers_for)
+    _inbound(db, salon, "Здравствуйте")
+    fake = pool({"action": "list_services"}, {"action": "reply", "text": "Здравствуйте!"})
+    chat_admin.run_pending(db)
+    # small models slip into the salon's language after a few tool results, so each result repeats the rule
+    assert "language of the client's last message" in fake.requests[1].messages[-1].content
+
+
+def test_a_start_with_seconds_is_the_same_time(client, db, salon, make_user, headers_for, pool, sent):  # noqa: F811
+    _switch_on(client, db, salon, make_user, headers_for, mode="auto")
+    _inbound(db, salon, "Ano")
+    pool(_book_step(salon, start=f"{salon['local_day'].isoformat()}T10:00:00"), {"action": "reply", "text": "Hotovo"})
+    chat_admin.run_pending(db)
+    assert db.query(Visit).filter_by(business_id=salon["business"]["id"]).count() == 1
+
+
+def test_a_start_in_another_zone_is_refused(client, db, salon, make_user, headers_for, pool, sent):  # noqa: F811
+    _switch_on(client, db, salon, make_user, headers_for, mode="auto")
+    _inbound(db, salon, "Ano")
+    fake = pool(_book_step(salon, start=f"{salon['local_day'].isoformat()}T10:00:00Z"), {"action": "reply", "text": "Moment"})
+    chat_admin.run_pending(db)
+    assert db.query(Visit).filter_by(business_id=salon["business"]["id"]).count() == 0
+    assert "Error" in fake.requests[1].messages[-1].content
