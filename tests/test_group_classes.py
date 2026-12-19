@@ -13,6 +13,7 @@ from tests.test_public_booking_any_master import _two_masters
 
 def _yoga(client, salon, seats=3):
     owner = salon["owner"].id
+    _ok(client.put("/businesses/me/features/group_classes", headers=salon["headers"], json={"enabled": True}), "switch")
     return _ok(client.post("/services/", headers=salon["headers"], json={
         "name": "Yoga", "duration_minutes": 60, "price": 200, "capacity": seats,
         "specialist_id": owner, "specialist_ids": [owner],
