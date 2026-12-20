@@ -7,7 +7,7 @@ from typing import Optional
 
 from app.api.core.i18n import normalize_locale
 
-DEFAULT_NAMES = {"ru": "Сашенька", "cz": "Saška", "en": "Sasha"}
+DEFAULT_NAMES = {"ru": "Сашенька", "cs": "Saška", "en": "Sasha", "pl": "Sasza", "de": "Sascha"}
 GENDERS = ("female", "male", "neuter")
 DEFAULT_GENDER = "female"
 MAX_NAME = 30

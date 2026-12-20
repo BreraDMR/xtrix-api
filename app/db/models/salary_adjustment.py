@@ -1,6 +1,7 @@
-from sqlalchemy import CheckConstraint, Numeric, UniqueConstraint, Column, DateTime, Integer, Float, ForeignKey, String, Text
+from sqlalchemy import CheckConstraint, Numeric, UniqueConstraint, Column, DateTime, Integer, ForeignKey, String, Text
 from sqlalchemy.orm import relationship
 from app.db.base import Base
+from app.db.types import LegacyMoney
 from app.api.core.clock import utcnow
 class SalaryAdjustment(Base):
     __tablename__ = "salary_adjustments"
@@ -10,7 +11,7 @@ class SalaryAdjustment(Base):
     id = Column(Integer, primary_key=True, index=True)
     salary_calculation_id = Column(Integer, ForeignKey("salary_calculations.id", ondelete="CASCADE"), nullable=False, index=True)
     type = Column(String, nullable=False, index=True)  
-    amount = Column(Float, nullable=False)
+    amount = Column(LegacyMoney, nullable=False)
     description = Column(Text, nullable=True)
     created_by_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     created_at = Column(DateTime, default=utcnow, nullable=False)

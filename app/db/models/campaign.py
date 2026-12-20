@@ -32,6 +32,8 @@ class Campaign(Base):
         String(32), nullable=False, default="no_visits", server_default="no_visits"
     )
     inactive_days = Column(Integer, nullable=False, default=90, server_default="90")
+    # segment_kind client_filters: the client list's filters (D4)
+    audience_filters = Column(JSON, nullable=True)
     scheduled_at = Column(DateTime, nullable=True)
     status = Column(
         String(16), nullable=False, default="draft", server_default="draft", index=True

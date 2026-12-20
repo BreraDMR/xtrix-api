@@ -77,7 +77,7 @@ class ClientBase(BaseModel):
     contact_email: Optional[EmailStr] = None
     location_lat: Optional[float] = Field(None, ge=-90, le=90)
     location_lon: Optional[float] = Field(None, ge=-180, le=180)
-    language: ClientLanguage = Field("ru", description="Language of messages sent to the client: en, ru, cz")
+    language: ClientLanguage = Field("ru", description="Language of messages sent to the client: en, ru, cs, pl, de")
     @field_validator('gender')
     @classmethod
     def validate_gender(cls, v):
@@ -115,7 +115,7 @@ class ClientCreate(InputModel, ClientBase):
     owner_id: Optional[int] = None
     # left out = the salon's language (see client_language.default_client_language)
     language: Optional[ClientLanguage] = Field(
-        None, description="Language of messages sent to the client: en, ru, cz; empty = the salon's language")
+        None, description="Language of messages sent to the client: en, ru, cs, pl, de; empty = the salon's language")
     contacts: Optional[list[ClientContactIn]] = Field(
         None, max_length=8,
         description="Every phone (up to 5) and email (up to 3). When sent, it is the whole list and "

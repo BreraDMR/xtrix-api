@@ -18,7 +18,7 @@ Phone = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
 Email = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=255)]
 Note = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 Gender = Literal["male", "female", "other"]
-Language = Literal["en", "ru", "cz"]
+Language = Literal["en", "ru", "cs", "pl", "de"]
 
 
 class _Action(BaseModel):
@@ -132,8 +132,36 @@ class AddNote(_Action):
     text: Note
 
 
+Segment = Literal["new", "returning", "lost", "sleeping", "no_next_visit", "birthday_week", "vip", "no_show"]
+MessageText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+Subject = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+class SendMessage(_Action):
+    """A message from the salon (E1): to one named client, or to a ready segment as a campaign.
+
+    A named client is reached in an open chat with the salon's bot, otherwise by email; a segment
+    gets an email campaign and only clients who agreed to marketing receive it.
+    """
+    action: Literal["send_message"]
+    client_id: Optional[Id] = None
+    client_ref: Optional[Ref] = None
+    segment: Optional[Segment] = None
+    channel: Literal["auto", "email", "telegram"] = "auto"
+    subject: Optional[Subject] = None
+    text: MessageText
+
+    @model_validator(mode="after")
+    def _recipients(self):
+        _one_of(self, "client_id", "client_ref", "segment")
+        if self.segment is not None and self.channel == "telegram":
+            raise ValueError("a segment is sent by email")
+        return self
+
+
 Action = Annotated[
-    Union[FindClient, CreateClient, UpdateClient, FindFreeSlot, CreateVisit, RescheduleVisit, CancelVisit, AddNote],
+    Union[FindClient, CreateClient, UpdateClient, FindFreeSlot, CreateVisit, RescheduleVisit, CancelVisit, AddNote,
+          SendMessage],
     Field(discriminator="action"),
 ]
 

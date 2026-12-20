@@ -18,6 +18,7 @@ from app.db.models.service import Service
 from app.db.models.user import User
 from app.db.models.work_schedule import WorkSchedule
 from app.schemas.onboarding import OnboardingPersona, OnboardingStep, OnboardingStepKey
+from app.api.core.permissions import owner_staff_clause
 
 ONBOARDING_VERSION = 1
 ONBOARDING_TOUR_VERSION = 1
@@ -57,7 +58,7 @@ def _active_employee_ids(db: Session, owner_id: int) -> list[int]:
         db.query(Employee.employee_user_id)
         .join(User, Employee.employee_user_id == User.id)
         .filter(
-            Employee.business_owner_id == owner_id,
+            owner_staff_clause(owner_id),
             Employee.is_active.is_(True),
             User.deleted_at.is_(None),
         )

@@ -1,5 +1,5 @@
 from typing import Optional
-from app.schemas.limits import MAX_MONEY
+from app.schemas.limits import MAX_MONEY, Currency
 from pydantic import ConfigDict, BaseModel, Field, field_validator
 from app.schemas.datetimes import UtcDatetime
 from app.schemas.base import InputModel
@@ -10,6 +10,7 @@ class ProductBase(BaseModel):
     quantity: float = Field(default=0.0, ge=0, le=MAX_MONEY)
     min_quantity: float = Field(default=0.0, ge=0, le=MAX_MONEY)
     price_per_unit: Optional[float] = Field(None, ge=0, le=MAX_MONEY)
+    currency: Optional[Currency] = Field(None, description="Currency of price_per_unit; the salon's when left out")
     category: Optional[str] = Field(None, max_length=100)
     barcode: Optional[str] = Field(None, max_length=100)
     supplier: Optional[str] = Field(None, max_length=255)
@@ -31,6 +32,7 @@ class ProductUpdate(InputModel):
     quantity: Optional[float] = Field(None, ge=0, le=MAX_MONEY)
     min_quantity: Optional[float] = Field(None, ge=0, le=MAX_MONEY)
     price_per_unit: Optional[float] = Field(None, ge=0, le=MAX_MONEY)
+    currency: Optional[Currency] = None
     category: Optional[str] = Field(None, max_length=100)
     barcode: Optional[str] = Field(None, max_length=100)
     supplier: Optional[str] = Field(None, max_length=255)
@@ -45,6 +47,7 @@ class ProductUpdate(InputModel):
         return v.strip() or None
 class ProductOut(ProductBase):
     id: int
+    currency: str
     business_id: int
     created_at: UtcDatetime
     updated_at: UtcDatetime

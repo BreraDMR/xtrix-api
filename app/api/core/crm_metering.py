@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.api.core.clock import utcnow
 from app.db.models.usage_counter import UsageCounter
 from app.db.models.visit import Visit
+from app.api.core.permissions import salon_owner_clause
 
 CRM_METERING_POLICY_VERSION = "2026-10-visits-v2"
 
@@ -140,8 +141,12 @@ def enforce_visit_quota(db: Session, business_id: Optional[int], specialist_id: 
     if not settings.pilot_mode_enabled:
         return
     if business_id is not None:
-        payer = db.query(User).filter(User.business_id == business_id, User.deleted_at.is_(None),
-                                     User.role.in_(["business_owner", "admin"])).order_by(User.id).first()
+        # the super owner pays for the salon (I0); co-owners only if the salon has none
+        from app.api.core.permissions import super_owner_id
+        boss_id = super_owner_id(db, business_id)
+        payer = db.query(User).filter(salon_owner_clause(business_id), User.deleted_at.is_(None),
+                                     User.role.in_(["business_owner", "admin"])).order_by(
+                                         (User.id == (boss_id or 0)).desc(), User.id).first()
     else:
         specialist = db.get(User, specialist_id)
         payer_id = crud_subscription.subscription_payer_id(db, specialist) if specialist else None

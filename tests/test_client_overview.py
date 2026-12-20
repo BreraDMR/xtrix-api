@@ -119,7 +119,8 @@ def test_overview_does_not_query_per_visit(client, make_user, headers_for, db):
     ten_visits = _count_selects(db, call)
 
     assert ten_visits == two_visits, f"overview grew from {two_visits} to {ten_visits} selects"
-    assert ten_visits <= 10
+    # 11: one select more than before co-owners - the salon's super owner, once per request (I0)
+    assert ten_visits <= 11
     assert len(_overview(client, h, salon)["recent_visits"]) == 10
 
 

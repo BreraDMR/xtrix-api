@@ -55,7 +55,9 @@ class EmployeeUpdate(InputModel):
     base_salary: Optional[float] = Field(None, ge=0.0, le=MAX_MONEY)
     is_active: Optional[bool] = None
     notes: Optional[str] = Field(None, max_length=5000)
+    role: Optional[str] = Field(None, max_length=40, description='A ready role ("admin", "master", "accountant", "readonly"), "custom:<id>" of a salon role, or null for the old flags (I1)')
 class EmployeeOut(EmployeeBase):
+    role: Optional[str] = None
     base_salary_currency: Optional[str] = None
     base_salary_exact: Optional[Decimal] = None
     id: int

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, Body, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Body, Query
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core.i18n import _
@@ -7,7 +7,7 @@ from app.api.core.logger import get_logger, mask_email, mask_phone
 from app.api.core.security import (
     verify_refresh_token, create_access_token, create_refresh_token, get_password_hash, verify_password,
 )
-from app.api.core import login_guard, password_reset_email
+from app.api.core import login_guard, notification_worker, password_reset_email
 from app.api.core.pagination import MAX_PAGE, PaginationParams, PaginatedResponse
 from fastapi.responses import JSONResponse
 from app.api.core.login_guard import LoginThrottled
@@ -78,17 +78,22 @@ def create_user(
 def login(
     request: Request,
     credentials: UserLogin,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(deps.get_db),
     locale: str = Depends(deps.get_locale),
 ):
     logger.info(f"Login attempt: email={mask_email(credentials.email)}, phone={mask_phone(credentials.phone)}, has_2fa_token={credentials.totp_token is not None}")
     try:
-        result = crud_user.authenticate(db, credentials, credentials.totp_token, ip=client_ip(request))
+        queued: list[str] = []
+        result = crud_user.authenticate(db, credentials, credentials.totp_token, ip=client_ip(request), queued=queued)
         access_token_or_none, requires_2fa_flag = result
         if access_token_or_none is None:
             if requires_2fa_flag:  
                 logger.info(f"Login requires 2FA: email={mask_email(credentials.email)}, phone={mask_phone(credentials.phone)}")
-                return LoginResponse(requires_2fa=True)
+                if queued:
+                    background_tasks.add_task(notification_worker.deliver_detached, queued)
+                second = "telegram" if requires_2fa_flag == "telegram" else "totp"
+                return LoginResponse(requires_2fa=True, second_factor=second)
             else:
                 logger.warning(f"Failed login attempt: email={mask_email(credentials.email)}, phone={mask_phone(credentials.phone)}, ip={request.client.host if request.client else 'unknown'}")
                 raise HTTPException(status_code=401, detail=_("invalid_credentials", locale))

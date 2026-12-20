@@ -5,6 +5,7 @@ the master's row is locked before the slot is checked again. Two taps on "Book" 
 produce at most one visit, while a changed body with the same key is rejected.
 """
 import hashlib
+from dataclasses import replace
 import json
 from datetime import date, datetime, time, timedelta, timezone
 
@@ -18,11 +19,15 @@ from app.api.core.availability import (
     booking_window,
     chain_start_available,
     collect_slots,
+    pick_item_masters,
+    timing_offsets,
     salon_zone,
 )
 from app.api.core.clock import utcnow
 from app.api.core import attendance, campaign_service, notification_events, service_payment_service as payments, visit_currency
-from app.api.core.visit_chain import apply_chain, service_line, total_minutes
+from app.api.core.visit_chain import (
+    ChainError, apply_chain, group_key, layout, service_line, spans_for, total_minutes,
+)
 from app.api.crud import crud_public_booking
 from app.db.models.public_booking import PublicBookingRequest
 from app.db.models.business import Business
@@ -171,7 +176,11 @@ def _chain_is_free(db: Session, business, services, staff_id: int, start) -> boo
 
 
 def snapshot_chain_is_free(db: Session, business, lines, start, exclude_visit_id=None) -> bool:
-    """Use the booked durations and buffers when moving an existing appointment."""
+    """Use the booked durations and buffers when moving an existing appointment.
+
+    A group class may join the session already running at ``start`` (its seats are checked on write).
+    """
+    session = group_key(lines[0], start) if len(lines) == 1 else None
     zone = salon_zone(business.timezone)
     local_start = start.replace(tzinfo=timezone.utc).astimezone(zone)
     local_end = (
@@ -187,12 +196,11 @@ def snapshot_chain_is_free(db: Session, business, lines, start, exclude_visit_id
         return False
     schedules, exceptions, blocks, busy = crud_public_booking.availability_sources(
         db, sorted({line.specialist_id for line in lines}), first, last, business.timezone,
-        exclude_visit_id=exclude_visit_id,
+        exclude_visit_id=exclude_visit_id, ignore_group_key=session,
     )
-    cursor = start
-    for line in lines:
+    for line, (offset, _end) in zip(lines, layout(lines)):
         if not chain_start_available(
-            start=cursor,
+            start=start + timedelta(minutes=offset),
             timings=[ChainTiming(line.duration_minutes, line.buffer_before_minutes, line.buffer_after_minutes)],
             timezone_name=business.timezone,
             schedules=schedules, exceptions=exceptions, blocks=blocks, busy=busy,
@@ -200,8 +208,64 @@ def snapshot_chain_is_free(db: Session, business, lines, start, exclude_visit_id
             lead_time_minutes=business.booking_lead_time_minutes,
         ):
             return False
-        cursor += timedelta(minutes=line.duration_minutes)
-    return True
+    from app.api.core import resources
+    return resources.check(db, spans_for(lines, start), exclude_visit_id=exclude_visit_id, lock=False,
+                           group_key=session)
+
+
+def item_candidates(db: Session, business_id: int, services, staff_ids) -> list[list[int]]:
+    """Who may do each item: the named master (who must do that service) or everyone who does it."""
+    out = []
+    for service, staff_id in zip(services, staff_ids):
+        masters = crud_public_booking.public_service_master_ids(db, business_id, service)
+        if staff_id:
+            if staff_id not in masters:
+                raise StaffUnavailable()
+            out.append([staff_id])
+        else:
+            out.append(sorted(masters))
+    return out
+
+
+def chain_timings(services, parallel=None) -> list[ChainTiming]:
+    flags = parallel or [False] * len(services)
+    return [
+        ChainTiming(service.duration_minutes, service.buffer_before_minutes or 0, service.buffer_after_minutes or 0,
+                    bool(flag))
+        for service, flag in zip(services, flags)
+    ]
+
+
+def pick_for_items(db: Session, business, services, item_masters, start, parallel=None) -> list[int] | None:
+    """Under the locks: a free master per item, the least loaded one where the guest left it open."""
+    zone = salon_zone(business.timezone)
+    local_start = start.replace(tzinfo=timezone.utc).astimezone(zone)
+    timings = chain_timings(services, parallel)
+    local_end = (start + timedelta(minutes=max(end for _start, end in timing_offsets(timings)))).replace(
+        tzinfo=timezone.utc).astimezone(zone)
+    first, last, _today = booking_window(
+        local_start.date(), local_end.date(), business.timezone, business.booking_horizon_days,
+    )
+    if (first, last) != (local_start.date(), local_end.date()):
+        return None
+    schedules, exceptions, blocks, busy = crud_public_booking.availability_sources(
+        db, sorted({staff_id for ids in item_masters for staff_id in ids}), first, last, business.timezone,
+    )
+    picked = pick_item_masters(
+        start=start, timings=timings, item_masters=item_masters, timezone_name=business.timezone,
+        schedules=schedules, exceptions=exceptions, blocks=blocks, busy=busy,
+        lead_time_minutes=business.booking_lead_time_minutes,
+        choose=lambda ids, day: least_loaded(ids, busy, day, business.timezone),
+    )
+    if picked is None:
+        return None
+    from app.api.core import resources
+    spans = [
+        (service.id, start + timedelta(minutes=offset), start + timedelta(minutes=finish), timing.buffer_before_minutes,
+         timing.buffer_after_minutes)
+        for service, timing, (offset, finish) in zip(services, timings, timing_offsets(timings))
+    ]
+    return picked if resources.check(db, spans, lock=False) else None
 
 
 def _common_masters(db: Session, business_id: int, services) -> set[int]:
@@ -236,12 +300,19 @@ def submit_booking(
     ]
     if any(service is None for service in services):
         raise ServiceUnavailable()
-    masters = _common_masters(db, business.id, services)
-    if payload.staff_id is not None:
-        if payload.staff_id not in masters:
+    per_item = payload.staff_ids is not None
+    if per_item:
+        # a master per item: the named one, or anyone who does that service
+        item_masters = item_candidates(db, business.id, services, payload.staff_ids)
+        candidate_ids = sorted({staff_id for ids in item_masters for staff_id in ids})
+        if not all(item_masters):
+            raise StaffUnavailable()
+    elif payload.staff_id is not None:
+        if payload.staff_id not in _common_masters(db, business.id, services):
             raise StaffUnavailable()
         candidate_ids = [payload.staff_id]
     else:
+        masters = _common_masters(db, business.id, services)
         # no master chosen: anyone who does this service may get it, decided under the locks below
         candidate_ids = sorted(masters)
         if not candidate_ids:
@@ -297,17 +368,36 @@ def submit_booking(
     if any(service is None for service in services):
         db.rollback()
         raise ServiceUnavailable()
-    masters = _common_masters(db, business.id, services)
-    locked = [person for person in locked if person.id in masters]
-    if not locked:
-        db.rollback()
-        raise StaffUnavailable()
+    if per_item:
+        try:
+            item_masters = item_candidates(db, business.id, services, payload.staff_ids)
+        except StaffUnavailable:
+            db.rollback()
+            raise
+        live = {person.id for person in locked}
+        item_masters = [[staff_id for staff_id in ids if staff_id in live] for ids in item_masters]
+        if not all(item_masters):
+            db.rollback()
+            raise StaffUnavailable()
+    else:
+        masters = _common_masters(db, business.id, services)
+        locked = [person for person in locked if person.id in masters]
+        if not locked:
+            db.rollback()
+            raise StaffUnavailable()
     currency = visit_currency.currency_for_catalog(currency, business.id, services)
 
     start = payload.start
     if start.tzinfo is not None:
         start = start.astimezone(timezone.utc).replace(tzinfo=None)
-    if payload.staff_id is not None:
+    if per_item:
+        # checked item by item now that nobody else can book these masters until we commit
+        picked = pick_for_items(db, business, services, item_masters, start, payload.parallel)
+        if picked is None:
+            db.rollback()
+            raise SlotUnavailable()
+        staff = next(person for person in locked if person.id == picked[0])
+    elif payload.staff_id is not None:
         staff = locked[0]
         if not _chain_is_free(db, business, services, staff.id, start):
             db.rollback()
@@ -319,7 +409,12 @@ def submit_booking(
             db.rollback()
             raise SlotUnavailable()
         staff = next(person for person in locked if person.id == chosen)
-    lines = [service_line(service, staff.id) for service in services]
+    item_staff = picked if per_item else [staff.id] * len(services)
+    flags = payload.parallel or [False] * len(services)
+    lines = [
+        replace(service_line(service, staff_id), parallel=bool(flag))
+        for service, staff_id, flag in zip(services, item_staff, flags)
+    ]
 
     client = crud_public_booking.find_or_create_client(
         db, business.id, staff.id, payload, language, secondary_phone=secondary_phone
@@ -333,8 +428,17 @@ def submit_booking(
         business_id=business.id,
         currency_snapshot=currency,
         status="planned",
+        source="online",
+        utm_source=payload.utm_source,
+        utm_medium=payload.utm_medium,
+        utm_campaign=payload.utm_campaign,
     )
-    apply_chain(visit, lines, start)
+    try:
+        apply_chain(visit, lines, start, db=db)
+    except ChainError:
+        # a room or device the services need was taken meanwhile
+        db.rollback()
+        raise SlotUnavailable()
     db.add(visit)
     db.flush()
 

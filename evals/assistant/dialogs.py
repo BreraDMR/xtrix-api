@@ -44,7 +44,7 @@ from evals.assistant import fixture as F
 
 DIALOGS_FILE = Path(__file__).resolve().parent / "dialog_cases" / "dialogs.yaml"
 TZ = ZoneInfo(F.FIXTURE_TZ)
-WRITES = {"create_client", "update_client", "create_visit", "reschedule_visit", "cancel_visit", "add_note"}
+WRITES = {"create_client", "update_client", "create_visit", "reschedule_visit", "cancel_visit", "add_note", "send_message"}
 CONFIRM = "!confirm"
 OUTCOME_KEYS = {"ask", "created", "cancelled", "moved", "unchanged", "nothing_proposed"}
 

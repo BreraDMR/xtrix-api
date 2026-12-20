@@ -81,7 +81,7 @@ def test_capture_link_requires_configured_bare_origin_before_issue(db,mail_world
 
 
 @pytest.mark.parametrize('environment',['test','development'])
-@pytest.mark.parametrize('locale,subject',[('en','Xtrix email change'),('ru','Смена почты Xtrix'),('cz','Změna e-mailu Xtrix'),('unknown','Xtrix email change')])
+@pytest.mark.parametrize('locale,subject',[('en','Xtrix email change'),('ru','Смена почты Xtrix'),('cs','Změna e-mailu Xtrix'),('unknown','Xtrix email change')])
 def test_local_text_uses_only_new_purpose_and_fragment_not_query(db,mail_world,monkeypatch,environment,locale,subject):
     monkeypatch.setattr(settings,'environment',environment)
     monkeypatch.setattr(settings,'frontend_url','https://visitor.example/')

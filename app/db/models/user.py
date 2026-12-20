@@ -33,7 +33,7 @@ class User(Base):
     visits = relationship("Visit", back_populates="specialist", lazy="dynamic")
     refresh_tokens = relationship("RefreshToken", back_populates="user", lazy="dynamic", cascade="all,delete")
     client_relations = relationship("ClientSpecialistRelation", back_populates="specialist", lazy="dynamic", cascade="all,delete")
-    business = relationship("Business", back_populates="users", lazy="select")
+    business = relationship("Business", back_populates="users", lazy="select", foreign_keys=[business_id])
     employer = relationship("User", remote_side=[id], foreign_keys=[employer_id], lazy="select")  
     employees = relationship("User", foreign_keys=[employer_id], lazy="dynamic", overlaps="employer")  
     preferences = relationship("UserPreferences", back_populates="user", uselist=False, cascade="all,delete-orphan")

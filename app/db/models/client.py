@@ -33,7 +33,8 @@ class Client(Base):
     owner = relationship("User", foreign_keys=[owner_id], back_populates="clients", lazy="select")  
     visits = relationship("Visit", back_populates="client", lazy="dynamic", cascade="all,delete")
     specialist_relations = relationship("ClientSpecialistRelation", back_populates="client", lazy="dynamic", cascade="all,delete")
-    business_relations = relationship("ClientBusinessRelation", back_populates="client", lazy="dynamic", cascade="all,delete")
+    business_relations = relationship("ClientBusinessRelation", back_populates="client", lazy="dynamic", cascade="all,delete",
+                                      foreign_keys="ClientBusinessRelation.client_id")
     notes = relationship("ClientNote", back_populates="client", lazy="dynamic", cascade="all,delete")
     medical_profile = relationship("MedicalProfile", back_populates="client", uselist=False, cascade="all,delete")  
     # primary first, then in the order they were added; selectin so lists don't do a query per card

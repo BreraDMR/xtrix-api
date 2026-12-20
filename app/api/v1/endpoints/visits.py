@@ -8,6 +8,7 @@ from app.api.core import visit_settlement_guard
 from datetime import datetime, timedelta, time
 from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Path
+from app.api.core.section_access import require_section
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core import attendance, audit_service, client_contacts
@@ -25,6 +26,7 @@ from app.api.core.visit_chain import ChainError
 from app.db.models.service import Service
 from app.db.models.user import User
 from app.schemas.visit import VisitCreate, VisitOut, VisitUpdate
+from app.schemas.visit_tip import VisitTipIn, VisitTipOut
 from app.api.core.clock import utcnow
 from app.api.middleware.rate_limit import limiter, EXPORT_LIMIT
 router = APIRouter()
@@ -44,7 +46,7 @@ def _visit_response(visit, include_financials: bool):
 
 
 def _chain_error(exc: ChainError, locale: str):
-    status = 409 if exc.code == "time_slot_taken" else 422
+    status = 409 if exc.code in ("time_slot_taken", "resource_busy", "group_full") else 422
     raise HTTPException(
         status_code=status,
         detail={"code": exc.code, "message": _(exc.code, locale)},
@@ -346,7 +348,7 @@ def _export_visits(db, current_user, locale, *, client_id, specialist_id, date_f
         date_from=date_from, date_to=date_to, include_deleted=False, include_archived=False, **filters,
     )
     return visits
-@router.get("/export/csv")
+@router.get("/export/csv", dependencies=[Depends(require_section("export"))])
 @limiter.limit(EXPORT_LIMIT)
 def export_visits_csv(
     request: Request,
@@ -369,7 +371,7 @@ def export_visits_csv(
     include_financials = can_view_financials(current_user, db)
     export_data = prepare_visit_export_data([_visit_response(v, include_financials) for v in visits])
     return export_to_csv(export_data, filename="visits_export.csv")
-@router.get("/export/excel")
+@router.get("/export/excel", dependencies=[Depends(require_section("export"))])
 @limiter.limit(EXPORT_LIMIT)
 def export_visits_excel(
     request: Request,
@@ -484,6 +486,14 @@ def update_visit(
             result.loyalty_warning = _("visit_loyalty_review_required", locale)
             if isinstance(e, CashbackError):
                 result.loyalty_warning += " " + _(e.reason, locale)
+        try:
+            # I6b: a referred client's first completed visit pays whoever brought them
+            from app.api.core import referrals
+            referrals.reward_on_completion(db, result)
+        except Exception as e:
+            from app.api.core.logger import logger
+            db.rollback()
+            logger.error(f"Error paying the referral reward for visit {result.id}: {e}")
     released = getattr(result, '_released_slots', ())
     if released:
         try:
@@ -831,6 +841,46 @@ def read_visit_loyalty_price(request: Request, visit_id: int = Path(gt=0),
     if result.requires_review:
         response.message = _("loyalty_payment_history_review", locale)
     return response
+
+
+def _tip_out(visit):
+    return VisitTipOut(visit_id=visit.id, currency=visit.currency_snapshot,
+                       amount=None if visit.tip_amount is None else float(visit.tip_amount))
+
+
+@price_router.get('/{visit_id}/tip', response_model=VisitTipOut, summary="The visit's tip (F1.1)")
+@limiter.limit('60/minute')
+def read_visit_tip(request: Request, visit_id: int = Path(gt=0), db: Session = Depends(deps.get_db),
+                   current_user: User = Depends(deps.role_required('admin', 'business_owner', 'specialist', 'employee')),
+                   locale: str = Depends(deps.get_locale)):
+    return _tip_out(_price_target(db, current_user, visit_id, locale))
+
+
+@price_router.put('/{visit_id}/tip', response_model=VisitTipOut, summary="Record or remove the visit's tip (F1.1)",
+                  responses={409: {'description': "Tips are off in the salon's payroll settings, or the visit has no currency."}})
+@limiter.limit('30/minute')
+def write_visit_tip(request: Request, payload: VisitTipIn, visit_id: int = Path(gt=0),
+                    db: Session = Depends(deps.get_db),
+                    current_user: User = Depends(deps.role_required('admin', 'business_owner', 'specialist', 'employee')),
+                    locale: str = Depends(deps.get_locale)):
+    from decimal import Decimal
+    from app.db.models.business import Business
+    from app.db.models.visit import Visit
+    target = _price_target(db, current_user, visit_id, locale)
+    salon = db.get(Business, target.business_id) if target.business_id else None
+    if salon is None or not salon.tips_enabled:
+        raise _correction_error('tips_disabled', locale)
+    visit = db.query(Visit).filter(Visit.id == target.id).populate_existing().with_for_update().one()
+    value = None if payload.amount is None else Decimal(str(payload.amount)).quantize(Decimal('.01'))
+    if value is not None and visit.currency_snapshot is None:
+        raise _correction_error('tip_currency_unknown', locale)
+    visit.tip_amount = value
+    audit_service.record_event(db, action='visit.tip_changed', entity_type='visit', entity_id=visit.id,
+                               business_id=visit.business_id, actor=current_user,
+                               changes={'tip_amount': value, 'currency': visit.currency_snapshot},
+                               request_id=audit_service.request_id_for(request))
+    db.commit()
+    return _tip_out(visit)
 
 
 router.include_router(price_router)

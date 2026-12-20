@@ -12,7 +12,7 @@ from app.api import deps
 from app.api.core import audit_service, service_payment_service as payments
 from app.api.core.i18n import _
 from app.api.core.permissions import can_view_financials, require_business_id
-from app.api.core.service_payment_provider import WebhookRejected, get_service_payment_provider
+from app.api.core.service_payment_provider import StripeConnectProvider, WebhookRejected, get_service_payment_provider
 from app.api.middleware.rate_limit import (
     SERVICE_PAYMENT_ACTION_LIMIT,
     SERVICE_PAYMENT_STATUS_LIMIT,
@@ -67,6 +67,34 @@ async def sandbox_webhook(
         "duplicate": result.duplicate,
         "status": result.attempt.status,
     }
+
+
+@router.post(
+    "/webhooks/stripe",
+    summary="Signed Stripe Checkout event for a client deposit",
+    include_in_schema=False,
+)
+async def stripe_webhook(
+    request: Request,
+    stripe_signature: Optional[str] = Header(None, alias="Stripe-Signature"),
+    db: Session = Depends(deps.get_db),
+):
+    from app.api.core import stripe_connect
+    if not stripe_connect.available():
+        raise HTTPException(status_code=404, detail="payment_not_found")
+    raw = await request.body()
+    provider = StripeConnectProvider(None, "")
+    try:
+        result = payments.handle_webhook(db, raw, stripe_signature, None, provider=provider)
+    except payments.PaymentNotFound:
+        # a Checkout this server didn't make (another environment on the same Stripe account)
+        return {"received": True, "ignored": True}
+    except WebhookRejected as exc:
+        raise HTTPException(status_code=400, detail=exc.reason)
+    if result is None:
+        # Stripe resends anything that isn't a 2xx, so events we don't use are acknowledged
+        return {"received": True, "ignored": True}
+    return {"received": True, "duplicate": result.duplicate, "status": result.attempt.status}
 
 
 @router.get(

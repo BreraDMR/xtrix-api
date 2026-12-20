@@ -11,7 +11,10 @@ from app.db.models.medical_profile import MedicalProfile
 from tests.tenant_world import build_tenant, configure_owner_schedule
 
 EMPTY = {"client_name": None, "service_name": None, "specialist_name": None, "start_time": None,
-         "end_time": None, "note": None}
+         "end_time": None, "note": None,
+         # send_message (E1); never a phone or an e-mail here either
+         "message_text": None, "channel": None, "segment": None, "recipient_count": None, "excluded_count": None,
+         "estimated_cost": None}
 
 
 @pytest.fixture

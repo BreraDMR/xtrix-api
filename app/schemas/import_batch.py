@@ -5,11 +5,13 @@ A preview is always computed from stored rows and never writes to clients or vis
 and a confirmation must name the exact source hash, mapping version and preview it
 was prepared from.
 """
+import re
 from datetime import date, datetime
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.api.core.client_fields import MAX_FIELDS
 from app.schemas.base import InputModel
 from app.schemas.datetimes import UtcDatetime
 from app.schemas.errors import invalid_choice
@@ -25,6 +27,7 @@ ImportStatus = Literal[
     "failed",
 ]
 RowStatus = Literal["pending", "valid", "error", "imported", "skipped", "failed"]
+
 
 MAPPING_TARGETS = (
     "full_name",
@@ -117,12 +120,14 @@ class ImportBatchOut(BaseModel):
 
 
 class ImportMappingIn(InputModel):
-    mapping: dict[str, str] = Field(..., max_length=len(MAPPING_TARGETS))
+    # the built-in targets plus one "field:<id>" per salon client field
+    mapping: dict[str, str] = Field(..., max_length=len(MAPPING_TARGETS) + MAX_FIELDS)
 
     @field_validator("mapping")
     @classmethod
     def known_targets(cls, value):
-        unknown = sorted(set(value) - set(MAPPING_TARGETS))
+        # "field:<id>" is checked against the salon's fields by the import service
+        unknown = sorted(t for t in set(value) - set(MAPPING_TARGETS) if not re.fullmatch(r"field:\d{1,9}", t))
         if unknown:
             raise invalid_choice(list(MAPPING_TARGETS), "Mapping field")
         return value

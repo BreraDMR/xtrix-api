@@ -19,6 +19,9 @@ class LoyaltyProgramBase(BaseModel):
     birthday_bonus_percent: Optional[Percent] = Field(None, description="Birthday bonus cashback percent")
     is_active: bool = Field(True, description="Is program active")
     max_bonus_payment_percent: Optional[float] = Field(100.0, ge=0, le=100, description="Max % of check that can be paid with bonuses")
+    referral_cashback: Optional[Money] = Field(None, description="Cashback in the salon currency for the client who "
+                                               "brought a friend, after the friend's first completed visit; "
+                                               "cashback and hybrid programs only")
 class LoyaltyProgramCreate(InputModel, LoyaltyProgramBase):
     business_id: int
 class LoyaltyProgramUpdate(InputModel):
@@ -34,6 +37,7 @@ class LoyaltyProgramUpdate(InputModel):
     birthday_bonus_percent: Optional[Percent] = None
     is_active: Optional[bool] = None
     max_bonus_payment_percent: Optional[float] = Field(None, ge=0, le=100)
+    referral_cashback: Optional[Money] = None
 class LoyaltyProgramOut(LoyaltyProgramBase):
     id: int
     business_id: int

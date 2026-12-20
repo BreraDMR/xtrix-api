@@ -839,7 +839,8 @@ def redeem(
     loyalty = db.query(LoyaltyTransaction.id).filter(LoyaltyTransaction.visit_id == visit.id, or_(
         (LoyaltyTransaction.transaction_type == 'spent') & or_(
             LoyaltyTransaction.points_amount != 0, LoyaltyTransaction.cashback_amount != 0,
-            func.coalesce(LoyaltyTransaction.cashback_amount_exact, 0) != 0),
+            func.coalesce(LoyaltyTransaction.cashback_amount_exact, 0) != 0,
+            LoyaltyTransaction.promo_code_id.is_not(None)),
         LoyaltyTransaction.business_id.is_distinct_from(business_id),
         LoyaltyTransaction.client_id.is_distinct_from(visit.client_id))).first()
     if loyalty is not None:

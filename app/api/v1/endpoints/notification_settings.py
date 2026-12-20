@@ -32,6 +32,8 @@ def _out(row: NotificationSettings) -> NotificationSettingsOut:
         birthday_greetings_enabled=row.birthday_greetings_enabled,
         visit_followups_enabled=row.visit_followups_enabled,
         crm_visit_messages_enabled=row.crm_visit_messages_enabled,
+        review_requests_enabled=row.review_requests_enabled,
+        google_review_url=row.google_review_url,
         provider_ready=notification_preferences.channel_ready(row.channel),
         available_channels=notification_preferences.available_channels(),
     )
@@ -85,6 +87,8 @@ def update_notification_settings(
     for flag in notification_preferences.MESSAGE_SWITCHES:
         if flag in fields:
             setattr(row, flag, fields[flag])
+    if "google_review_url" in fields:
+        row.google_review_url = fields["google_review_url"] or None
 
     db.commit()
     db.refresh(row)

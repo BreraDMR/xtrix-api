@@ -1,6 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from app.api.core.section_access import require_section
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.private_routes import NoStoreRoute
@@ -27,7 +28,9 @@ from app.api.core.redis_client import (
 )
 from app.api.core.export import export_to_csv, export_to_excel
 from app.db.models.user import User
+from app.api.core.visit_sources import source_report
 from app.schemas.analytics import (
+    SourceReportResponse,
     VisitStatisticsResponse,
     FinancialReportResponse,
     PopularServicesResponse,
@@ -103,6 +106,23 @@ def get_visits_statistics(
     )
     cache_analytics('visits_statistics', stats, ttl_seconds=300, **cache_key)
     return VisitStatisticsResponse(**stats)
+@router.get("/sources", response_model=SourceReportResponse,
+            summary="Visits and revenue by source and the UTM of the booking link")
+def get_source_report(
+    date_from: Optional[date] = Query(None),
+    date_to: Optional[date] = Query(None),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
+    locale: str = Depends(deps.get_locale),
+):
+    # revenue of the whole salon: owners and those who see finances
+    _require_financials(current_user, db, locale)
+    _, business_id = _scope(current_user, db)
+    if business_id is None and current_user.role != "admin":
+        return SourceReportResponse(rows=[])
+    return SourceReportResponse(rows=source_report(db, business_id, date_from, date_to))
+
+
 @router.get("/financial/report", response_model=FinancialReportResponse)
 def get_financial_report_endpoint(
     specialist_id: Optional[int] = Query(None),
@@ -195,7 +215,7 @@ def get_payments_statistics(
         date_to=date_to,
     )
     return PaymentStatisticsResponse(**stats)
-@router.post("/reports/export")
+@router.post("/reports/export", dependencies=[Depends(require_section("export"))])
 @limiter.limit(EXPORT_LIMIT)
 def export_report(
     request: Request,

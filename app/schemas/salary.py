@@ -1,9 +1,34 @@
 from decimal import Decimal
-from typing import Optional
+from typing import List, Literal, Optional
 from app.schemas.limits import MAX_MONEY, Currency, LongText, PaymentMethod, PaymentStatus, PositiveMoney
-from pydantic import ConfigDict, BaseModel, Field
+from pydantic import ConfigDict, BaseModel, Field, model_validator
 from app.schemas.datetimes import UtcDatetime
 from app.schemas.base import InputModel
+class PayrollWarnings(BaseModel):
+    # counted at the price after discounts: no payment amount is recorded on these visits yet
+    payment_missing: List[int] = Field(default_factory=list)
+    # the recorded payment needs a look (provider history, pending checkout...); counted at the price too
+    payment_review: List[int] = Field(default_factory=list)
+    # materials of these visits are priced in another currency and were left out of the deduction
+    materials_currency: List[int] = Field(default_factory=list)
+    # a fixed sum of the rule is in another currency than these visits and was left out (F1.2a)
+    rule_currency: List[int] = Field(default_factory=list)
+
+    @model_validator(mode='before')
+    @classmethod
+    def _none_is_empty(cls, value):
+        return {} if value is None else value
+
+
+class RuleApplied(BaseModel):
+    """F1.2b: the rule a count took - step is the planned scheme's criterion met (0 = the first), null - the default;
+    metric is that criterion's value in the period."""
+    rule_id: int
+    rule_name: str
+    step: Optional[int] = None
+    metric: Optional[str] = None
+
+
 class SalaryPeriodOut(BaseModel):
     id: int
     business_id: int
@@ -13,6 +38,13 @@ class SalaryPeriodOut(BaseModel):
     base_salary_currency: Optional[str] = None
     base_salary_exact: Decimal
     commission_percentage: Decimal
+    revenue_basis: Literal['paid', 'price'] = 'price'
+    materials_mode: Literal['none', 'full', 'commission'] = 'none'
+    # the master's part of tips, %; null - tips were off when the period was first counted
+    tips_share: Optional[float] = None
+    # F1.2a: the scheme and the snapshot of its rule the period is counted by; null - the employee's percent
+    scheme_id: Optional[int] = None
+    rule_snapshot: Optional[dict] = None
     created_at: UtcDatetime
     created_by_id: Optional[int] = None
     model_config = ConfigDict(from_attributes=True)
@@ -39,6 +71,12 @@ class SalaryCalculationOut(SalaryCalculationBase):
     adjustments_total_exact: Optional[Decimal] = None
     total_with_adjustments_exact: Optional[Decimal] = None
     paid_amount_exact: Optional[Decimal] = None
+    warnings: PayrollWarnings = Field(default_factory=lambda: PayrollWarnings(),
+                                      description="Visits counted without a recorded payment or with one to review")
+    rule_applied: Optional[RuleApplied] = Field(None, description="The rule the last count took; null - the employee's percent")
+    status: Literal['draft', 'accrued'] = 'draft'
+    accrued_at: Optional[UtcDatetime] = None
+    accrued_total: Optional[float] = Field(None, description="The total with adjustments when it was accrued")
     id: int
     total_visits: int = Field(default=0, description="Total visits")
     completed_visits: int = Field(default=0, description="Completed visits")
@@ -66,6 +104,8 @@ class CalculateSalaryRequest(InputModel):
     period_start: UtcDatetime = Field(..., description="Period start")
     period_end: UtcDatetime = Field(..., description="Period end")
     notes: Optional[LongText] = Field(None, description="Calculation notes")
+    # F3a: an accrued calculation is recounted only when asked; it becomes a draft again
+    recount_accrued: bool = Field(False, description="Recount an accrued calculation; it becomes a draft again")
 class SalaryAdjustmentBase(BaseModel):
     type: str = Field(..., description="bonus, penalty, overtime, allowance, deduction")
     amount: float = Field(..., ge=-MAX_MONEY, le=MAX_MONEY, description="Can be negative (penalty)")
@@ -109,3 +149,36 @@ class SalaryPaymentOut(SalaryPaymentBase):
 class SalaryCalculationDetail(SalaryCalculationOut):
     adjustments: list[SalaryAdjustmentOut] = Field(default_factory=list, description="Bonuses/penalties")
     payments: list[SalaryPaymentOut] = Field(default_factory=list, description="Payments")
+
+
+class SalaryLineOut(BaseModel):
+    """F2: one own service of a completed visit in a payroll calculation."""
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    visit_id: Optional[int] = None
+    visit_item_id: Optional[int] = None
+    service_id: Optional[int] = None
+    service_name: Optional[str] = None
+    visit_date: UtcDatetime
+    currency: str
+    price: float
+    base: float = Field(..., description="The service's part of what the visit was paid, or its price when marked")
+    kind: Literal['percent', 'fixed']
+    value: float = Field(..., description="The percent, or the fixed sum per service")
+    amount: float
+    marks: List[str] = Field(default_factory=list, description="payment_missing, payment_review, rule_currency")
+
+
+class DiscrepancyVisit(BaseModel):
+    visit_id: int
+    change: Literal['added', 'removed', 'changed']
+    accrued: float
+    now: float
+
+
+class SalaryDiscrepancies(BaseModel):
+    """F3a: what a recount would change against the accrual - per visit, and the total with adjustments."""
+    changed: bool
+    accrued_total: float
+    total_now: float
+    visits: List[DiscrepancyVisit] = Field(default_factory=list)

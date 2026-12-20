@@ -27,6 +27,7 @@ from app.api.core.logger import logger
 from app.db.models.visitor_account import VisitorAccount
 from app.db.models.visitor_auth import VisitorChallenge
 from app.db.models.visitor_proof_mail_job import VisitorProofMailJob as Job
+from app.api.core.i18n import language_code
 
 # purpose -> (module that owns the wording, link path in the web client)
 _PURPOSES = {
@@ -98,7 +99,7 @@ def enqueue(db: Session, challenge_id: int, raw_token: str, locale: str, origin:
     ciphertext = _aesgcm(key.secret).encrypt(nonce, raw_token.encode('ascii'),
         _aad(key.key_id, challenge.id, challenge.purpose, challenge.token_hash))
     now = utcnow()
-    job = Job(challenge_id=challenge.id, purpose=challenge.purpose, locale=locale if locale in ('en', 'ru', 'cz') else 'en',
+    job = Job(challenge_id=challenge.id, purpose=challenge.purpose, locale=language_code(locale),
               origin=origin, key_id=key.key_id, nonce=nonce, ciphertext=ciphertext, status='pending', attempts=0,
               next_attempt_at=now, deadline=challenge.expires_at, created_at=now, updated_at=now)
     db.add(job)

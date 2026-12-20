@@ -154,19 +154,18 @@ def test_fired_specialist_cannot_use_own_id_to_read_old_salon_records(db, make_u
     assert check_service_access(db, staff, personal_service)
 
 
-def test_active_staff_uses_current_owner_scope_instead_of_stale_user_business(db, make_user):
+def test_active_staff_use_their_own_salon_instead_of_a_stale_user_business(db, make_user):
     owner, staff, employment = salon(db, make_user)
-    current = Business(name="Current salon", business_type="salon")
-    db.add(current)
+    stale = Business(name="Stale salon", business_type="salon")
+    db.add(stale)
     db.commit()
-    owner.business_id = current.id
+    staff.business_id = stale.id
     db.commit()
-    assert staff.business_id != current.id
-    assert get_user_business_id(staff, db) == current.id
+    assert get_user_business_id(staff, db) == employment.business_id != stale.id
     assert not check_service_access(db, staff, Service(name="Old", specialist_id=staff.id,
-                                                     business_id=staff.business_id))
+                                                     business_id=stale.id))
     assert not check_visit_access(db, staff, Visit(client_id=1, specialist_id=staff.id,
-                                                 business_id=staff.business_id, date_start=utcnow()))
+                                                 business_id=stale.id, date_start=utcnow()))
 
 
 def test_execute_rejects_plan_created_under_another_scope(db, make_user):

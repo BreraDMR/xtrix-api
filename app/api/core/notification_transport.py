@@ -21,9 +21,42 @@ from app.api.core.logger import mask_email, mask_phone
 
 logger = logging.getLogger(__name__)
 
-Channel = Literal["email", "sms", "whatsapp", "push"]
+Channel = Literal["email", "sms", "whatsapp", "push", "telegram"]
 EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
+TELEGRAM_API_URL = "https://api.telegram.org"
+BULKGATE_URL = "https://portal.bulkgate.com/api/1.0/simple/transactional"
 Status = Literal["sent", "captured", "skipped", "failed"]
+
+
+# RFC 2606 / 6761: these never belong to a real person
+RESERVED_DOMAINS = ("example.com", "example.org", "example.net")
+RESERVED_TLDS = ("example", "test", "invalid", "localhost")
+# the demo seed's numbers and Twilio's magic test numbers
+TEST_PHONE_PREFIXES = ("+420700900", "+1500555")
+
+
+def _listed(raw: str) -> list[str]:
+    return [item.strip().casefold() for item in raw.split(",") if item.strip()]
+
+
+def is_test_contact(channel: str, recipient: str) -> bool:
+    """A contact known to be fake: in production nothing is sent to it (decision 22.11)."""
+    value = recipient.strip().casefold()
+    if channel == "email":
+        domain = value.rpartition("@")[2]
+        domains = (*RESERVED_DOMAINS, *_listed(settings.test_contact_domains))
+        return (domain.rpartition(".")[2] in RESERVED_TLDS
+                or any(domain == d or domain.endswith("." + d) for d in domains))
+    if channel in ("sms", "whatsapp"):
+        phone = value.removeprefix("whatsapp:")
+        return phone.startswith((*TEST_PHONE_PREFIXES, *_listed(settings.test_contact_phone_prefixes)))
+    return False
+
+
+def blocked_test_contact(message: "OutboundMessage", provider: str) -> "DeliveryResult | None":
+    if settings.environment == "production" and is_test_contact(message.channel, message.recipient):
+        return DeliveryResult("skipped", provider, error="test_contact")
+    return None
 
 
 @dataclass(frozen=True)
@@ -33,7 +66,7 @@ class OutboundMessage:
     text: str
     subject: str = ""
     html: str | None = None
-    # extra fields for the app on the phone (push only)
+    # extra fields for the app on the phone (push), inline buttons {"buttons": [[{text, data}]]} (telegram)
     data: dict | None = None
 
 
@@ -50,6 +83,30 @@ class DeliveryResult:
         return self.status == "sent"
 
 
+@dataclass(frozen=True)
+class ChannelCapabilities:
+    """What a channel allows, so the channel order (C4) and the templates (C3) don't guess."""
+    # may we write first, or must the client have written to us
+    can_start_conversation: bool
+    # after the client's last message, how long free text is allowed; None - no window
+    reply_window_hours: int | None
+    # free text outside the window needs a template approved by the provider
+    needs_template: bool
+    # characters in one message; None - no practical limit
+    max_length: int | None
+
+
+CHANNEL_CAPABILITIES: dict[str, ChannelCapabilities] = {
+    "email": ChannelCapabilities(True, None, False, None),
+    # Twilio splits and joins up to 10 segments
+    "sms": ChannelCapabilities(True, None, False, 1600),
+    "whatsapp": ChannelCapabilities(True, 24, True, 4096),
+    # a bot can only write to someone who has opened it
+    "telegram": ChannelCapabilities(False, None, False, 4096),
+    "push": ChannelCapabilities(True, None, False, 178),
+}
+
+
 @runtime_checkable
 class NotificationTransport(Protocol):
     name: str
@@ -57,27 +114,53 @@ class NotificationTransport(Protocol):
     def send(self, message: OutboundMessage) -> DeliveryResult: ...
 
 
+@dataclass(frozen=True)
+class SmtpConfig:
+    host: str
+    port: int
+    user: str
+    password: str
+    # the From header, with or without a display name
+    sender: str
+
+
 class SmtpEmailTransport:
+    """The platform SMTP from settings, or a salon's own server when a config is given."""
+
     name = "smtp"
+
+    def __init__(self, config: SmtpConfig | None = None, name: str | None = None) -> None:
+        self._config = config
+        if name:
+            self.name = name
+
+    def _current(self) -> SmtpConfig:
+        # settings are read per send, so a changed environment needs no restart
+        return self._config or SmtpConfig(settings.smtp_host, settings.smtp_port, settings.smtp_user,
+                                          settings.smtp_password, settings.smtp_from)
 
     def send(self, message: OutboundMessage) -> DeliveryResult:
         if message.channel != "email":
             return DeliveryResult("skipped", self.name, error="unsupported_channel")
-        if not settings.smtp_host or not settings.smtp_from:
+        blocked = blocked_test_contact(message, self.name)
+        if blocked:
+            return blocked
+        config = self._current()
+        if not config.host or not config.sender:
             logger.warning("SMTP not configured, skip email to %s", mask_email(message.recipient))
             return DeliveryResult("skipped", self.name, error="smtp_not_configured")
         msg = EmailMessage()
         msg["Subject"] = message.subject
-        msg["From"] = settings.smtp_from
+        msg["From"] = config.sender
         msg["To"] = message.recipient
         msg.set_content(message.text)
         if message.html:
             msg.add_alternative(message.html, subtype="html")
         try:
-            with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as server:
+            with smtplib.SMTP(config.host, config.port, timeout=15) as server:
                 server.starttls()
-                if settings.smtp_user and settings.smtp_password:
-                    server.login(settings.smtp_user, settings.smtp_password)
+                if config.user and config.password:
+                    server.login(config.user, config.password)
                 refused = server.send_message(msg)
             if refused:
                 logger.error(
@@ -86,18 +169,49 @@ class SmtpEmailTransport:
                 return DeliveryResult("failed", self.name, error="smtp_recipient_refused")
             return DeliveryResult("sent", self.name)
         except Exception as exc:
-            logger.error("Email send failed via SMTP for %s: %s", mask_email(message.recipient), exc)
+            # the exception text may quote the server's answer; the type is enough to act on
+            logger.error("Email send failed via %s for %s: %s", self.name, mask_email(message.recipient),
+                         type(exc).__name__)
             return DeliveryResult("failed", self.name, error=f"smtp_error:{type(exc).__name__}")
 
 
+@dataclass(frozen=True)
+class TwilioConfig:
+    sid: str
+    token: str
+    sms_from: str
+    # whatsapp:+420...
+    whatsapp_from: str
+    # C6: where Twilio posts delivery statuses for a salon's own account; empty - none asked
+    status_callback: str = ""
+    # C6: a salon's approved WhatsApp templates {kind: {content_sid, variables}}; None - the platform's account,
+    # which keeps sending text as before
+    whatsapp_templates: dict | None = None
+
+
 class TwilioTransport:
+    """The platform Twilio account from settings, or a salon's own when a config is given."""
+
     name = "twilio"
+
+    def __init__(self, config: TwilioConfig | None = None, name: str | None = None) -> None:
+        self._config = config
+        if name:
+            self.name = name
+
+    def _current(self) -> TwilioConfig:
+        return self._config or TwilioConfig(settings.twilio_sid, settings.twilio_token, settings.twilio_from,
+                                            settings.twilio_whatsapp_from)
 
     def send(self, message: OutboundMessage) -> DeliveryResult:
         if message.channel not in ("sms", "whatsapp"):
             return DeliveryResult("skipped", self.name, error="unsupported_channel")
-        sender = settings.twilio_whatsapp_from if message.channel == "whatsapp" else settings.twilio_from
-        if not settings.twilio_sid or not settings.twilio_token or not sender:
+        blocked = blocked_test_contact(message, self.name)
+        if blocked:
+            return blocked
+        config = self._current()
+        sender = config.whatsapp_from if message.channel == "whatsapp" else config.sms_from
+        if not config.sid or not config.token or not sender:
             logger.warning(
                 "Twilio %s not configured, skip message to %s",
                 message.channel,
@@ -110,12 +224,24 @@ class TwilioTransport:
                 if not to.startswith("+"):
                     to = f"+{to}"
                 to = f"whatsapp:{to}"
-        url = f"https://api.twilio.com/2010-04-01/Accounts/{settings.twilio_sid}/Messages.json"
+        content = {"Body": message.text}
+        whatsapp = (message.data or {}).get("whatsapp") if message.channel == "whatsapp" else None
+        if whatsapp and config.whatsapp_templates is not None and not whatsapp.get("window_open"):
+            # outside WhatsApp's 24-hour window only an approved template goes (C6)
+            template = config.whatsapp_templates.get(whatsapp.get("kind"))
+            if not template:
+                return DeliveryResult("skipped", self.name, error="whatsapp_template_missing")
+            values = whatsapp.get("values") or {}
+            content = {"ContentSid": template["content_sid"], "ContentVariables": json.dumps(
+                {str(index): str(values.get(name) or "") for index, name in enumerate(template["variables"], 1)},
+                ensure_ascii=False)}
+        url = f"https://api.twilio.com/2010-04-01/Accounts/{config.sid}/Messages.json"
         try:
             resp = requests.post(
                 url,
-                data={"From": sender, "To": to, "Body": message.text},
-                auth=(settings.twilio_sid, settings.twilio_token),
+                data={"From": sender, "To": to, **content,
+                      **({"StatusCallback": config.status_callback} if config.status_callback else {})},
+                auth=(config.sid, config.token),
                 timeout=10,
             )
             if 200 <= resp.status_code < 300:
@@ -131,6 +257,65 @@ class TwilioTransport:
                 "Twilio %s send exception for %s: %s", message.channel, mask_phone(to), exc
             )
             return DeliveryResult("failed", self.name, error=f"twilio_error:{type(exc).__name__}")
+
+
+@dataclass(frozen=True)
+class BulkGateConfig:
+    application_id: str
+    application_token: str
+    # the salon's registered name (gText) or its own verified number (gOwn)
+    sender: str
+
+
+class BulkGateTransport:
+    """Transactional SMS through a salon's own BulkGate application (decision 22.11)."""
+
+    name = "bulkgate"
+
+    def __init__(self, config: BulkGateConfig, name: str | None = None) -> None:
+        self._config = config
+        if name:
+            self.name = name
+
+    def send(self, message: OutboundMessage) -> DeliveryResult:
+        if message.channel != "sms":
+            return DeliveryResult("skipped", self.name, error="unsupported_channel")
+        blocked = blocked_test_contact(message, self.name)
+        if blocked:
+            return blocked
+        sender = self._config.sender
+        own_number = sender.startswith("+")
+        body = {
+            "application_id": self._config.application_id,
+            "application_token": self._config.application_token,
+            "number": message.recipient.lstrip("+"),
+            "text": message.text,
+            # 7-bit is cheaper; anything outside it (č, ř, Cyrillic) needs Unicode
+            "unicode": not message.text.isascii(),
+            "sender_id": "gOwn" if own_number else "gText",
+            "sender_id_value": sender.lstrip("+") if own_number else sender,
+        }
+        try:
+            resp = requests.post(BULKGATE_URL, json=body, timeout=10)
+        except Exception as exc:
+            # the token travels in the body; the exception text is never logged
+            logger.error("BulkGate send exception: %s", type(exc).__name__)
+            return DeliveryResult("failed", self.name, error=f"bulkgate_error:{type(exc).__name__}")
+        try:
+            answer = resp.json()
+        except ValueError:
+            answer = {}
+        data = answer.get("data") if isinstance(answer, dict) else None
+        if 200 <= resp.status_code < 300 and isinstance(data, dict) and data.get("status") == "accepted":
+            return DeliveryResult("sent", self.name, provider_message_id=str(data.get("sms_id") or "") or None)
+        kind = answer.get("type") if isinstance(answer, dict) else None
+        if isinstance(kind, str) and kind:
+            logger.error("BulkGate refused an SMS to %s: %s", mask_phone(message.recipient), kind)
+            # a number BulkGate calls invalid never gets right by retrying
+            status = "skipped" if kind == "invalid_phone_number" else "failed"
+            return DeliveryResult(status, self.name, error=f"bulkgate:{kind}"[:100])
+        logger.error("BulkGate send failed: %s", resp.status_code)
+        return DeliveryResult("failed", self.name, error=f"bulkgate_http:{resp.status_code}")
 
 
 class ExpoPushTransport:
@@ -170,6 +355,66 @@ class ExpoPushTransport:
         return DeliveryResult("failed", self.name, error=f"expo:{code}"[:500])
 
 
+class TelegramBotTransport:
+    """The Xtrix service bot (plain text to a linked staff chat), or a salon's own bot with its token."""
+
+    name = "telegram"
+
+    def __init__(self, token: str | None = None, name: str | None = None) -> None:
+        self._token = token
+        if name:
+            self.name = name
+
+    def send(self, message: OutboundMessage) -> DeliveryResult:
+        if message.channel != "telegram":
+            return DeliveryResult("skipped", self.name, error="unsupported_channel")
+        token = self._token or settings.telegram_bot_token.get_secret_value()
+        if not token:
+            return DeliveryResult("skipped", self.name, error="telegram_not_configured")
+        try:
+            chat_id = int(message.recipient)
+        except ValueError:
+            return DeliveryResult("skipped", self.name, error="telegram_bad_chat")
+        try:
+            # the token is part of the URL: never log the URL or the exception text
+            outgoing: dict = {"chat_id": chat_id, "text": message.text}
+            buttons = (message.data or {}).get("buttons")
+            if buttons:
+                # a button either opens a link or comes back to the bot as a press
+                outgoing["reply_markup"] = {"inline_keyboard": [
+                    [{"text": button["text"], **({"url": button["url"]} if "url" in button
+                                                 else {"callback_data": button["data"]})} for button in line]
+                    for line in buttons]}
+            resp = requests.post(f"{TELEGRAM_API_URL}/bot{token}/sendMessage", json=outgoing, timeout=10)
+        except Exception as exc:
+            logger.error("Telegram send exception: %s", type(exc).__name__)
+            return DeliveryResult("failed", self.name, error=f"telegram_error:{type(exc).__name__}")
+        try:
+            body = resp.json()
+        except ValueError:
+            body = {}
+        if 200 <= resp.status_code < 300 and body.get("ok"):
+            return DeliveryResult("sent", self.name,
+                                  provider_message_id=str((body.get("result") or {}).get("message_id") or "") or None)
+        if resp.status_code == 403:
+            # the person blocked the bot or deleted the chat; retrying would never work
+            return DeliveryResult("skipped", self.name, error="telegram_blocked")
+        logger.error("Telegram send failed: %s", resp.status_code)
+        return DeliveryResult("failed", self.name, error=f"telegram_http:{resp.status_code}")
+
+
+# RFC 2606 / 6761: nobody can receive mail there. Demo and load seeds use them, so with live delivery
+# on they would only bounce and hurt the sender's standing at the provider.
+RESERVED_MAIL_DOMAINS = ("example.com", "example.org", "example.net")
+RESERVED_MAIL_TLDS = ("test", "invalid", "localhost", "example")
+
+
+def is_reserved_domain(address: str) -> bool:
+    domain = address.strip().rpartition("@")[2].casefold().rstrip(".")
+    return (domain.rpartition(".")[2] in RESERVED_MAIL_TLDS
+            or any(domain == base or domain.endswith("." + base) for base in RESERVED_MAIL_DOMAINS))
+
+
 class LiveNotificationTransport:
     name = "live"
 
@@ -179,16 +424,29 @@ class LiveNotificationTransport:
         self._gmail = GmailEmailTransport()
         self._twilio = TwilioTransport()
         self._expo = ExpoPushTransport()
+        self._telegram = TelegramBotTransport()
 
     def send(self, message: OutboundMessage) -> DeliveryResult:
         if settings.pilot_mode_enabled and message.channel != "email":
             return DeliveryResult("skipped", self.name, error="pilot_delivery_disabled")
+        # in front of every provider, Gmail included
+        blocked = blocked_test_contact(message, self.name)
+        if blocked:
+            return blocked
         if message.channel == "email":
+            # with no provider set up, the provider itself says so (smtp_not_configured is the useful hint)
+            if settings.email_provider_configured and is_reserved_domain(message.recipient):
+                return DeliveryResult("skipped", self.name, error="email_recipient_reserved_domain")
+            if settings.email_provider_configured and not settings.email_recipient_allowed(message.recipient):
+                logger.info("Email to %s skipped: not in EMAIL_ALLOWED_RECIPIENTS", mask_email(message.recipient))
+                return DeliveryResult("skipped", self.name, error="email_recipient_not_allowed")
             return (self._gmail if settings.email_provider == "gmail" else self._smtp).send(message)
         if message.channel in ("sms", "whatsapp"):
             return self._twilio.send(message)
         if message.channel == "push":
             return self._expo.send(message)
+        if message.channel == "telegram":
+            return self._telegram.send(message)
         return DeliveryResult("skipped", self.name, error="unsupported_channel")
 
 

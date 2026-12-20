@@ -39,6 +39,12 @@ class ActionDisplay:
     start_time: Optional[datetime] = None  # naive UTC, like everything in the database
     end_time: Optional[datetime] = None
     note: Optional[str] = None
+    message_text: Optional[str] = None
+    channel: Optional[str] = None
+    segment: Optional[str] = None
+    recipient_count: Optional[int] = None
+    excluded_count: Optional[int] = None
+    estimated_cost: Optional[str] = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -157,6 +163,23 @@ class _Describer:
     def add_note(self, a: p.AddNote) -> ActionDisplay:
         v = self.visit(a.visit_id)
         return self.visit_display(v, note=a.text) if v else ActionDisplay()
+
+    def send_message(self, a: p.SendMessage) -> ActionDisplay:
+        from app.ai import messaging
+        if a.segment is not None:
+            reach = messaging.segment_reach(self.db, self.user, a.segment)
+            if reach is None:
+                return ActionDisplay()
+            return ActionDisplay(message_text=a.text, channel="email", segment=a.segment,
+                                 recipient_count=reach[0], excluded_count=reach[1], estimated_cost="0")
+        client_id = a.client_id if a.client_id is not None else self.refs.get(a.client_ref, {}).get("client_id")
+        name = self.client_name(client_id)
+        if name is None or not messaging.may_send(self.db, self.user):
+            return ActionDisplay()
+        channel = messaging.client_channel(self.db, self.user, client_id, a.channel)
+        return ActionDisplay(client_name=name, message_text=a.text, channel=channel,
+                             recipient_count=1 if channel else 0, excluded_count=0 if channel else 1,
+                             estimated_cost="0")
 
 
 def describe_plan(db: Session, user: User, plan: p.AssistantPlan, *, tz: str,

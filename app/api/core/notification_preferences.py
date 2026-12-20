@@ -14,7 +14,8 @@ from app.db.models.notification_settings import NotificationSettings
 SUPPORTED_CHANNELS = ("email",)
 DEFAULT_REMINDER_TIME = "10:00"
 # per-salon on/off for single message types, on top of the main is_enabled switch
-MESSAGE_SWITCHES = ("birthday_greetings_enabled", "visit_followups_enabled", "crm_visit_messages_enabled")
+MESSAGE_SWITCHES = ("birthday_greetings_enabled", "visit_followups_enabled", "crm_visit_messages_enabled",
+                    "review_requests_enabled")
 
 
 def channel_ready(channel: str) -> bool:

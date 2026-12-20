@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.core import audit_service, crm_metering, visit_price_access, visit_price_quote
 from app.api.core import visit_settlement_guard as guards
 from app.db.models.visit import Visit
+from app.schemas.visit import VISIT_PAYMENT_METHODS
 from app.db.models.visit_item import VisitItem
 from app.schemas.visit_price import VisitPriceChange
 
@@ -73,7 +74,7 @@ def write_quote(db: Session, target: Visit, state, change: VisitPriceChange, des
     own guards before this and owns commit/rollback.
     """
     if (target.status == 'completed' and change.total > 0
-            and target.payment_method not in {'cash', 'card', 'other'}):
+            and target.payment_method not in VISIT_PAYMENT_METHODS):
         raise guards.VisitPriceChangeBlocked('payment_method_required_for_completed_visits')
     prices = {item.item_id: item.price for item in change.items} if change.items is not None else {}
     changed = db.execute(update(Visit).where(Visit.id == target.id,

@@ -36,5 +36,8 @@ class NotificationOutbox(Base):
     provider_message_id = Column(String(200), nullable=True)
     last_error = Column(String(500), nullable=True)
     sent_at = Column(DateTime, nullable=True)
+    # from the provider's delivery report, after it accepted the message: delivered | undelivered
+    delivery_status = Column(String(16), nullable=True)
+    delivered_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow, index=True)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)

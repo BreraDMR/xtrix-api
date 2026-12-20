@@ -10,7 +10,9 @@ def ensure_spend_allowed(db, visit_id, business_id):
     # The caller already owns Business/Client/Visit anchors. Attempt-first payment
     # writers must get a retry here, not a Visit-to-Attempt blocking cycle.
     try:
-        reason = settlements.settlement_reason(db, visit_id, business_id)
+        # earlier bonus or promo code payments on this visit do not stop another one under the shared cap;
+        # a second bonus payment is refused by its own check
+        reason = settlements.settlement_reason(db, visit_id, business_id, loyalty_spends_count=False)
     except (settlements.SettlementBusy, settlements.DirtySettlementState):
         raise CashbackError('visit_price_retry') from None
     except settlements.SettlementTargetUnavailable:

@@ -183,17 +183,20 @@ def create_loyalty_transaction(
     expiry_date: Optional[date] = None,
     cashback_currency: Optional[str] = None,
     discount_amount=None,
+    referral_client_id: Optional[int] = None,
 ) -> LoyaltyTransaction:
     try:
         return _write_loyalty_transaction(db, client_id, business_id, transaction_type, points_amount,
-            cashback_amount, program_id, visit_id, promotion_id, level_id, description, expiry_date, cashback_currency, discount_amount)
+            cashback_amount, program_id, visit_id, promotion_id, level_id, description, expiry_date, cashback_currency,
+            discount_amount, referral_client_id)
     except Exception:
         db.rollback()
         raise
 
 
 def _write_loyalty_transaction(db, client_id, business_id, transaction_type, points_amount,
-    cashback_amount, program_id, visit_id, promotion_id, level_id, description, expiry_date, cashback_currency, discount_amount):
+    cashback_amount, program_id, visit_id, promotion_id, level_id, description, expiry_date, cashback_currency, discount_amount,
+    referral_client_id=None):
     if visit_id is not None:
         locked_visit = lock_loyalty_visit(db, visit_id, client_id, business_id)
         if transaction_type == 'spent' and db.query(LoyaltyTransaction.id).filter(
@@ -277,6 +280,7 @@ def _write_loyalty_transaction(db, client_id, business_id, transaction_type, poi
         level_id=level_id,
         description=description,
         expiry_date=expiry_date,
+        referral_client_id=referral_client_id,
     )
     db.add(transaction)
     db.commit()

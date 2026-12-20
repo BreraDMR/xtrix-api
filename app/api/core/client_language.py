@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.api.core.i18n import SUPPORTED_LOCALES, normalize_locale
 from app.db.models.user import User
 from app.db.models.user_preferences import UserPreferences
+from app.api.core.permissions import salon_owner_clause
 
 
 def _ui_language(db: Session, user_id: Optional[int]) -> Optional[str]:
@@ -27,7 +28,7 @@ def salon_language(db: Session, business_id: Optional[int]) -> Optional[str]:
         return None
     owner = (
         db.query(User.id)
-        .filter(User.business_id == business_id, User.role == "business_owner", User.deleted_at.is_(None))
+        .filter(salon_owner_clause(business_id), User.role == "business_owner", User.deleted_at.is_(None))
         .order_by(User.id)
         .first()
     )

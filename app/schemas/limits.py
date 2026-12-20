@@ -5,7 +5,7 @@ Upper bounds are deliberately generous - they're there to stop typos and junk
 """
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, Field
+from pydantic import BeforeValidator, AfterValidator, Field
 
 from app.schemas.errors import invalid
 
@@ -49,4 +49,10 @@ PaymentStatus = Literal["completed", "pending", "failed"]
 BusinessType = Literal["salon", "clinic", "medical", "dental", "hospital", "individual"]
 LoyaltyProgramType = Literal["points", "cashback", "hybrid"]
 PromotionType = Literal["double_points", "extra_cashback", "bonus_points", "discount"]
-ClientLanguage = Literal["en", "ru", "cz"]
+def _czech(value):
+    # "cz" is the code old web and mobile builds still send for Czech
+    return "cs" if isinstance(value, str) and value.strip().lower() == "cz" else value
+
+
+Language = Annotated[Literal["en", "ru", "cs", "pl", "de"], BeforeValidator(_czech)]
+ClientLanguage = Language

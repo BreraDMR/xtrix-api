@@ -1,6 +1,7 @@
 from sqlalchemy import CheckConstraint, Numeric, UniqueConstraint, Column, DateTime, Integer, String, Boolean, ForeignKey, Float, JSON, Text
 from sqlalchemy.orm import relationship
 from app.db.base import Base
+from app.db.types import LegacyMoney
 from app.api.core.clock import utcnow
 class Employee(Base):
     __tablename__ = "employees"
@@ -9,11 +10,15 @@ class Employee(Base):
     base_salary_exact = Column(Numeric(18, 2), nullable=True)
     id = Column(Integer, primary_key=True, index=True)
     business_owner_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)  
+    # the salon this person works in - their own, not wherever the owner's account points now (N3)
+    business_id = Column(Integer, ForeignKey("businesses.id"), nullable=True, index=True)
     employee_user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)  
     position = Column(String, nullable=True)  
     permissions = Column(JSON, nullable=True)
+    # I1: a ready role ("admin", "master", ...) or "custom:<salon_roles.id>"; none = the old flags
+    role_ref = Column(String(40), nullable=True)
     commission_percentage = Column(Float, nullable=True, default=0.0)  
-    base_salary = Column(Float, nullable=True, default=0.0)  
+    base_salary = Column(LegacyMoney, nullable=True, default=0.0)  
     is_active = Column(Boolean, default=True, nullable=False, index=True)
     hired_at = Column(DateTime, default=utcnow, nullable=False, index=True)
     fired_at = Column(DateTime, nullable=True, index=True)

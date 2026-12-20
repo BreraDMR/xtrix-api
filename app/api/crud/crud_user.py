@@ -68,7 +68,9 @@ def reset_failed_login_attempts(db: Session, user: User) -> None:
         user.locked_until = None
         db.commit()
 def authenticate(db: Session, credentials: UserLogin, totp_token: str | None = None,
-                 ip: str = "unknown") -> tuple[tuple[str, str] | None, bool]:
+                 ip: str = "unknown", queued: list[str] | None = None) -> tuple[tuple[str, str] | None, bool | str]:
+    """(tokens, False) on success; (None, True) or (None, "telegram") when a second factor is due;
+    (None, False) on a wrong password or code. A Telegram code message key goes into ``queued``."""
     from app.api.core import login_guard
     query = db.query(User).filter(User.deleted_at.is_(None))
     if credentials.phone:
@@ -93,11 +95,26 @@ def authenticate(db: Session, credentials: UserLogin, totp_token: str | None = N
     if not verify_password(credentials.password, user.hashed_password):
         login_guard.failed(user.id, ip)
         return None, False
-    if user.is_2fa_enabled and user.totp_secret:
+    from app.api.core import telegram_bot
+    totp_on = bool(user.is_2fa_enabled and user.totp_secret)
+    link = telegram_bot.link_of(db, user.id)
+    bot_on = bool(link and link.login_codes)
+    if totp_on or bot_on:
         if not totp_token:
-            return None, True
+            if not bot_on:
+                return None, True
+            key = telegram_bot.queue_code(db, link, "login")
+            db.commit()
+            if key and queued is not None:
+                queued.append(key)
+            return None, "telegram"
         from app.api.core.totp import verify_totp_token
-        if not verify_totp_token(user.totp_secret, totp_token):
+        # either factor the account has turned on is enough
+        passed = totp_on and verify_totp_token(user.totp_secret, totp_token)
+        if not passed and bot_on:
+            passed = telegram_bot.check_code(db, user.id, "login", totp_token)
+            db.commit()
+        if not passed:
             login_guard.failed(user.id, ip)
             return None, False
     login_guard.succeeded(user.id, ip)

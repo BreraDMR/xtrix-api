@@ -1,6 +1,7 @@
 from datetime import date
 from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from app.api.core.section_access import contacts_hidden, hides_contacts, require_section
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core import audit_service
@@ -10,6 +11,7 @@ from app.api.core.pagination import MAX_PAGE, PaginationParams, PaginatedRespons
 from app.api.core.qr_code import generate_qr_code_base64, parse_qr_code_data, verify_qr_code_hash
 from app.api.crud import crud_client, crud_visit
 from app.db.models.user import User
+from app.schemas.client_segment import ClientAttendanceFilter, ClientSegmentKey
 from app.schemas.client import ClientCreate, ClientListItemOut, ClientOut, ClientUpdate, ClientSearchOut, BasicMedicalInfo, ClientContactOut
 from app.schemas.qr_code import QRCodeGenerateResponse, QRCodeAccessRequest, ClientHistoryResponse
 from app.api.middleware.rate_limit import limiter, EXPORT_LIMIT, SENSITIVE_LIMIT
@@ -50,6 +52,7 @@ logger = get_logger("clients")
         422: {"description": "Validation error"},
     }
 )
+@hides_contacts
 def create_client(
     client: ClientCreate,
     db: Session = Depends(deps.get_db),
@@ -141,7 +144,6 @@ def create_client(
     logger.info(f"Client created: id={result.id}")
     return result.model_dump() if hasattr(result, 'model_dump') else result
 ClientSortField = Literal["id", "full_name", "contact_phone", "contact_email", "gender", "birth_date", "created_at"]
-ClientAttendanceFilter = Literal["no_show", "late_cancel", "online_booking_blocked"]
 
 
 def _with_attendance(db: Session, current_user: User, clients) -> list[ClientOut]:
@@ -171,7 +173,144 @@ def _client_list_scope(db: Session, current_user: User) -> dict:
     }
 
 
+def _field_scope(db: Session, current_user: User, scope: dict, field_id: Optional[int],
+                 field_value: Optional[str], locale: str) -> dict:
+    """Narrow the visible cards to those whose salon field matches (D1.3); a foreign field is 404."""
+    if field_id is None:
+        return scope
+    from app.api.core import client_fields as fields_core
+    from app.api.core.permissions import get_user_business_id
+    from app.db.models.client_field import ClientField, ClientFieldValue
+    business_id = get_user_business_id(current_user, db)
+    field = db.query(ClientField).filter(
+        ClientField.id == field_id, ClientField.business_id == business_id, ClientField.archived_at.is_(None),
+    ).first() if business_id else None
+    if field is None:
+        raise HTTPException(status_code=404, detail=_("client_field_not_found", locale))
+    matching = {row.client_id for row in db.query(ClientFieldValue).filter(ClientFieldValue.field_id == field.id)
+                if fields_core.matches(field, row.value, field_value)}
+    visible = scope["accessible_client_ids"]
+    return {**scope, "accessible_client_ids": matching if visible is None else visible & matching}
+
+
+def _tag_scope(db: Session, current_user: User, scope: dict, tag: Optional[str]) -> dict:
+    """Narrow the visible cards to those with this tag in the user's salon (D2), any case."""
+    if not tag or not tag.strip():
+        return scope
+    from app.api.core import client_tags as tags_core
+    from app.api.core.permissions import get_user_business_id
+    business_id = get_user_business_id(current_user, db)
+    matching = tags_core.clients_with(db, business_id, tag.strip()) if business_id else set()
+    visible = scope["accessible_client_ids"]
+    return {**scope, "accessible_client_ids": matching if visible is None else visible & matching}
+
+
+def _segment_scope(db: Session, current_user: User, scope: dict, segment: Optional[str]) -> dict:
+    """Narrow the visible cards to a ready-made segment of the user's salon (D3)."""
+    if not segment:
+        return scope
+    from app.api.core import client_segments as segments_core
+    from app.api.core.permissions import get_user_business_id
+    business_id = get_user_business_id(current_user, db)
+    matching = segments_core.members_by_segment(
+        db, business_id, None if business_id else current_user.id)[segment]
+    visible = scope["accessible_client_ids"]
+    return {**scope, "accessible_client_ids": matching if visible is None else visible & matching}
+
+
+def filtered_client_scope(db: Session, current_user: User, *, field_id=None, field_value=None, tag=None,
+                          segment=None, locale: str = "en") -> dict:
+    """Who the list shows for these filters - the list, the exports and saved segments share it (D3)."""
+    scope = _field_scope(db, current_user, _client_list_scope(db, current_user), field_id, field_value, locale)
+    return _segment_scope(db, current_user, _tag_scope(db, current_user, scope, tag), segment)
+
+
+def count_clients(db: Session, current_user: User, filters: dict, locale: str = "en") -> int:
+    """How many clients the list would show for a saved segment's filters."""
+    scope = filtered_client_scope(db, current_user, field_id=filters.get("field_id"),
+                                  field_value=filters.get("field_value"), tag=filters.get("tag"),
+                                  segment=filters.get("segment"), locale=locale)
+    _clients, total = crud_client.list_clients(
+        db, **scope, search=filters.get("q"), gender=filters.get("gender"), attendance=filters.get("attendance"),
+        pagination=PaginationParams(page=1, per_page=1))
+    return total
+
+
+def _with_salon_columns(db: Session, current_user: User, clients, export_data: list[dict]) -> list[dict]:
+    """The salon's data on each client (D8): tags, marketing consent (owner only), loyalty; then its fields."""
+    from app.api.core.permissions import get_staff_record, get_user_business_id
+    from app.db.models.client_business_relation import ClientBusinessRelation
+    from app.db.models.client_cashback_balance import ClientCashbackBalance
+    from app.db.models.loyalty_program import LoyaltyLevel
+    from app.db.models.marketing_consent import MarketingConsent
+    business_id = get_user_business_id(current_user, db)
+    if not business_id or not export_data:
+        return export_data
+    ids = [getattr(c, "id", None) or c["id"] for c in clients]
+    relations = {row.client_id: row for row in db.query(ClientBusinessRelation).filter(
+        ClientBusinessRelation.business_id == business_id, ClientBusinessRelation.client_id.in_(ids))}
+    levels = {row.id: row.name for row in db.query(LoyaltyLevel).filter(LoyaltyLevel.id.in_(
+        {r.loyalty_level_id for r in relations.values() if r.loyalty_level_id}))}
+    cashback: dict[int, list[str]] = {}
+    for row in (db.query(ClientCashbackBalance).filter(ClientCashbackBalance.business_id == business_id,
+                                                       ClientCashbackBalance.client_id.in_(ids),
+                                                       ClientCashbackBalance.balance != 0)
+                .order_by(ClientCashbackBalance.currency)):
+        cashback.setdefault(row.client_id, []).append(f"{row.balance:.2f} {row.currency}")
+    # consent is the owner's, as on the consent screen
+    with_consent = current_user.role == "admin" or (
+        current_user.role in ("business_owner", "specialist") and not get_staff_record(db, current_user))
+    consents = {row.client_id: row for row in db.query(MarketingConsent).filter(
+        MarketingConsent.business_id == business_id, MarketingConsent.client_id.in_(ids),
+        MarketingConsent.channel == "email")} if with_consent else {}
+    for client_id, row in zip(ids, export_data):
+        relation = relations.get(client_id)
+        tags = relation.tags if relation is not None and isinstance(relation.tags, list) else []
+        row["Tags"] = ", ".join(str(tag) for tag in tags)
+        if with_consent:
+            consent = consents.get(client_id)
+            row["Marketing Consent"] = consent.status if consent is not None else ""
+            since = None if consent is None else (
+                consent.subscribed_at if consent.status == "subscribed" else consent.revoked_at)
+            row["Marketing Consent Since"] = since.isoformat(timespec="seconds") if since else ""
+        points = relation.loyalty_points if relation is not None else 0
+        row["Loyalty Points"] = f"{points:g}" if points else ""
+        row["Loyalty Level"] = levels.get(relation.loyalty_level_id, "") if relation is not None else ""
+        row["Cashback"] = "; ".join(cashback.get(client_id, []))
+    return _with_field_columns(db, current_user, clients, export_data)
+
+
+def _with_field_columns(db: Session, current_user: User, clients, export_data: list[dict]) -> list[dict]:
+    """A column per active salon field, after the standard ones (D1.3)."""
+    from app.api.core import client_fields as fields_core
+    from app.api.core.permissions import get_user_business_id
+    from app.db.models.client_field import ClientField, ClientFieldValue
+    business_id = get_user_business_id(current_user, db)
+    if not business_id or not export_data:
+        return export_data
+    fields = (db.query(ClientField).filter(ClientField.business_id == business_id, ClientField.archived_at.is_(None))
+              .order_by(ClientField.position, ClientField.id).all())
+    if not fields:
+        return export_data
+    ids = [getattr(c, "id", None) or c["id"] for c in clients]
+    stored = {(row.field_id, row.client_id): row.value for row in db.query(ClientFieldValue).filter(
+        ClientFieldValue.field_id.in_([f.id for f in fields]), ClientFieldValue.client_id.in_(ids))}
+    taken = set(export_data[0])
+    columns = []
+    for field in fields:
+        name = field.label
+        while name in taken:
+            name += " *"
+        taken.add(name)
+        columns.append((field.id, name))
+    for client_id, row in zip(ids, export_data):
+        for field_id, name in columns:
+            row[name] = fields_core.export_text(stored.get((field_id, client_id)))
+    return export_data
+
+
 @router.get("/", response_model=PaginatedResponse[ClientListItemOut])
+@hides_contacts
 def list_clients(
     owner_id: Optional[int] = None,
     phone: Optional[str] = None,
@@ -186,6 +325,10 @@ def list_clients(
     per_page: int = Query(20, ge=1, le=100),
     include_deleted: bool = Query(False, description="Include soft-deleted clients"),
     include_archived: bool = Query(False, description="Include archived clients"),
+    field_id: Optional[int] = Query(None, description="Only clients with this salon field filled"),
+    field_value: Optional[str] = Query(None, max_length=200, description="...and matching this value"),
+    tag: Optional[str] = Query(None, max_length=40, description="Only clients with this tag, any case"),
+    segment: Optional[ClientSegmentKey] = Query(None, description="Only clients in this ready-made segment"),
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
     locale: str = Depends(deps.get_locale),
@@ -196,7 +339,8 @@ def list_clients(
     pagination = PaginationParams(page=page, per_page=per_page)
     clients, total = crud_client.list_clients(
         db,
-        **_client_list_scope(db, current_user),
+        **filtered_client_scope(db, current_user, field_id=field_id, field_value=field_value, tag=tag,
+                                segment=segment, locale=locale),
         phone=phone,
         name=name,
         search=q,
@@ -224,6 +368,7 @@ def list_clients(
         per_page=per_page,
     )
 @router.get("/search", response_model=ClientSearchOut, summary="Global client search with privacy restrictions")
+@hides_contacts
 def search_client_global(
     phone: Optional[str] = Query(None, description="Search by phone number"),
     email: Optional[str] = Query(None, description="Search by email"),
@@ -343,6 +488,7 @@ def search_client_global(
     )
     return result.model_dump()
 @router.get("/{client_id}", response_model=ClientOut)
+@hides_contacts
 def get_client(
     client_id: int,
     include_deleted: bool = Query(False, description="Include soft-deleted client"),
@@ -360,6 +506,7 @@ def get_client(
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     return _with_attendance(db, current_user, [client])[0]
 @router.put("/{client_id}", response_model=ClientOut)
+@hides_contacts
 def update_client(
     client_id: int,
     payload: ClientUpdate,
@@ -393,14 +540,17 @@ def update_client(
     )
     logger.info(f"Client updated successfully: id={result.id}")
     return result.model_dump() if hasattr(result, 'model_dump') else result
-def _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_order):
+def _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_order, field_id=None, field_value=None,
+                    locale="en", tag=None, segment=None):
     # same rows as GET /clients/ with the same filters, just every page at once
+    scope = filtered_client_scope(db, current_user, field_id=field_id, field_value=field_value, tag=tag,
+                                  segment=segment, locale=locale)
     clients, _total = crud_client.list_clients(
-        db, **_client_list_scope(db, current_user), phone=phone, name=name, search=q,
+        db, **scope, phone=phone, name=name, search=q,
         gender=gender, sort_by=sort_by, sort_order=sort_order,
     )
     return clients
-@router.get("/export/csv")
+@router.get("/export/csv", dependencies=[Depends(require_section("export"))])
 @limiter.limit(EXPORT_LIMIT)
 def export_clients_csv(
     request: Request,
@@ -410,14 +560,22 @@ def export_clients_csv(
     gender: Optional[Literal["male", "female", "other"]] = None,
     sort_by: ClientSortField = "id",
     sort_order: Literal["asc", "desc"] = "asc",
+    field_id: Optional[int] = None,
+    field_value: Optional[str] = Query(None, max_length=200),
+    tag: Optional[str] = Query(None, max_length=40),
+    segment: Optional[ClientSegmentKey] = None,
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
+    locale: str = Depends(deps.get_locale),
 ):
     from app.api.core.export import export_to_csv, prepare_client_export_data
-    clients = _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_order)
-    export_data = prepare_client_export_data(clients)
+    clients = _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_order, field_id, field_value,
+                              locale, tag, segment)
+    export_data = _with_salon_columns(db, current_user, clients, prepare_client_export_data(clients))
+    if contacts_hidden(db, current_user):
+        export_data = [{k: (None if ("Phone" in k or "Email" in k) else v) for k, v in row.items()} for row in export_data]
     return export_to_csv(export_data, filename="clients_export.csv")
-@router.get("/export/excel")
+@router.get("/export/excel", dependencies=[Depends(require_section("export"))])
 @limiter.limit(EXPORT_LIMIT)
 def export_clients_excel(
     request: Request,
@@ -427,12 +585,20 @@ def export_clients_excel(
     gender: Optional[Literal["male", "female", "other"]] = None,
     sort_by: ClientSortField = "id",
     sort_order: Literal["asc", "desc"] = "asc",
+    field_id: Optional[int] = None,
+    field_value: Optional[str] = Query(None, max_length=200),
+    tag: Optional[str] = Query(None, max_length=40),
+    segment: Optional[ClientSegmentKey] = None,
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
+    locale: str = Depends(deps.get_locale),
 ):
     from app.api.core.export import export_to_excel, prepare_client_export_data
-    clients = _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_order)
-    export_data = prepare_client_export_data(clients)
+    clients = _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_order, field_id, field_value,
+                              locale, tag, segment)
+    export_data = _with_salon_columns(db, current_user, clients, prepare_client_export_data(clients))
+    if contacts_hidden(db, current_user):
+        export_data = [{k: (None if ("Phone" in k or "Email" in k) else v) for k, v in row.items()} for row in export_data]
     return export_to_excel(export_data, filename="clients_export.xlsx", sheet_name="Clients")
 @router.post("/{client_id}/qr-code/generate", response_model=QRCodeGenerateResponse)
 @limiter.limit(SENSITIVE_LIMIT)

@@ -13,11 +13,14 @@ from app.api.v1.endpoints import (
     analytics, audit, archiving, specialist_profiles, client_relations, employees, businesses, products, expenses, loyalty, user_preferences,
     assistant, assistant_conversations, offers, onboarding, public_booking, questionnaires,
     questionnaire_answers, questionnaire_attachments, public_booking_manage, service_payments,
-    notification_settings, notification_deliveries, business_features, password_reset, client_portal, waitlist, gifts,
-    campaigns, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push,
+    notification_settings, notification_deliveries, business_features, payroll_settings, payroll_rules, password_reset, client_portal, waitlist, gifts,
+    campaigns, reviews, visit_series, calendar_feed, promo_codes, referrals, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push, telegram, platform, payment_connect,
+    channel_accounts, message_templates, salon_telegram, inbox, bulkgate_reports, client_fields, resources, business_owners, salon_roles, money_accounts, stock, salon_plan, client_tags, client_segments, client_duplicates,
+    twilio_webhooks,
 )
 from app.api.core import error_handlers
 from app.api.core.features import require_feature
+from app.api.core.section_access import require_section
 from app.api.middleware.rate_limit import DefaultRateLimitMiddleware, limiter, rate_limit_exceeded_handler
 from app.api.middleware.trailing_slash import TrailingSlashMiddleware
 app = FastAPI(
@@ -182,25 +185,50 @@ async def root():
         "docs": "/docs",
         "health": "/metrics/health"
     }
+# before /users/{user_id}
+app.include_router(calendar_feed.router, prefix="/users/me/calendar-feed", tags=["calendar"])
 app.include_router(users.router, prefix="/users", tags=["users"])
+app.include_router(calendar_feed.public_router, prefix="/public/calendar", tags=["calendar"])
 app.include_router(password_reset.router, prefix="/auth", tags=["auth"])
 app.include_router(clients.router, prefix="/clients", tags=["clients"])
+app.include_router(client_fields.values_router, prefix="/clients", tags=["clients"])
 app.include_router(client_notes.router, prefix="/clients", tags=["clients"])
 app.include_router(client_overview.router, prefix="/clients", tags=["clients"])
 app.include_router(services.router, prefix="/services", tags=["services"])
+# before /visits/{visit_id}, which would take "series" for an id
+app.include_router(visit_series.router, prefix="/visits/series", tags=["visits"],
+                   dependencies=[Depends(require_feature("visit_series"))])
 app.include_router(visits.router, prefix="/visits", tags=["visits"])
 app.include_router(metrics.router, prefix="/metrics", tags=["metrics"])
 app.include_router(subscriptions.router, prefix="/subscriptions", tags=["subscriptions"])
 app.include_router(schedules.router, prefix="/schedules", tags=["schedules"])
-app.include_router(analytics.router, prefix="/analytics", tags=["analytics"])
+app.include_router(telegram.router, prefix="/telegram", tags=["telegram"])
+app.include_router(platform.router, prefix="/platform", tags=["platform"])
+app.include_router(payment_connect.router, prefix="/payments/connect", tags=["payments"])
+app.include_router(channel_accounts.router, prefix="/channels", tags=["channels"])
+app.include_router(salon_telegram.router, prefix="/public/telegram", tags=["channels"])
+app.include_router(inbox.router, prefix="/inbox", tags=["inbox"])
+app.include_router(bulkgate_reports.router, prefix="/public/bulkgate", tags=["channels"])
+app.include_router(twilio_webhooks.router, prefix="/public/twilio", tags=["channels"])
+app.include_router(salon_plan.router, prefix="/analytics/plan", tags=["analytics"],
+                   dependencies=[Depends(require_section("reports"))])
+app.include_router(analytics.router, prefix="/analytics", tags=["analytics"],
+                   dependencies=[Depends(require_section("reports"))])
 app.include_router(audit.router, prefix="/audit", tags=["audit"])
 app.include_router(archiving.router, prefix="/archiving", tags=["archiving"])
 app.include_router(specialist_profiles.router, prefix="/specialist-profiles", tags=["specialist-profiles"])
 app.include_router(client_relations.router, prefix="/client-relations", tags=["client-relations"])
 app.include_router(employees.router, prefix="/employees", tags=["employees"])
 app.include_router(businesses.router, prefix="/businesses", tags=["businesses"])
-app.include_router(products.router, prefix="/products", tags=["products"])
+app.include_router(products.router, prefix="/products", tags=["products"],
+                   dependencies=[Depends(require_section("stock", write_level="edit"))])
+app.include_router(stock.router, prefix="/stock", tags=["products"],
+                   dependencies=[Depends(require_section("stock", write_level="edit"))])
 app.include_router(expenses.router, prefix="/expenses", tags=["expenses"])
+app.include_router(promo_codes.router, prefix="/loyalty/promo-codes", tags=["loyalty"],
+                   dependencies=[Depends(require_feature("loyalty"))])
+app.include_router(referrals.router, prefix="/loyalty/referrals", tags=["loyalty"],
+                   dependencies=[Depends(require_feature("loyalty"))])
 app.include_router(loyalty.router, prefix="/loyalty", tags=["loyalty"], dependencies=[Depends(require_feature("loyalty"))])
 app.include_router(user_preferences.router, prefix="/user-preferences", tags=["user-preferences"])
 app.include_router(assistant.router, prefix="/assistant", tags=["assistant"], dependencies=[Depends(require_feature("assistant"))])
@@ -229,11 +257,26 @@ app.include_router(
 )
 app.include_router(public_booking.settings_router, prefix="/businesses/me/public-booking", tags=["businesses"])
 app.include_router(business_features.router, prefix="/businesses/me/features", tags=["businesses"])
+app.include_router(business_owners.router, prefix="/businesses/me/owners", tags=["businesses"])
+app.include_router(salon_roles.router, prefix="/businesses/me/roles", tags=["businesses"])
+app.include_router(money_accounts.router, prefix="/businesses/me/accounts", tags=["businesses"])
+app.include_router(payroll_settings.router, prefix="/businesses/me/payroll-settings", tags=["businesses"])
+app.include_router(payroll_rules.router, prefix="/payroll", tags=["payroll"])
+app.include_router(payroll_rules.employee_router, prefix="/employees", tags=["payroll"])
 app.include_router(
     notification_settings.router,
     prefix="/businesses/me/notification-settings",
     tags=["businesses"],
 )
+app.include_router(message_templates.router, prefix="/businesses/me/message-templates", tags=["businesses"])
+app.include_router(client_fields.router, prefix="/businesses/me/client-fields", tags=["businesses"],
+                   dependencies=[Depends(require_feature("client_fields"))])
+app.include_router(resources.router, prefix="/businesses/me/resources", tags=["businesses"],
+                   dependencies=[Depends(require_feature("resources"))])
+app.include_router(client_tags.router, prefix="/businesses/me/client-tags", tags=["businesses"])
+app.include_router(client_segments.router, prefix="/businesses/me/client-segments", tags=["businesses"],
+                   dependencies=[Depends(require_feature("client_segments"))])
+app.include_router(client_duplicates.router, prefix="/businesses/me/client-duplicates", tags=["businesses"])
 app.include_router(
     notification_deliveries.router,
     prefix="/businesses/me/notification-deliveries",
@@ -253,6 +296,10 @@ app.include_router(client_portal.router, prefix="/public/client-portal", tags=["
 app.include_router(waitlist.router, prefix="/public/waitlist", tags=["waitlist"])
 app.include_router(waitlist.staff_router, prefix="/waitlist", tags=["waitlist"], dependencies=[Depends(require_feature("waitlist"))])
 app.include_router(campaigns.router, prefix="/public/campaigns", tags=["campaigns"])
+app.include_router(reviews.router, prefix="/public/reviews", tags=["reviews"])
+# answers to review links already sent still land; the switch closes the salon's list and new requests
+app.include_router(reviews.staff_router, prefix="/businesses/me/reviews", tags=["reviews"],
+                   dependencies=[Depends(require_feature("reviews"))])
 # unsubscribe links and the client consent switches stay available whatever the salon chose
 app.include_router(
     campaigns.staff_router,

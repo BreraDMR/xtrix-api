@@ -27,6 +27,8 @@ services:
         value: redis://localhost:1/0  # one demo worker; plans and limits fall back to memory
       - key: FILES_DIR
         value: /tmp/xtrix-files  # the free plan has no disk: questionnaire files last until the next deploy
+      - key: EMAIL_ALLOWED_RECIPIENTS
+        sync: false  # the test mailboxes: staging may send real mail, but only to them
       - key: DOCS_USERNAME
         sync: false
       - key: DOCS_PASSWORD

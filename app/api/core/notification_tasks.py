@@ -209,6 +209,18 @@ def send_visit_followups(channel: str = "email", hours_after: int = 24) -> int:
         raise
     finally:
         db.close()
+def queue_review_requests() -> int:
+    """D9: one review request per completed visit, by email, in salons that ask for reviews."""
+    from app.api.core import visit_reviews
+    db: Session = SessionLocal()
+    try:
+        queued = visit_reviews.queue_requests(db)
+        logger.info(f"Queued {queued} review requests")
+        return queued
+    finally:
+        db.close()
+
+
 def run_all_notification_tasks(channel: str = "email") -> dict:
     results = {
         "reminders": 0,

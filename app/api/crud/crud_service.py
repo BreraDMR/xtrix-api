@@ -66,6 +66,8 @@ def create_service(db: Session, service_in: ServiceCreate, business_id: Optional
     return service
 def update_service(db: Session, service: Service, update: ServiceUpdate) -> Service:
     update_data = update.model_dump(exclude_unset=True)
+    if update_data.get('capacity', 1) is None:
+        update_data.pop('capacity')
     specialist_ids = update_data.pop('specialist_ids', None)
     for field, value in update_data.items():
         setattr(service, field, value)

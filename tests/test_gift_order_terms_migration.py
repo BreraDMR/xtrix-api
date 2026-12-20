@@ -44,6 +44,11 @@ def test_upgrade_recovers_paid_terms_from_the_issued_certificate(client, db, gif
         text("UPDATE employees SET base_salary_currency = NULL, base_salary_exact = NULL WHERE id = :id"),
         {"id": world["employee"]["id"]},
     )
+    # the world's client merge (D5) is newer than 0075 too: a live merge keeps 0130 from rolling back
+    db.execute(text("UPDATE client_merges SET undone_at = now() WHERE undone_at IS NULL"))
+    # and so are its own client fields (D1) and saved segments (D3): older salons had none
+    for table in ("client_field_values", "client_fields", "client_segments"):
+        db.execute(text(f"DELETE FROM {table}"))
     db.commit()
     db.close()
     config = Config("alembic.ini")

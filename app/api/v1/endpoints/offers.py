@@ -1,7 +1,9 @@
 from typing import Optional
 from fastapi import APIRouter, HTTPException, Query
 
+from app.api.core.messaging_catalog import get_messaging_catalog
 from app.api.core.offer_catalog import get_offer_by_code, get_offer_catalog
+from app.schemas.messaging_catalog import MessagingCatalogOut
 from app.schemas.offer_catalog import OfferCatalogOut, OfferOut, ProductType
 
 router = APIRouter()
@@ -28,6 +30,15 @@ def list_offers(
             updated_at=catalog.updated_at,
         )
     return catalog
+
+
+@router.get("/messaging", response_model=MessagingCatalogOut, summary="Get the public messaging catalog")
+def messaging_catalog():
+    """Every kind of message Xtrix sends, the channels and what a message costs (K1).
+
+    Paid channels are billed by the salon's own provider account at the provider's price; nothing tenant-specific.
+    """
+    return get_messaging_catalog()
 
 
 @router.get("/{code}", response_model=OfferOut, summary="Get single approved offer by code")

@@ -1,6 +1,7 @@
 """Notification settings contracts for the business owner."""
 import re
 from typing import Optional
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -17,6 +18,8 @@ class NotificationSettingsOut(BaseModel):
     birthday_greetings_enabled: bool = False
     visit_followups_enabled: bool = False
     crm_visit_messages_enabled: bool = True
+    review_requests_enabled: bool = False
+    google_review_url: Optional[str] = None
     provider_ready: bool
     available_channels: list[str]
     model_config = ConfigDict(from_attributes=True)
@@ -31,6 +34,22 @@ class NotificationSettingsUpdate(InputModel):
     visit_followups_enabled: Optional[bool] = None
     # transactional: created/moved/cancelled in the CRM -> the client hears about it
     crm_visit_messages_enabled: Optional[bool] = None
+    # D9: a review request after a completed visit; "" clears the Google link
+    review_requests_enabled: Optional[bool] = None
+    google_review_url: Optional[str] = Field(None, max_length=500)
+
+    @field_validator("google_review_url")
+    @classmethod
+    def web_address(cls, value):
+        if value is None:
+            return value
+        value = value.strip()
+        if not value:
+            return ""
+        parts = urlsplit(value)
+        if parts.scheme not in ("http", "https") or not parts.hostname or "." not in parts.hostname or " " in value:
+            raise invalid("invalid_url", "Use a web address starting with https://")
+        return value
 
     @field_validator("channel")
     @classmethod
@@ -52,7 +71,8 @@ class NotificationSettingsUpdate(InputModel):
         return value
 
     @field_validator(
-        "is_enabled", "birthday_greetings_enabled", "visit_followups_enabled", "crm_visit_messages_enabled"
+        "is_enabled", "birthday_greetings_enabled", "visit_followups_enabled", "crm_visit_messages_enabled",
+        "review_requests_enabled",
     )
     @classmethod
     def enabled_not_null(cls, value, info):

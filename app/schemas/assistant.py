@@ -3,6 +3,7 @@ from typing import Annotated, Literal, Optional, Union
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from app.schemas.limits import Language
 
 from app.ai import plan as p
 from app.ai.assistant import MAX_REQUEST_CHARS
@@ -30,7 +31,7 @@ class PlanRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_REQUEST_CHARS)]
-    locale: Optional[Literal["ru", "cz", "en"]] = Field(
+    locale: Optional[Language] = Field(
         None, description="Language of the answer; Accept-Language when left out")
     conversation_id: Optional[UUID] = Field(None, description="Active private conversation")
     client_request_id: Optional[UUID] = Field(None, description="Unique client request ID for retry-safety")
@@ -45,6 +46,13 @@ class ActionDisplay(BaseModel):
     start_time: Optional[UtcDatetime] = None
     end_time: Optional[UtcDatetime] = None
     note: Optional[str] = None
+    # send_message (E1): what goes, how, to how many, and what it costs
+    message_text: Optional[str] = None
+    channel: Optional[str] = None
+    segment: Optional[str] = None
+    recipient_count: Optional[int] = None
+    excluded_count: Optional[int] = None
+    estimated_cost: Optional[str] = None
 
 
 def _with_display(action_cls):
@@ -58,7 +66,8 @@ def _with_display(action_cls):
 
 
 _PLANNED = [_with_display(cls) for cls in (p.FindClient, p.CreateClient, p.UpdateClient, p.FindFreeSlot,
-                                            p.CreateVisit, p.RescheduleVisit, p.CancelVisit, p.AddNote)]
+                                            p.CreateVisit, p.RescheduleVisit, p.CancelVisit, p.AddNote,
+                                            p.SendMessage)]
 PlannedAction = Annotated[Union[tuple(_PLANNED)], Field(discriminator="action")]
 
 

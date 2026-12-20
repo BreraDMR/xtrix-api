@@ -36,7 +36,9 @@ ERASED_RECIPIENT = "deleted"
 _TEXTS = {
     "en": ("Appointment reminder", "{service} at {team}, {when}"),
     "ru": ("Напоминание о визите", "{service} в {team}, {when}"),
-    "cz": ("Připomínka návštěvy", "{service} v {team}, {when}"),
+    "cs": ("Připomínka návštěvy", "{service} v {team}, {when}"),
+    "pl": ("Przypomnienie o wizycie", "{service} w {team}, {when}"),
+    "de": ("Terminerinnerung", "{service} bei {team}, {when}"),
 }
 
 
