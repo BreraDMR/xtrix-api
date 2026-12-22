@@ -28,6 +28,8 @@ class Business(Base):
     booking_lead_time_minutes = Column(Integer, nullable=False, default=0, server_default="0")
     # a cancel closer than this to the start counts as a late cancel; 0 = don't track them
     late_cancel_window_hours = Column(Integer, nullable=False, default=24, server_default="24")
+    # R5: a guest may cancel or move a visit online until this many hours before it; 0 - until it starts
+    cancel_window_hours = Column(Integer, nullable=False, default=24, server_default="24")
     # "N no-shows within M months" -> tag the client and maybe stop their online booking. Off by default
     noshow_rule_enabled = Column(Boolean, nullable=False, default=False, server_default="false")
     noshow_rule_threshold = Column(Integer, nullable=False, default=3, server_default="3")

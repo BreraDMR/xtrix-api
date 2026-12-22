@@ -17,6 +17,7 @@ def create_business(db: Session, business_in: BusinessCreate) -> Business:
         timezone=business_in.timezone,
         booking_horizon_days=business_in.booking_horizon_days,
         booking_lead_time_minutes=business_in.booking_lead_time_minutes,
+        cancel_window_hours=business_in.cancel_window_hours,
         **{name: getattr(business_in, name) for name in NOSHOW_RULE_FIELDS},
     )
     db.add(business)

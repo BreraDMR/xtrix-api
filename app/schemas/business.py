@@ -54,6 +54,8 @@ class BusinessBase(BaseModel):
     timezone: str = Field(default="UTC", max_length=64, description="IANA timezone, e.g. Europe/Prague")
     booking_horizon_days: int = Field(default=30, ge=1, le=365, description="How many days ahead clients can book")
     booking_lead_time_minutes: int = Field(default=0, ge=0, le=10080, description="Minimum notice before a booking, minutes")
+    cancel_window_hours: int = Field(default=24, ge=0, le=336,
+        description="Guests may cancel or move a visit online until this many hours before it; 0 = until it starts")
     late_cancel_window_hours: int = Field(default=24, ge=0, le=336,
         description="A cancel closer than this to the start is a late cancel; 0 = don't track")
     noshow_rule_enabled: bool = Field(default=False, description="Apply the 'N no-shows within M months' rule")
@@ -92,6 +94,7 @@ class BusinessUpdate(InputModel):
     booking_horizon_days: Optional[int] = Field(None, ge=1, le=365)
     booking_lead_time_minutes: Optional[int] = Field(None, ge=0, le=10080)
     late_cancel_window_hours: Optional[int] = Field(None, ge=0, le=336)
+    cancel_window_hours: Optional[int] = Field(None, ge=0, le=336)
     noshow_rule_enabled: Optional[bool] = None
     noshow_rule_threshold: Optional[int] = Field(None, ge=1, le=50)
     noshow_rule_period_months: Optional[int] = Field(None, ge=1, le=36)
@@ -117,7 +120,8 @@ class BusinessUpdate(InputModel):
 
     @model_validator(mode="after")
     def policy_fields_not_null(self):
-        for name in ("timezone", "booking_horizon_days", "booking_lead_time_minutes", *NOSHOW_RULE_FIELDS):
+        for name in ("timezone", "booking_horizon_days", "booking_lead_time_minutes", "cancel_window_hours",
+                     *NOSHOW_RULE_FIELDS):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise invalid("invalid_choice", f"{name} cannot be null")
         return self
