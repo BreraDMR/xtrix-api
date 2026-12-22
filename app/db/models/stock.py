@@ -69,6 +69,7 @@ class ProductSale(Base):
         CheckConstraint("payment_method IN ('cash', 'card', 'transfer', 'other')", name="ck_product_sales_method"),
         UniqueConstraint("business_id", "client_request_id", name="uq_product_sales_request"),
         Index("ix_product_sales_business_sold_at", "business_id", "sold_at"),
+        Index("ix_product_sales_business_specialist", "business_id", "specialist_id"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -85,6 +86,8 @@ class ProductSale(Base):
     note = Column(String(300), nullable=True)
     client_request_id = Column(String(64), nullable=True)
     sold_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # the master the sale counts for in payroll (R1); NULL - nobody
+    specialist_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     sold_at = Column(DateTime, nullable=False, default=utcnow)
     voided_at = Column(DateTime, nullable=True)
     void_reason = Column(String(300), nullable=True)

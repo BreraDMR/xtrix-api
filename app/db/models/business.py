@@ -41,6 +41,8 @@ class Business(Base):
     # tips (F1.1): the visit's tip field is off unless the salon switches it on; the master's part, %
     tips_enabled = Column(Boolean, nullable=False, default=False, server_default='false')
     payroll_tips_share = Column(Numeric(5, 2), nullable=False, default=100, server_default='100')
+    # product sales (R1, Damir 22.12): the master's part of a sale credited to them, %; 0 - not paid
+    payroll_sales_share = Column(Numeric(5, 2), nullable=False, default=0, server_default='0')
     # a demo / load-test salon (scripts/seed_load_salon.py); never set through the API
     is_demo = Column(Boolean, nullable=False, default=False, server_default="false")
     # client cards are shared with the owner's other salons that share too (N3); off = this salon keeps its own
