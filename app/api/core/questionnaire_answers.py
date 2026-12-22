@@ -1,4 +1,6 @@
 """Server-side validation of guest answers against a published field snapshot."""
+import base64
+import binascii
 import hashlib
 import json
 from typing import Any, Optional
@@ -10,12 +12,18 @@ from app.schemas.questionnaire import (
     QuestionnaireFieldList,
     QuestionnaireLongTextField,
     QuestionnaireMultiChoiceField,
+    QuestionnaireSignatureField,
     QuestionnaireSingleChoiceField,
     QuestionnaireTextField,
 )
 
 _FIELDS = TypeAdapter(QuestionnaireFieldList)
 MAX_TOTAL_ANSWER_CHARS = 20_000
+# a drawn signature is kept inline in the answers row, so it has its own, larger budget
+SIGNATURE_PREFIX = "data:image/png;base64,"
+MAX_SIGNATURE_BYTES = 100_000
+MAX_SIGNATURE_FIELDS_BYTES = 300_000
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
 class AnswersInvalid(Exception):
@@ -65,6 +73,29 @@ def _clean_multi(field: QuestionnaireMultiChoiceField, value: Any) -> tuple[Opti
     if any(item not in allowed for item in items):
         return None, "invalid_option"
     return items, None
+
+
+def _clean_signature(value: Any) -> tuple[Optional[str], Optional[str]]:
+    if not isinstance(value, str):
+        return None, "invalid_signature"
+    value = value.strip()
+    if not value:
+        return None, "empty"
+    if not value.startswith(SIGNATURE_PREFIX):
+        return None, "invalid_signature"
+    encoded = value[len(SIGNATURE_PREFIX):]
+    # cheap bound before decoding: base64 is 4 characters per 3 bytes
+    if len(encoded) > (MAX_SIGNATURE_BYTES + 2) // 3 * 4:
+        return None, "signature_too_large"
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError):
+        return None, "invalid_signature"
+    if len(data) > MAX_SIGNATURE_BYTES:
+        return None, "signature_too_large"
+    if not data.startswith(PNG_MAGIC) or b"IEND" not in data[-16:]:
+        return None, "invalid_signature"
+    return SIGNATURE_PREFIX + base64.b64encode(data).decode("ascii"), None
 
 
 def _answer_size(value: Any) -> int:
@@ -151,10 +182,30 @@ def normalize_answers(version_fields: list[dict], raw: dict[str, Any]) -> dict[s
                 errors[field.key] = "expected_boolean"
                 continue
             normalized[field.key] = value
+            continue
+
+        if isinstance(field, QuestionnaireSignatureField):
+            if not present:
+                if field.required:
+                    errors[field.key] = "required"
+                continue
+            signature, problem = _clean_signature(value)
+            if problem == "empty":
+                if field.required:
+                    errors[field.key] = "required"
+            elif problem:
+                errors[field.key] = problem
+            else:
+                normalized[field.key] = signature
 
     if errors:
         raise AnswersInvalid(errors)
-    if sum(_answer_size(value) for value in normalized.values()) > MAX_TOTAL_ANSWER_CHARS:
+    signatures = {field.key for field in fields if isinstance(field, QuestionnaireSignatureField)}
+    text = (value for key, value in normalized.items() if key not in signatures)
+    if sum(_answer_size(value) for value in text) > MAX_TOTAL_ANSWER_CHARS:
+        raise AnswersInvalid({"answers": "too_large"})
+    drawn = sum(len(normalized[key]) for key in signatures if key in normalized)
+    if drawn > (MAX_SIGNATURE_FIELDS_BYTES + 2) // 3 * 4 + len(SIGNATURE_PREFIX) * len(signatures):
         raise AnswersInvalid({"answers": "too_large"})
     return normalized
 

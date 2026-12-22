@@ -36,7 +36,10 @@ from app.db.models.public_booking import PublicBookingSettings
 from app.db.models.questionnaire import QuestionnaireVersion
 from app.db.models.questionnaire_response import QuestionnaireResponse
 from app.db.models.visit import Visit
+from app.api.core import gift_service
 from app.schemas.client_portal import (
+    ClientPortalCertificateOut,
+    ClientPortalCertificatesOut,
     ClientPortalLoginIn,
     ClientPortalLoyaltyOut,
     ClientPortalManageLinkOut,
@@ -327,6 +330,25 @@ def read_portal_loyalty(
         **wallet_payload,
         level_name=level.name if level else None,
         level_benefits=level.benefits if level else None,
+    )
+
+
+@router.get(
+    "/certificates",
+    response_model=ClientPortalCertificatesOut,
+    summary="List the salon's certificates and visit packages the client received or bought",
+)
+def list_portal_certificates(
+    session: ClientPortalSession = Depends(deps.get_portal_session),
+    db: Session = Depends(deps.get_db),
+):
+    client = db.get(Client, session.client_id)
+    email = client.contact_email if client is not None and client.deleted_at is None else None
+    return ClientPortalCertificatesOut(
+        items=[
+            ClientPortalCertificateOut(**item)
+            for item in gift_service.client_certificates(db, session.business_id, email)
+        ]
     )
 
 

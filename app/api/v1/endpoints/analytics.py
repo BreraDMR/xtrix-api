@@ -29,8 +29,10 @@ from app.api.core.redis_client import (
 from app.api.core.export import export_to_csv, export_to_excel
 from app.db.models.user import User
 from app.api.core.visit_sources import source_report
+from app.api.core import booking_funnel
 from app.schemas.analytics import (
     StaffLoadResponse,
+    BookingFunnelResponse,
     SourceReportResponse,
     VisitStatisticsResponse,
     FinancialReportResponse,
@@ -145,6 +147,21 @@ def get_source_report(
     if business_id is None and current_user.role != "admin":
         return SourceReportResponse(rows=[])
     return SourceReportResponse(rows=source_report(db, business_id, date_from, date_to))
+
+
+@router.get("/booking-funnel", response_model=BookingFunnelResponse,
+            summary="Online booking page: opened, picked a service, a time, booked (R20)")
+def get_booking_funnel(
+    date_from: Optional[date] = Query(None, description="salon-local day"),
+    date_to: Optional[date] = Query(None, description="salon-local day"),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
+    locale: str = Depends(deps.get_locale),
+):
+    # a salon-wide report, the same people as the source report
+    _require_financials(current_user, db, locale)
+    _, business_id = _scope(current_user, db)
+    return BookingFunnelResponse(**booking_funnel.report(db, business_id, date_from, date_to))
 
 
 @router.get("/financial/report", response_model=FinancialReportResponse)

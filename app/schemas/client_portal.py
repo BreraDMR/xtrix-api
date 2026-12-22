@@ -73,6 +73,27 @@ class ClientPortalLoyaltyOut(BaseModel):
     level_benefits: Optional[str] = None
 
 
+class ClientPortalCertificateOut(BaseModel):
+    id: int
+    kind: str
+    status: str
+    role: str  # recipient | buyer
+    code_last4: str
+    offer_name: str
+    currency: str
+    face_value: float
+    visits_total: int
+    money_balance: float
+    visits_remaining: int
+    recipient_name: Optional[str] = None
+    issued_at: UtcDatetime
+    expires_at: UtcDatetime
+
+
+class ClientPortalCertificatesOut(BaseModel):
+    items: list[ClientPortalCertificateOut]
+
+
 class ClientPortalQuestionnaireOut(BaseModel):
     id: int
     visit_id: int
