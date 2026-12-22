@@ -1,5 +1,5 @@
 """Per-business notification switches, channel and reminder time."""
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String
+from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Integer, String
 
 from app.api.core.clock import utcnow
 from app.db.base import Base
@@ -18,6 +18,8 @@ class NotificationSettings(Base):
     )
     channel = Column(String(20), nullable=False, default="email", server_default="email")
     reminder_time = Column(String(5), nullable=False, default="10:00", server_default="10:00")
+    # R18: [24, 2] - a reminder 24 h and one 2 h before the visit; null - one the day before at reminder_time
+    reminder_hours_before = Column(JSON, nullable=True)
     is_enabled = Column(Boolean, nullable=False, default=False, server_default="false")
     # marketing messages: off until the owner turns them on, and they still need client consent
     birthday_greetings_enabled = Column(Boolean, nullable=False, default=False, server_default="false")
