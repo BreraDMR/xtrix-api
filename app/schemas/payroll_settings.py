@@ -13,9 +13,11 @@ class PayrollSettingsIn(InputModel):
     materials_mode: MaterialsMode = Field(None, description="none | full | commission")
     tips_enabled: bool = Field(None, description="Show the tip field on visits and count tips in payroll")
     tips_share: float = Field(None, ge=0, le=100, description="The master's part of a tip, %")
+    sales_share: float = Field(None, ge=0, le=100, description="The master's part of the product sales counted for them, %")
 
 
 class PayrollSettingsOut(BaseModel):
     materials_mode: MaterialsMode
     tips_enabled: bool
     tips_share: float
+    sales_share: float

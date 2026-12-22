@@ -177,7 +177,13 @@ def login(db: Session, request: Request, body: GoogleLoginIn) -> LoginResponse:
             db.add(GoogleIdentity(subject=subject, user_id=user.id))
         access = create_access_token({"sub": str(user.id), "role": user.role})
         refresh, expires = create_refresh_token({"sub": str(user.id), "role": user.role})
-        save_refresh_token(db, RefreshTokenCreate(token=refresh, user_id=user.id, expires_at=expires), commit=False)
+        session = save_refresh_token(db, RefreshTokenCreate(token=refresh, user_id=user.id, expires_at=expires),
+                                     commit=False)
+        # a new device hears about it like a password sign-in; the worker sends the email
+        from app.api.core import login_devices
+        from app.api.core.i18n import normalize_locale
+        login_devices.after_sign_in(db, user, session, login_devices.from_request(request, client_ip(request)),
+                                    normalize_locale(request.headers.get("Accept-Language")))
         nonce.used_at = utcnow()
         db.commit()
         login_guard.succeeded(user.id, client_ip(request))

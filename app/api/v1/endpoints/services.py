@@ -9,6 +9,7 @@ from app.api.crud import crud_service
 from app.db.models.service import Service
 from app.db.models.user import User
 from app.schemas.service import ServiceCreate, ServiceOut, ServiceUpdate
+from app.schemas.service_material import ServiceMaterialOut, ServiceMaterialsIn
 from app.api.middleware.rate_limit import limiter, EXPORT_LIMIT
 from app.api.core.permissions import get_user_business_id, owner_staff_clause
 from app.api.core import features
@@ -127,6 +128,50 @@ def get_service(
     if not check_service_access(db, current_user, service):
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     return _service_out(service)
+def _service_for_norms(db: Session, current_user: User, service_id: int, locale: str) -> Service:
+    service = crud_service.get_service(db, service_id)
+    if not service:
+        raise HTTPException(status_code=404, detail=_("service_not_found", locale))
+    from app.api.core.permissions import check_service_access
+    if not check_service_access(db, current_user, service):
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    if service.business_id is None:
+        # norms write off the salon's stock; a service outside a salon has none
+        raise HTTPException(status_code=404, detail=_("service_not_found", locale))
+    return service
+
+
+@router.get("/{service_id}/materials", response_model=list[ServiceMaterialOut],
+            summary="The products one service uses up (R6)")
+def get_service_materials(
+    service_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
+    locale: str = Depends(deps.get_locale),
+):
+    service = _service_for_norms(db, current_user, service_id, locale)
+    from app.api.core import material_norms
+    return material_norms.norms_out(db, service)
+
+
+@router.put("/{service_id}/materials", response_model=list[ServiceMaterialOut],
+            summary="Replace the products one service uses up (R6); completing a visit writes them off")
+def put_service_materials(
+    service_id: int,
+    payload: ServiceMaterialsIn,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
+    locale: str = Depends(deps.get_locale),
+):
+    service = _service_for_norms(db, current_user, service_id, locale)
+    from app.api.core import material_norms
+    if not material_norms.products_of(db, service.business_id, [row.product_id for row in payload.materials]):
+        raise HTTPException(status_code=404, detail=_("product_not_found", locale))
+    material_norms.replace_norms(db, service, payload.materials)
+    db.commit()
+    return material_norms.norms_out(db, service)
+
+
 @router.put("/{service_id}", response_model=ServiceOut)
 def update_service(
     service_id: int,

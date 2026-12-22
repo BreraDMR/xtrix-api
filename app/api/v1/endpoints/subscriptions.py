@@ -1,6 +1,6 @@
 import hmac
 from typing import Literal
-from fastapi import APIRouter, Depends, HTTPException, Request, Header, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Header, Response
 from sqlalchemy.orm import Session
 from datetime import datetime
 from decimal import Decimal
@@ -20,6 +20,7 @@ from app.schemas.subscription import (
     SubscriptionUpdate,
     SubscriptionCancelRequest,
     SubscriptionReactivateRequest,
+    BillingPortalOut,
 )
 from app.schemas.invoice import BankTransferIn, BankTransferOut, InvoiceOut
 from app.schemas.transaction import TransactionOut
@@ -188,6 +189,34 @@ def create_checkout_session(
     except Exception as e:
         logger.error(f"Error creating checkout session: {e}")
         raise HTTPException(status_code=500, detail="Failed to create checkout session")
+@router.post("/billing-portal", response_model=BillingPortalOut, summary="Open Stripe's customer portal",
+             description="Change or remove the card and see Stripe invoices without touching the account. "
+                         "Only the payer, and only once they have a Stripe customer (after a card checkout).",
+             responses={404: {"description": "No Stripe customer yet (`no_billing_customer`)."},
+                        503: {"description": "Pilot, Stripe not configured, or the portal is not set up in Stripe "
+                                             "(`billing_portal_unavailable`)."}})
+def open_billing_portal(
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(_payer),
+    locale: str = Depends(deps.get_locale),
+):
+    if settings.pilot_mode_enabled:
+        raise HTTPException(status_code=503, detail={"code": "pilot_checkout_unavailable"})
+    stripe_billing.configured()
+    from app.db.models.stripe_checkout import StripeCheckoutState
+    state = db.get(StripeCheckoutState, current_user.id)
+    if state is None or not state.customer_id:
+        raise HTTPException(status_code=404, detail={"code": "no_billing_customer"})
+    try:
+        session = stripe.billing_portal.Session.create(
+            customer=state.customer_id, return_url=f"{settings.frontend_url}/subscription")
+    except stripe.StripeError as exc:
+        # e.g. the portal was never saved in the Stripe Dashboard; the guest-facing text stays generic
+        logger.warning(f"Stripe billing portal unavailable for user {current_user.id}: {exc}")
+        raise HTTPException(status_code=503, detail={"code": "billing_portal_unavailable"}) from exc
+    return BillingPortalOut(url=stripe_billing.as_dict(session)["url"])
+
+
 @router.get("/checkout/session/{session_id}")
 def get_checkout_session(
     session_id: str,
@@ -564,10 +593,25 @@ async def erl_webhook(
             update_data.status = "pending_cancellation"
         crud_subscription.update_subscription(db, sub, update_data)
     return {"received": True}
+def _send_cancel_letter(db: Session, sub: Subscription, background_tasks: BackgroundTasks) -> None:
+    # W14: the payer gets it in writing - cancelled, no more charges, until when the account works
+    from app.api.core import notification_worker, subscription_cancel_mail
+    try:
+        row = subscription_cancel_mail.queue(db, sub)
+        db.commit()
+    except Exception as e:  # the cancellation itself already happened and must not look failed
+        db.rollback()
+        logger.error(f"Cancellation letter for subscription {sub.id} not queued: {e}")
+        return
+    if row is not None:
+        background_tasks.add_task(notification_worker.deliver_detached, [row.event_key])
+
+
 @router.post("/{subscription_id}/cancel", response_model=SubscriptionOut)
 def cancel_subscription(
     subscription_id: int,
     cancel_request: SubscriptionCancelRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(_billing_roles),
     locale: str = Depends(deps.get_locale),
@@ -577,10 +621,12 @@ def cancel_subscription(
     sub = _own_subscription(db, current_user, subscription_id, locale)
     if sub.provider == "stripe":
         try:
-            return stripe_billing.cancel(db, sub, at_period_end=cancel_request.cancel_at_period_end)
+            cancelled = stripe_billing.cancel(db, sub, at_period_end=cancel_request.cancel_at_period_end)
         except stripe.StripeError:
             db.rollback()
             raise HTTPException(status_code=503, detail="Stripe is temporarily unavailable")
+        _send_cancel_letter(db, cancelled, background_tasks)
+        return cancelled
     cancelled_sub = crud_subscription.cancel_subscription(
         db, 
         subscription_id, 
@@ -589,6 +635,7 @@ def cancel_subscription(
     )
     if not cancelled_sub:
         raise HTTPException(status_code=400, detail=_("cannot_cancel_subscription", locale))
+    _send_cancel_letter(db, cancelled_sub, background_tasks)
     return cancelled_sub.model_dump() if hasattr(cancelled_sub, 'model_dump') else cancelled_sub
 @router.post("/{subscription_id}/reactivate", response_model=SubscriptionOut)
 def reactivate_subscription(

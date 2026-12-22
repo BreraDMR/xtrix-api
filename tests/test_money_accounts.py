@@ -127,3 +127,19 @@ def test_only_owners_of_this_salon(client, db, make_user, headers_for, salon):
                            headers=oh))
     assert client.post("/businesses/me/accounts/transfers", json={
         "from_account_id": mine["id"], "to_account_id": cash["id"], "amount": "1"}, headers=oh).status_code == 404
+
+
+def test_a_tip_lands_on_the_account_of_the_visit_payment_method(client, salon):
+    """The tip is paid with the visit: it is money of the same account, on its own statement line."""
+    _ok(client.put("/businesses/me/payroll-settings", json={"tips_enabled": True}, headers=salon["h"]))
+    cash = _ok(_account(client, salon, "Cash desk", "cash", ["cash"], opening="100"))
+    card = _ok(_account(client, salon, "Terminal", "card", ["card"]))
+    paid = _visit(client, salon, 3, price=500, status="completed", payment_method="cash")
+    _ok(client.put(f"/visits/{paid['id']}/tip", json={"amount": 50.5}, headers=salon["h"]))
+    planned = _visit(client, salon, 1, price=300, status="planned", payment_method="card")
+    _ok(client.put(f"/visits/{planned['id']}/tip", json={"amount": 20}, headers=salon["h"]))   # not paid yet
+    assert _balance(client, salon, cash["id"]) == Decimal("650.50")
+    assert _balance(client, salon, card["id"]) == Decimal("0")
+    body = _ok(client.get(f"/businesses/me/accounts/{cash['id']}/statement", headers=salon["h"]))
+    assert [(row["kind"], row["ref_id"], Decimal(row["amount"])) for row in body["lines"]] == [
+        ("visit", paid["id"], Decimal("500")), ("tip", paid["id"], Decimal("50.50"))]

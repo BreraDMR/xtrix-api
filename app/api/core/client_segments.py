@@ -1,5 +1,5 @@
 """Ready-made client segments (D3): who is new, coming back, lost, asleep by their own rhythm, without a next visit,
-with a birthday this week, VIP, or with a no-show.
+with a birthday this week, VIP, with a no-show, or owing money for a completed visit (R2, `debts`).
 
 Coming means a completed visit; a planned (or in-progress) visit from now on is "the next visit". Everything is
 counted inside one salon (or the solo specialist's own visits) and then narrowed to the cards the user may see.
@@ -15,7 +15,7 @@ from app.db.models.client import Client
 from app.db.models.client_business_relation import ClientBusinessRelation
 from app.db.models.visit import Visit
 
-SEGMENTS = ("new", "returning", "lost", "sleeping", "no_next_visit", "birthday_week", "vip", "no_show")
+SEGMENTS = ("new", "returning", "lost", "sleeping", "no_next_visit", "birthday_week", "vip", "no_show", "debtors")
 
 NEW_DAYS = 30            # first visit this recently
 LOST_DAYS = 60           # no visit for this long (Altegio's fixed "lost", for comparison)
@@ -65,8 +65,9 @@ def _members(db: Session, business_id: Optional[int], specialist_id: Optional[in
 
 
 def members_by_segment(db: Session, business_id: Optional[int], specialist_id: Optional[int],
-                       now: Optional[datetime] = None) -> dict[str, set[int]]:
-    """Every ready-made segment of the salon (or the solo specialist) at once."""
+                       now: Optional[datetime] = None, with_debts: bool = True) -> dict[str, set[int]]:
+    """Every ready-made segment of the salon (or the solo specialist) at once. Debtors only `with_debts` -
+    for users who may see the money; for the others the segment is empty."""
     now = now or utcnow()
     completed: dict[int, list[datetime]] = {}
     planned_ahead: set[int] = set()
@@ -105,6 +106,9 @@ def members_by_segment(db: Session, business_id: Optional[int], specialist_id: O
                 ClientBusinessRelation.business_id == business_id):
             if isinstance(tags, list) and any(str(tag).casefold() == VIP_TAG for tag in tags):
                 result["vip"].add(client_id)
+    if business_id and with_debts:
+        from app.api.core import debts
+        result["debtors"] = set(debts.client_debts(db, business_id)) & members
     return result
 
 

@@ -265,8 +265,8 @@ def campaign_stats(
 
 @consent_router.get(
     "/{client_id}/marketing-consent",
-    response_model=MarketingConsentOut,
-    summary="Read a client's marketing consent",
+    response_model=Optional[MarketingConsentOut],
+    summary="Read a client's marketing consent; null - none on record yet",
 )
 def get_marketing_consent(
     client_id: int,
@@ -286,9 +286,7 @@ def get_marketing_consent(
         .first()
     )
     if consent is None:
-        raise HTTPException(
-            status_code=404, detail=_("marketing_consent_not_found", locale)
-        )
+        return None   # nothing on record yet is not an error (R4)
     return _consent_out(consent)
 
 

@@ -130,7 +130,7 @@ def test_settings_are_off_by_default_and_never_show_provider_secrets(client, mak
     assert SECRET not in response.text and "smtp.test.invalid" not in response.text
     assert set(current) == {"channel", "reminder_time", "is_enabled", "provider_ready", "available_channels",
                             "birthday_greetings_enabled", "visit_followups_enabled", "crm_visit_messages_enabled",
-                            "review_requests_enabled", "google_review_url"}
+                            "review_requests_enabled", "google_review_url", "reminder_hours_before"}
     assert current["review_requests_enabled"] is False and current["google_review_url"] is None
 
 

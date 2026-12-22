@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal
 from typing import Any, Optional, List, Dict
 import hashlib
 import redis
@@ -10,6 +11,13 @@ try:
 except Exception:
     REDIS_AVAILABLE = False
     _redis = None
+def _json_default(value):
+    # money reads as Decimal (I3); the cache keeps it as the float the API answers with
+    if isinstance(value, Decimal):
+        return float(value)
+    raise TypeError(f"{type(value).__name__} is not JSON serializable")
+def _dumps(data) -> str:
+    return json.dumps(data, default=_json_default)
 CACHE_PREFIX_CLIENT = "client"
 CACHE_PREFIX_CLIENT_LIST = "clients:list"
 CACHE_PREFIX_VISIT = "visit"
@@ -33,7 +41,7 @@ def cache_client(client_id: int, data: dict, ttl_seconds: int = 300) -> None:
     if not REDIS_AVAILABLE:
         return
     try:
-        _redis.setex(get_client_cache_key(client_id), ttl_seconds, json.dumps(data))
+        _redis.setex(get_client_cache_key(client_id), ttl_seconds, _dumps(data))
     except Exception:
         pass  
 def get_cached_client(client_id: int) -> Optional[dict]:
@@ -65,7 +73,7 @@ def cache_client_list(
         return
     try:
         key = get_client_list_cache_key(filters)
-        _redis.setex(key, ttl_seconds, json.dumps(clients))
+        _redis.setex(key, ttl_seconds, _dumps(clients))
     except Exception:
         pass
 def get_cached_client_list(filters: Optional[Dict[str, Any]] = None) -> Optional[List[dict]]:
@@ -95,7 +103,7 @@ def cache_visit(visit_id: int, data: dict, ttl_seconds: int = 300) -> None:
     if not REDIS_AVAILABLE:
         return
     try:
-        _redis.setex(get_visit_cache_key(visit_id), ttl_seconds, json.dumps(data))
+        _redis.setex(get_visit_cache_key(visit_id), ttl_seconds, _dumps(data))
     except Exception:
         pass
 def get_cached_visit(visit_id: int) -> Optional[dict]:
@@ -132,7 +140,7 @@ def cache_service(service_id: int, data: dict, ttl_seconds: int = 300) -> None:
     if not REDIS_AVAILABLE:
         return
     try:
-        _redis.setex(get_service_cache_key(service_id), ttl_seconds, json.dumps(data))
+        _redis.setex(get_service_cache_key(service_id), ttl_seconds, _dumps(data))
     except Exception:
         pass
 def get_cached_service(service_id: int) -> Optional[dict]:
@@ -172,7 +180,7 @@ def cache_analytics(report_type: str, data: dict, ttl_seconds: int = 600, **filt
         return
     try:
         key = get_analytics_cache_key(report_type, **filters)
-        _redis.setex(key, ttl_seconds, json.dumps(data))
+        _redis.setex(key, ttl_seconds, _dumps(data))
     except Exception:
         pass
 def get_cached_analytics(report_type: str, **filters) -> Optional[dict]:
@@ -203,7 +211,7 @@ def cache_data(key: str, data: Any, ttl_seconds: int = 300) -> None:
     if not REDIS_AVAILABLE:
         return
     try:
-        _redis.setex(key, ttl_seconds, json.dumps(data))
+        _redis.setex(key, ttl_seconds, _dumps(data))
     except Exception:
         pass
 def get_cached_data(key: str) -> Optional[Any]:

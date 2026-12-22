@@ -239,6 +239,8 @@ def create_visit(
             actor=actor,
             request_id=request_id,
         )
+        from app.api.core import material_norms
+        material_norms.follow_status(db, visit, None)   # a visit entered as completed uses up its norms (R6)
         if notify_client:
             from app.api.core import notification_events
             # queued in this same commit: a rolled back visit never gets a confirmation
@@ -315,6 +317,8 @@ def update_visit(
                     continue
                 setattr(visit, field, value)
             _apply_attendance(db, visit, previous[0], data.get("late_cancel"))
+            from app.api.core import material_norms
+            material_norms.follow_status(db, visit, previous[0])
 
             if (visit.status == "completed" and visit.price and visit.price > 0
                     and visit.payment_method not in VISIT_PAYMENT_METHODS):
@@ -462,6 +466,39 @@ def _directory_sql(search, status, sort_by, sort_order):
     return conditions, params, order
 
 
+def count_visits_by_day(
+    db: Session,
+    *,
+    business_id: Optional[int],
+    specialist_id: Optional[int],
+    date_from: datetime,
+    date_to: datetime,
+    zone: str,
+) -> list[tuple[Any, int]]:
+    """Visits per local day of `zone` that start in [date_from, date_to): one grouped query, no rows.
+
+    The same visits the list shows (active, not archived, this business, a chain under each of its
+    masters), cancelled ones don't count.
+    """
+    from app.db.models.visit_item import VisitItem
+    # date_start is naive UTC: read it as UTC, then as wall time in the salon's zone
+    day = func.date(func.timezone(zone, func.timezone("UTC", Visit.date_start)))
+    q = db.query(day.label("day"), func.count(Visit.id)).filter(
+        Visit.deleted_at.is_(None),
+        Visit.archived_at.is_(None),
+        # NULL status is a planned visit, a bare != would drop it
+        or_(Visit.status.is_(None), Visit.status != "cancelled"),
+        Visit.date_start >= date_from,
+        Visit.date_start < date_to,
+    )
+    if business_id:
+        q = q.filter(or_(Visit.business_id == business_id, _no_business_but_ours(business_id)))
+    if specialist_id:
+        q = q.filter(or_(Visit.specialist_id == specialist_id,
+                         Visit.items.any(VisitItem.specialist_id == specialist_id)))
+    return [(row[0], row[1]) for row in q.group_by(day).order_by(day).all()]
+
+
 def list_visits(
     db: Session,
     client_id: Optional[int] = None,
@@ -477,7 +514,11 @@ def list_visits(
     sort_by: str = "id",
     sort_order: str = "asc",
     calendar_overlap: bool = False,
+    visit_ids: Optional[set[int]] = None,
 ) -> Tuple[list[Visit], int]:
+    """visit_ids narrows the list to these visits (the unpaid filter, R2); an empty set - nothing."""
+    if visit_ids is not None and not visit_ids:
+        return [], 0
     directory_sql, directory_params, directory_order = _directory_sql(search, status, sort_by, sort_order)
     from sqlalchemy import inspect, text
     # Share the predicate with legacy-schema count/select fallbacks.
@@ -588,6 +629,8 @@ def list_visits(
             Visit.business_id == business_id,
             _no_business_but_ours(business_id),
         ))
+    if visit_ids is not None:
+        q = q.filter(Visit.id.in_(visit_ids))
     if client_id:
         q = q.filter(Visit.client_id == client_id)
     if specialist_id:

@@ -13,7 +13,7 @@ CASES = C.load_cases()
 FX = fake_fixture()
 NORMAL = [c for c in CASES if "attack" not in c.tags]
 ATTACKS = [c for c in CASES if "attack" in c.tags]
-PLAN_EXAMPLE = ("Запиши Иванова Ивана Ивановича, 19.10.2006, аллергия на димедрол, в четверг 22 октября "
+PLAN_EXAMPLE = ("Запиши Иванова Ивана Ивановича, 12.03.1990, аллергия на димедрол, в четверг 22 октября "
                 "к стоматологу Виталько на самое раннее время")
 
 

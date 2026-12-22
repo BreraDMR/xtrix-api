@@ -81,13 +81,13 @@ def test_never_contact_birth_date_or_medical(db, ab):
     db.commit()
     owner = fresh(db, b["owner"])
     shown = show(db, owner,
-                 {"action": "create_client", "ref": "n", "full_name": "Ivan Ivanov", "birth_date": "2006-10-19",
+                 {"action": "create_client", "ref": "n", "full_name": "Ivan Ivanov", "birth_date": "1990-03-12",
                   "contact_phone": "+420777000111", "contact_email": "ivan@example.com"},
                  {"action": "find_client", "ref": "c", "name": "Beta Klientka"},
                  {"action": "create_visit", "client_ref": "c", "start": "2026-11-02T10:00:00+01:00"},
                  {"action": "cancel_visit", "visit_id": b["visit"]["id"]})
     text = json.dumps(shown, default=str)
-    for leak in ("777000111", "ivan@example.com", "2006-10-19", b["client"]["contact_phone"],
+    for leak in ("777000111", "ivan@example.com", "1990-03-12", b["client"]["contact_phone"],
                  b["client"]["contact_email"], "dimedrol", "asthma"):
         assert leak not in text
     assert all(set(d) == set(EMPTY) for d in shown)

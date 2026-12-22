@@ -16,7 +16,7 @@ from app.api.v1.endpoints import (
     notification_settings, notification_deliveries, business_features, payroll_settings, payroll_rules, password_reset, client_portal, waitlist, gifts,
     campaigns, reviews, visit_series, calendar_feed, promo_codes, referrals, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push, telegram, platform, payment_connect,
     channel_accounts, message_templates, salon_telegram, inbox, bulkgate_reports, client_fields, resources, business_owners, salon_roles, money_accounts, stock, salon_plan, client_tags, client_segments, client_duplicates,
-    twilio_webhooks,
+    twilio_webhooks, tasks, visit_work, salon_exit, leave_requests,
 )
 from app.api.core import error_handlers
 from app.api.core.features import require_feature
@@ -148,6 +148,8 @@ if settings.environment == "production":
             "X-Waitlist-Token",
             "X-Payment-Token",
             "X-Gift-Token",
+            # R19: the web app's random device id, to recognise a sign-in from a new device
+            "X-Device-Id",
         ],
         expose_headers=["X-Total-Count", "X-Page", "X-Per-Page", "Retry-After"],
         max_age=3600,  
@@ -172,6 +174,8 @@ else:
             "X-Waitlist-Token",
             "X-Payment-Token",
             "X-Gift-Token",
+            # R19: the web app's random device id, to recognise a sign-in from a new device
+            "X-Device-Id",
         ],
         expose_headers=["X-Total-Count", "X-Page", "X-Per-Page", "Retry-After"],
         max_age=3600,  
@@ -193,6 +197,10 @@ app.include_router(password_reset.router, prefix="/auth", tags=["auth"])
 app.include_router(clients.router, prefix="/clients", tags=["clients"])
 app.include_router(client_fields.values_router, prefix="/clients", tags=["clients"])
 app.include_router(client_notes.router, prefix="/clients", tags=["clients"])
+app.include_router(tasks.router, prefix="/tasks", tags=["tasks"])
+app.include_router(leave_requests.router, prefix="/leave-requests", tags=["leave-requests"])
+app.include_router(visit_work.router, prefix="/visits", tags=["visits"])
+app.include_router(visit_work.client_router, prefix="/clients", tags=["clients"])
 app.include_router(client_overview.router, prefix="/clients", tags=["clients"])
 app.include_router(services.router, prefix="/services", tags=["services"])
 # before /visits/{visit_id}, which would take "series" for an id
@@ -322,6 +330,7 @@ app.include_router(
     prefix="/businesses/me/imports",
     tags=["imports"],
 )
+app.include_router(salon_exit.router, prefix="/businesses/me", tags=["businesses"])
 app.include_router(google_login.router, prefix="/auth/google", tags=["google-login"])
 app.include_router(visitor_account.router, prefix="/visitor", tags=["visitor-account"])
 app.include_router(visitor_history.router, prefix="/visitor", tags=["visitor-history"])

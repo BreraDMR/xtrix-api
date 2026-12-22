@@ -25,7 +25,7 @@ from app.api.crud import crud_visit, crud_schedule
 from app.api.core.visit_chain import ChainError
 from app.db.models.service import Service
 from app.db.models.user import User
-from app.schemas.visit import VisitCreate, VisitOut, VisitUpdate
+from app.schemas.visit import VisitCreate, VisitDayCountOut, VisitOut, VisitUpdate
 from app.schemas.visit_tip import VisitTipIn, VisitTipOut
 from app.api.core.clock import utcnow
 from app.api.middleware.rate_limit import limiter, EXPORT_LIMIT
@@ -204,6 +204,8 @@ def visits_list(
     calendar_overlap: bool = Query(False, description="Calendar interval overlap; date_to is exclusive"),
     include_deleted: bool = Query(False, description="Include soft-deleted visits"),
     include_archived: bool = Query(False, description="Include archived visits"),
+    unpaid: bool = Query(False, description="Only completed visits that are not fully paid (R2); "
+                                            "needs the right to see money"),
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
     locale: str = Depends(deps.get_locale),
@@ -215,9 +217,17 @@ def visits_list(
     if current_user.role != "admin":
         include_deleted = False
         include_archived = False
+    visit_ids = None
+    if unpaid:
+        if not can_view_financials(current_user, db):
+            raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+        from app.api.core import debts
+        from app.api.core.permissions import get_user_business_id
+        visit_ids = set(debts.visit_debts(db, get_user_business_id(current_user, db)))
     pagination = PaginationParams(page=page, per_page=per_page)
     visits, total = crud_visit.list_visits(
         db,
+        visit_ids=visit_ids,
         client_id=client_id,
         specialist_id=specialist_id,
         business_id=business_id,  
@@ -240,6 +250,38 @@ def visits_list(
         page=page,
         per_page=per_page,
     )
+
+
+# a month and a few days of the grid around it
+DAY_COUNTS_MAX_DAYS = 62
+
+
+@router.get("/day-counts", response_model=list[VisitDayCountOut],
+            summary="Visits per salon day, for the calendar month view")
+def visit_day_counts(
+    date_from: UtcDatetime,
+    date_to: UtcDatetime = Query(..., description="Exclusive"),
+    specialist_id: Optional[int] = None,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
+    locale: str = Depends(deps.get_locale),
+):
+    # Query(...) as the default skips UtcDatetime's own validator, so both ends are made naive UTC here
+    from app.schemas.datetimes import to_naive_utc
+    date_from, date_to = to_naive_utc(date_from), to_naive_utc(date_to)
+    if date_to <= date_from or date_to - date_from > timedelta(days=DAY_COUNTS_MAX_DAYS):
+        raise HTTPException(status_code=422, detail=_("date_range_invalid", locale))
+    # who sees whose visits - exactly as in the list
+    specialist_id, business_id = _visit_list_scope(db, current_user, specialist_id, None, date_from, date_to, locale)
+    from app.api.core.availability import salon_zone
+    from app.db.models.business import Business
+    zone_name = db.query(Business.timezone).filter(Business.id == business_id).scalar() if business_id else None
+    zone = salon_zone(zone_name or "UTC").key
+    rows = crud_visit.count_visits_by_day(db, business_id=business_id, specialist_id=specialist_id,
+                                          date_from=date_from, date_to=date_to, zone=zone)
+    return [VisitDayCountOut(day=day, count=count) for day, count in rows]
+
+
 @router.get("/next_slot")
 def next_available_slot(
     specialist_id: int,

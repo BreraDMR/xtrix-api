@@ -22,8 +22,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.api.core import finance_tasks, import_service, notification_jobs, notification_tasks, subscription_tasks  # noqa: E402
-from app.api.core import released_slot_queue, visitor_proof_mail  # noqa: E402
+from app.api.core import delivery_alerts, expo_receipts, finance_tasks, import_service, notification_jobs, notification_tasks, subscription_tasks  # noqa: E402
+from app.api.core import morning_digest, released_slot_queue, salon_exit, visitor_proof_mail  # noqa: E402
 from app.api.core.clock import utcnow  # noqa: E402
 from app.api.core.logger import logger  # noqa: E402
 
@@ -36,16 +36,24 @@ FREQUENT = {
     # before reminders, so waitlist offers made from freed slots go out in the same round
     "released_slots": released_slot_queue.run_scheduled,
     "reminders": notification_jobs.sync_and_deliver,
+    # every round: each salon's own hour in its own time zone, once a day (R11)
+    "morning_digest": morning_digest.run_scheduled,
     "campaigns": notification_jobs.deliver_campaigns,
     "followups": lambda: notification_tasks.send_visit_followups(CHANNEL),
     # queued here, delivered by the next reminders run with the rest of the outbox
     "review_requests": notification_tasks.queue_review_requests,
+    # after reminders, so this round's failures are already in the outbox
+    "delivery_alerts": delivery_alerts.run_scheduled,
+    # receipts of pushes sent at least 15 minutes ago
+    "expo_receipts": expo_receipts.run_scheduled,
 }
 DAILY = {
     "birthdays": lambda: notification_tasks.send_birthday_greetings(CHANNEL),
     "subscriptions": subscription_tasks.run_all_subscription_tasks,
     "low_stock": subscription_tasks.process_product_notifications,
     "finance_archive": finance_tasks.check_and_run_monthly_archive,
+    # salons whose owner asked to delete them 90 days ago (R12)
+    "salon_deletion": salon_exit.run_scheduled,
 }
 JOBS = {**FREQUENT, **DAILY}
 

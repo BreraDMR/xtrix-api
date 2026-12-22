@@ -2,6 +2,7 @@
 
 An account's money is its opening balance and, from its opening date on:
 - completed visits paid by one of its payment methods, in its currency (stored price, as the finance report reads it);
+- the tips of those visits, paid together with them, as their own lines;
 - expenses paid by one of its methods, in its currency;
 - product sales paid by one of its methods, in its currency, unless voided (I4b);
 - its own entries (transfers, manual income or outgoings, imported bank lines).
@@ -42,6 +43,20 @@ def _visit_rows(db: Session, account: MoneyAccount, until: Optional[datetime]):
     return [("visit", row.id, row.date_start, (Decimal(row.cents) / 100).quantize(CENT)) for row in query]
 
 
+def _tip_rows(db: Session, account: MoneyAccount, until: Optional[datetime]):
+    methods = list(account.payment_methods or [])
+    if not methods:
+        return []
+    query = (db.query(Visit.id, Visit.date_start, Visit.tip_amount)
+             .filter(Visit.business_id == account.business_id, Visit.deleted_at.is_(None),
+                     Visit.status == "completed", Visit.payment_method.in_(methods),
+                     Visit.currency_snapshot == account.currency, Visit.date_start >= _start(account),
+                     Visit.tip_amount > 0))
+    if until is not None:
+        query = query.filter(Visit.date_start < until)
+    return [("tip", row.id, row.date_start, Decimal(row.tip_amount).quantize(CENT)) for row in query]
+
+
 def _expense_rows(db: Session, account: MoneyAccount, until: Optional[datetime]):
     methods = list(account.payment_methods or [])
     if not methods:
@@ -79,11 +94,11 @@ def _entry_rows(db: Session, account: MoneyAccount, until: Optional[datetime]):
 
 
 _ENTRY_KINDS = {"manual": "entry", "transfer": "transfer", "import": "import"}
-_ORDER = {"visit": 0, "sale": 1, "expense": 2, "transfer": 3, "entry": 4, "import": 5}
+_ORDER = {"visit": 0, "tip": 1, "sale": 2, "expense": 3, "transfer": 4, "entry": 5, "import": 6}
 
 
 def movements(db: Session, account: MoneyAccount, until: Optional[datetime] = None) -> list[dict]:
-    rows = [*_visit_rows(db, account, until), *_sale_rows(db, account, until), *_expense_rows(db, account, until),
+    rows = [*_visit_rows(db, account, until), *_tip_rows(db, account, until), *_sale_rows(db, account, until), *_expense_rows(db, account, until),
             *_entry_rows(db, account, until)]
     lines = []
     for row in rows:

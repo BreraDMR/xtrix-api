@@ -75,9 +75,9 @@ def test_legacy_roundtrip_does_not_guess_units(db, payroll):
             command.upgrade(Config('alembic.ini'), 'head')
             assert snapshot()==before
             db.expire_all()
-            assert db.get(Employee, employee).base_salary == 17.25123
+            assert db.get(Employee, employee).base_salary == Decimal('17.25123')
             row = db.get(SalaryCalculation, calc)
-            assert row.total_revenue == 10.123456 and row.currency is None
+            assert row.total_revenue == Decimal('10.123456') and row.currency is None
             assert all(getattr(row, f + '_exact') is None for f in FIELDS)
             db.rollback()
     finally:

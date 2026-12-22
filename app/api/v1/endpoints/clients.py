@@ -1,6 +1,7 @@
 from datetime import date
 from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from pydantic import BaseModel, Field
 from app.api.core.section_access import contacts_hidden, hides_contacts, require_section
 from sqlalchemy.orm import Session
 from app.api import deps
@@ -210,10 +211,11 @@ def _segment_scope(db: Session, current_user: User, scope: dict, segment: Option
     if not segment:
         return scope
     from app.api.core import client_segments as segments_core
-    from app.api.core.permissions import get_user_business_id
+    from app.api.core.permissions import can_view_financials, get_user_business_id
     business_id = get_user_business_id(current_user, db)
     matching = segments_core.members_by_segment(
-        db, business_id, None if business_id else current_user.id)[segment]
+        db, business_id, None if business_id else current_user.id,
+        with_debts=segment == "debtors" and can_view_financials(current_user, db))[segment]
     visible = scope["accessible_client_ids"]
     return {**scope, "accessible_client_ids": matching if visible is None else visible & matching}
 
@@ -337,6 +339,7 @@ def list_clients(
         include_deleted = False
         include_archived = False
     pagination = PaginationParams(page=page, per_page=per_page)
+    search_contacts, sort_by, sort_order = _contact_safe_query(db, current_user, phone, sort_by, sort_order, locale)
     clients, total = crud_client.list_clients(
         db,
         **filtered_client_scope(db, current_user, field_id=field_id, field_value=field_value, tag=tag,
@@ -348,6 +351,7 @@ def list_clients(
         attendance=attendance,
         sort_by=sort_by,
         sort_order=sort_order,
+        search_contacts=search_contacts,
         pagination=pagination,
         include_deleted=include_deleted,
         include_archived=include_archived,
@@ -381,6 +385,8 @@ def search_client_global(
 ):
     from app.api.core.permissions import can_edit_clients
     if not can_edit_clients(current_user, db):
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    if (phone or email) and contacts_hidden(db, current_user):
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     if not phone and not email and not (name and birth_date):
         raise HTTPException(
@@ -540,14 +546,30 @@ def update_client(
     )
     logger.info(f"Client updated successfully: id={result.id}")
     return result.model_dump() if hasattr(result, 'model_dump') else result
+_CONTACT_SORTS = {"contact_phone", "contact_email"}
+
+
+def _contact_safe_query(db, current_user, phone, sort_by, sort_order, locale):
+    """With hidden contacts (I1) they are no search key and no sort order: a known number must not
+    tell whose it is. Gives (search_contacts, sort_by, sort_order)."""
+    if not contacts_hidden(db, current_user):
+        return True, sort_by, sort_order
+    if phone:
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    if sort_by in _CONTACT_SORTS:
+        return False, "id", "asc"
+    return False, sort_by, sort_order
+
+
 def _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_order, field_id=None, field_value=None,
                     locale="en", tag=None, segment=None):
     # same rows as GET /clients/ with the same filters, just every page at once
+    search_contacts, sort_by, sort_order = _contact_safe_query(db, current_user, phone, sort_by, sort_order, locale)
     scope = filtered_client_scope(db, current_user, field_id=field_id, field_value=field_value, tag=tag,
                                   segment=segment, locale=locale)
     clients, _total = crud_client.list_clients(
         db, **scope, phone=phone, name=name, search=q,
-        gender=gender, sort_by=sort_by, sort_order=sort_order,
+        gender=gender, sort_by=sort_by, sort_order=sort_order, search_contacts=search_contacts,
     )
     return clients
 @router.get("/export/csv", dependencies=[Depends(require_section("export"))])
@@ -725,3 +747,81 @@ router.add_api_route(
     "/{client_id}/visitor-invitations", issue_visitor_invitation, methods=["POST"],
     status_code=201, response_model=ClientInviteIssueOut, route_class_override=NoStoreRoute,
 )
+
+
+class ClientEraseIn(BaseModel):
+    # the client's name as the card shows it: erasing the wrong person cannot be undone
+    confirm_name: str = Field(max_length=255)
+
+
+class ClientEraseOut(BaseModel):
+    client_id: int
+    # False: another salon also serves the client and keeps the card; only this salon's part went
+    anonymised: bool
+    files_removed: int
+
+
+def _salon_client(db: Session, current_user: User, client_id: int, locale: str):
+    """R15: only those who run the salon hand out or erase a client's data, and only this salon's client."""
+    from app.api.core.notification_access import notification_business_id
+    from app.api.core.permissions import get_business_client_ids
+    business_id = notification_business_id(db, current_user, locale)
+    person = crud_client.get_client(db, client_id)
+    if person is None or client_id not in (get_business_client_ids(db, business_id) or set()):
+        raise HTTPException(status_code=404, detail=_("client_not_found", locale))
+    return business_id, person
+
+
+@router.get("/{client_id}/personal-data", summary="Everything the salon keeps about one client, in a zip (R15)")
+@limiter.limit(EXPORT_LIMIT)
+def export_client_personal_data(
+    request: Request,
+    client_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    from fastapi.responses import StreamingResponse
+    from app.api.core import client_privacy
+    from app.api.core.clock import utcnow
+    business_id, _person = _salon_client(db, current_user, client_id, locale)
+    archive = client_privacy.export_zip(db, business_id, client_id)
+
+    def chunks():
+        try:
+            while block := archive.read(1024 * 1024):
+                yield block
+        finally:
+            archive.close()
+
+    name = f"xtrix-client-{client_id}-{utcnow():%Y%m%d}.zip"
+    return StreamingResponse(chunks(), media_type="application/zip",
+                             headers={"Content-Disposition": f'attachment; filename="{name}"',
+                                      "Cache-Control": "no-store"})
+
+
+@router.post("/{client_id}/erase", response_model=ClientEraseOut,
+             summary="Forget a client in this salon; financial records stay without a name (R15)")
+@limiter.limit(SENSITIVE_LIMIT)
+def erase_client(
+    request: Request,
+    client_id: int,
+    payload: ClientEraseIn,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    from app.api.core import client_privacy
+    business_id, person = _salon_client(db, current_user, client_id, locale)
+    if " ".join(payload.confirm_name.split()).casefold() != " ".join((person.full_name or "").split()).casefold():
+        raise HTTPException(status_code=409, detail={"code": "client_erase_name_mismatch",
+                                                     "message": _("client_erase_name_mismatch", locale)})
+    anonymised, keys = client_privacy.erase(db, business_id, person, actor_id=current_user.id)
+    audit_service.record_event(db, action="client.erased", entity_type="client", entity_id=client_id,
+                               business_id=business_id, changes={"anonymised": anonymised, "files": len(keys)},
+                               actor=current_user, request_id=audit_service.request_id_for(request))
+    db.commit()
+    removed = client_privacy.remove_files(keys)
+    logger.info("client erased: business_id=%s client_id=%s anonymised=%s files=%s",
+                business_id, client_id, anonymised, removed)
+    return ClientEraseOut(client_id=client_id, anonymised=anonymised, files_removed=removed)

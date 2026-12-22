@@ -17,7 +17,7 @@ def check(data):
 
 def test_full_booking_plan():
     p = check(plan(
-        {"action": "create_client", "ref": "new", "full_name": "Ivan Ivanov", "birth_date": "2006-10-19"},
+        {"action": "create_client", "ref": "new", "full_name": "Ivan Ivanov", "birth_date": "1990-03-12"},
         {"action": "find_free_slot", "ref": "slot", "specialist_id": 3, "service_id": 7,
          "not_before": "2026-10-22T00:00:00+02:00"},
         {"action": "create_visit", "client_ref": "new", "slot_ref": "slot", "service_id": 7},

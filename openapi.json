@@ -1102,6 +1102,20 @@
         "title": "BenchmarkCurrencyValue",
         "type": "object"
       },
+      "BillingPortalOut": {
+        "description": "A one-time link to Stripe's customer portal: change or remove the card, see Stripe invoices.",
+        "properties": {
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "BillingPortalOut",
+        "type": "object"
+      },
       "BlockSlotCreate": {
         "properties": {
           "end": {
@@ -1220,6 +1234,34 @@
           }
         },
         "title": "BlockSlotUpdate",
+        "type": "object"
+      },
+      "Body_add_visit_photo_visits__visit_id__work_photos_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_add_visit_photo_visits__visit_id__work_photos_post",
+        "type": "object"
+      },
+      "Body_import_catalog_businesses_me_imports_catalog__kind__post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_import_catalog_businesses_me_imports_catalog__kind__post",
         "type": "object"
       },
       "Body_import_statement_businesses_me_accounts__account_id__import_post": {
@@ -1412,6 +1454,14 @@
             "title": "Business Type",
             "type": "string"
           },
+          "cancel_window_hours": {
+            "default": 24,
+            "description": "Guests may cancel or move a visit online until this many hours before it; 0 = until it starts",
+            "maximum": 336.0,
+            "minimum": 0.0,
+            "title": "Cancel Window Hours",
+            "type": "integer"
+          },
           "currency": {
             "default": "EUR",
             "description": "ISO code: EUR, USD, CZK...",
@@ -1449,6 +1499,30 @@
             "maximum": 336.0,
             "minimum": 0.0,
             "title": "Late Cancel Window Hours",
+            "type": "integer"
+          },
+          "morning_digest_channel": {
+            "default": "email",
+            "description": "telegram falls back to e-mail for an owner without a linked chat",
+            "enum": [
+              "email",
+              "telegram"
+            ],
+            "title": "Morning Digest Channel",
+            "type": "string"
+          },
+          "morning_digest_enabled": {
+            "default": false,
+            "description": "Owners get a morning digest (R11)",
+            "title": "Morning Digest Enabled",
+            "type": "boolean"
+          },
+          "morning_digest_hour": {
+            "default": 8,
+            "description": "Hour of the salon's day the digest goes",
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Morning Digest Hour",
             "type": "integer"
           },
           "name": {
@@ -1517,11 +1591,17 @@
             "description": "Main specialty, one of GET /specialist-profiles/types; the front can shape the UI by its category"
           },
           "timezone": {
-            "default": "UTC",
-            "description": "IANA timezone, e.g. Europe/Prague",
-            "maxLength": 64,
-            "title": "Timezone",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IANA timezone, e.g. Europe/Prague; left out - the owner's current salon, else the currency's country, else UTC",
+            "title": "Timezone"
           }
         },
         "required": [
@@ -1611,6 +1691,14 @@
             "title": "Business Type",
             "type": "string"
           },
+          "cancel_window_hours": {
+            "default": 24,
+            "description": "Guests may cancel or move a visit online until this many hours before it; 0 = until it starts",
+            "maximum": 336.0,
+            "minimum": 0.0,
+            "title": "Cancel Window Hours",
+            "type": "integer"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1619,6 +1707,18 @@
           "currency": {
             "title": "Currency",
             "type": "string"
+          },
+          "deletion_scheduled_for": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deletion Scheduled For"
           },
           "description": {
             "anyOf": [
@@ -1676,6 +1776,30 @@
             "maximum": 336.0,
             "minimum": 0.0,
             "title": "Late Cancel Window Hours",
+            "type": "integer"
+          },
+          "morning_digest_channel": {
+            "default": "email",
+            "description": "telegram falls back to e-mail for an owner without a linked chat",
+            "enum": [
+              "email",
+              "telegram"
+            ],
+            "title": "Morning Digest Channel",
+            "type": "string"
+          },
+          "morning_digest_enabled": {
+            "default": false,
+            "description": "Owners get a morning digest (R11)",
+            "title": "Morning Digest Enabled",
+            "type": "boolean"
+          },
+          "morning_digest_hour": {
+            "default": 8,
+            "description": "Hour of the salon's day the digest goes",
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Morning Digest Hour",
             "type": "integer"
           },
           "name": {
@@ -1895,6 +2019,19 @@
             ],
             "title": "Business Type"
           },
+          "cancel_window_hours": {
+            "anyOf": [
+              {
+                "maximum": 336.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancel Window Hours"
+          },
           "currency": {
             "anyOf": [
               {
@@ -1971,6 +2108,45 @@
               }
             ],
             "title": "Late Cancel Window Hours"
+          },
+          "morning_digest_channel": {
+            "anyOf": [
+              {
+                "enum": [
+                  "email",
+                  "telegram"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Morning Digest Channel"
+          },
+          "morning_digest_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Morning Digest Enabled"
+          },
+          "morning_digest_hour": {
+            "anyOf": [
+              {
+                "maximum": 23.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Morning Digest Hour"
           },
           "name": {
             "anyOf": [
@@ -2975,6 +3151,115 @@
         "title": "CashbackCurrencyTrend",
         "type": "object"
       },
+      "CatalogImportCounts": {
+        "properties": {
+          "create": {
+            "default": 0,
+            "title": "Create",
+            "type": "integer"
+          },
+          "error": {
+            "default": 0,
+            "title": "Error",
+            "type": "integer"
+          },
+          "unchanged": {
+            "default": 0,
+            "title": "Unchanged",
+            "type": "integer"
+          },
+          "update": {
+            "default": 0,
+            "title": "Update",
+            "type": "integer"
+          }
+        },
+        "title": "CatalogImportCounts",
+        "type": "object"
+      },
+      "CatalogImportOut": {
+        "properties": {
+          "applied": {
+            "title": "Applied",
+            "type": "boolean"
+          },
+          "columns": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "target field -> the file's column it was read from",
+            "title": "Columns",
+            "type": "object"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/CatalogImportCounts"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogImportRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "applied",
+          "columns",
+          "counts",
+          "rows"
+        ],
+        "title": "CatalogImportOut",
+        "type": "object"
+      },
+      "CatalogImportRowOut": {
+        "description": "One source row: what importing it does, or why it cannot be taken (codes, never cell values).",
+        "properties": {
+          "action": {
+            "enum": [
+              "create",
+              "update",
+              "unchanged",
+              "error"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "errors": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "row_number": {
+            "title": "Row Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row_number",
+          "action"
+        ],
+        "title": "CatalogImportRowOut",
+        "type": "object"
+      },
       "ChannelAccountIn": {
         "properties": {
           "channel": {
@@ -3499,6 +3784,43 @@
           "full_name"
         ],
         "title": "ClientCreate",
+        "type": "object"
+      },
+      "ClientEraseIn": {
+        "properties": {
+          "confirm_name": {
+            "maxLength": 255,
+            "title": "Confirm Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm_name"
+        ],
+        "title": "ClientEraseIn",
+        "type": "object"
+      },
+      "ClientEraseOut": {
+        "properties": {
+          "anonymised": {
+            "title": "Anonymised",
+            "type": "boolean"
+          },
+          "client_id": {
+            "title": "Client Id",
+            "type": "integer"
+          },
+          "files_removed": {
+            "title": "Files Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "client_id",
+          "anonymised",
+          "files_removed"
+        ],
+        "title": "ClientEraseOut",
         "type": "object"
       },
       "ClientFieldCreate": {
@@ -5295,7 +5617,8 @@
               "no_next_visit",
               "birthday_week",
               "vip",
-              "no_show"
+              "no_show",
+              "debtors"
             ],
             "title": "Key",
             "type": "string"
@@ -5391,7 +5714,8 @@
                   "no_next_visit",
                   "birthday_week",
                   "vip",
-                  "no_show"
+                  "no_show",
+                  "debtors"
                 ],
                 "type": "string"
               },
@@ -5957,6 +6281,78 @@
           }
         },
         "title": "ClientUpdate",
+        "type": "object"
+      },
+      "ClientWorkOut": {
+        "properties": {
+          "date_start": {
+            "format": "date-time",
+            "title": "Date Start",
+            "type": "string"
+          },
+          "formula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formula"
+          },
+          "photos": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/VisitPhotoOut"
+            },
+            "title": "Photos",
+            "type": "array"
+          },
+          "service_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Name"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "updated_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By Name"
+          },
+          "visit_id": {
+            "title": "Visit Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "visit_id",
+          "date_start"
+        ],
+        "title": "ClientWorkOut",
         "type": "object"
       },
       "CohortData": {
@@ -6643,6 +7039,21 @@
           "count"
         ],
         "title": "CurrencyMoneySlice",
+        "type": "object"
+      },
+      "DeletionRequestIn": {
+        "properties": {
+          "confirm_name": {
+            "description": "The salon's name, typed by the owner",
+            "maxLength": 300,
+            "title": "Confirm Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm_name"
+        ],
+        "title": "DeletionRequestIn",
         "type": "object"
       },
       "DiscrepancyVisit": {
@@ -10287,6 +10698,7 @@
               {
                 "enum": [
                   "visit",
+                  "tip",
                   "sale",
                   "expense",
                   "transfer",
@@ -10690,6 +11102,17 @@
             ],
             "title": "Client Id"
           },
+          "client_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Language"
+          },
           "client_name": {
             "anyOf": [
               {
@@ -10760,6 +11183,17 @@
             "title": "Id",
             "type": "integer"
           },
+          "original_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Text"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -10767,6 +11201,28 @@
           "text": {
             "title": "Text",
             "type": "string"
+          },
+          "translation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation"
+          },
+          "translation_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation Language"
           }
         },
         "required": [
@@ -10781,10 +11237,27 @@
       },
       "InboxReplyIn": {
         "properties": {
+          "accept_mismatches": {
+            "default": false,
+            "title": "Accept Mismatches",
+            "type": "boolean"
+          },
           "text": {
             "maxLength": 4096,
             "title": "Text",
             "type": "string"
+          },
+          "translation": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation"
           }
         },
         "required": [
@@ -11039,6 +11512,236 @@
           "name"
         ],
         "title": "InvoiceParty",
+        "type": "object"
+      },
+      "LeaveApproveIn": {
+        "properties": {
+          "acknowledge_visits": {
+            "default": false,
+            "title": "Acknowledge Visits",
+            "type": "boolean"
+          }
+        },
+        "title": "LeaveApproveIn",
+        "type": "object"
+      },
+      "LeaveRejectIn": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "title": "LeaveRejectIn",
+        "type": "object"
+      },
+      "LeaveRequestCreate": {
+        "properties": {
+          "date_from": {
+            "format": "date",
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "format": "date",
+            "title": "Date To",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "vacation",
+              "sick",
+              "day_off"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "kind",
+          "date_from",
+          "date_to"
+        ],
+        "title": "LeaveRequestCreate",
+        "type": "object"
+      },
+      "LeaveRequestOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "date_from": {
+            "format": "date",
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "format": "date",
+            "title": "Date To",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By Name"
+          },
+          "decision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Note"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "vacation",
+              "sick",
+              "day_off"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "specialist_id": {
+            "title": "Specialist Id",
+            "type": "integer"
+          },
+          "specialist_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specialist Name"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "visits_in_period": {
+            "default": 0,
+            "title": "Visits In Period",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "specialist_id",
+          "kind",
+          "date_from",
+          "date_to",
+          "status",
+          "created_at"
+        ],
+        "title": "LeaveRequestOut",
+        "type": "object"
+      },
+      "LeaveVisitOut": {
+        "properties": {
+          "client_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Name"
+          },
+          "date_start": {
+            "format": "date-time",
+            "title": "Date Start",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "id",
+          "date_start"
+        ],
+        "title": "LeaveVisitOut",
         "type": "object"
       },
       "LegacyVisitCurrencyConfirmIn": {
@@ -12981,6 +13684,30 @@
         "title": "MarketingConsentOut",
         "type": "object"
       },
+      "MaterialsCostSlice": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          }
+        },
+        "required": [
+          "amount"
+        ],
+        "title": "MaterialsCostSlice",
+        "type": "object"
+      },
       "MergeMoveOut": {
         "properties": {
           "area": {
@@ -14070,6 +14797,20 @@
             "title": "Provider Ready",
             "type": "boolean"
           },
+          "reminder_hours_before": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reminder Hours Before"
+          },
           "reminder_time": {
             "title": "Reminder Time",
             "type": "string"
@@ -14153,6 +14894,20 @@
               }
             ],
             "title": "Is Enabled"
+          },
+          "reminder_hours_before": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reminder Hours Before"
           },
           "reminder_time": {
             "anyOf": [
@@ -15138,6 +15893,42 @@
         "title": "PaginatedResponse[ServiceOut]",
         "type": "object"
       },
+      "PaginatedResponse_StaffTaskOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StaffTaskOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "pages": {
+            "title": "Pages",
+            "type": "integer"
+          },
+          "per_page": {
+            "title": "Per Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page",
+          "pages"
+        ],
+        "title": "PaginatedResponse[StaffTaskOut]",
+        "type": "object"
+      },
       "PaginatedResponse_UserOut_": {
         "properties": {
           "items": {
@@ -15625,6 +16416,13 @@
             "title": "Materials Mode",
             "type": "string"
           },
+          "sales_share": {
+            "description": "The master's part of the product sales counted for them, %",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Sales Share",
+            "type": "number"
+          },
           "tips_enabled": {
             "description": "Show the tip field on visits and count tips in payroll",
             "title": "Tips Enabled",
@@ -15652,6 +16450,10 @@
             "title": "Materials Mode",
             "type": "string"
           },
+          "sales_share": {
+            "title": "Sales Share",
+            "type": "number"
+          },
           "tips_enabled": {
             "title": "Tips Enabled",
             "type": "boolean"
@@ -15664,7 +16466,8 @@
         "required": [
           "materials_mode",
           "tips_enabled",
-          "tips_share"
+          "tips_share",
+          "sales_share"
         ],
         "title": "PayrollSettingsOut",
         "type": "object"
@@ -15697,6 +16500,13 @@
               "type": "integer"
             },
             "title": "Rule Currency",
+            "type": "array"
+          },
+          "sales_currency": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Sales Currency",
             "type": "array"
           }
         },
@@ -16626,6 +17436,18 @@
             ],
             "title": "Quantity"
           },
+          "specialist_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The master the sale counts for in payroll; null = the visit's master, or the staff member selling",
+            "title": "Specialist Id"
+          },
           "unit_price": {
             "anyOf": [
               {
@@ -16721,6 +17543,17 @@
             "format": "date-time",
             "title": "Sold At",
             "type": "string"
+          },
+          "specialist_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specialist Id"
           },
           "total": {
             "title": "Total",
@@ -17404,6 +18237,14 @@
               "$ref": "#/components/schemas/ExpenseCategoryTotal"
             },
             "title": "Expenses By Category",
+            "type": "array"
+          },
+          "materials_cost": {
+            "description": "R6: materials used up on completed visits at the products' prices, per currency; shown next to the profit, not taken off it - buying the stock is already an expense",
+            "items": {
+              "$ref": "#/components/schemas/MaterialsCostSlice"
+            },
+            "title": "Materials Cost",
             "type": "array"
           },
           "period": {
@@ -18179,6 +19020,11 @@
               }
             ],
             "title": "Business Phone"
+          },
+          "cancel_window_hours": {
+            "default": 24,
+            "title": "Cancel Window Hours",
+            "type": "integer"
           },
           "confirmed_at": {
             "anyOf": [
@@ -22021,6 +22867,17 @@
             ],
             "title": "Rule Snapshot"
           },
+          "sales_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Share"
+          },
           "scheme_id": {
             "anyOf": [
               {
@@ -23154,6 +24011,83 @@
         "title": "ServiceCreate",
         "type": "object"
       },
+      "ServiceMaterialIn": {
+        "properties": {
+          "product_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Product Id",
+            "type": "integer"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "How much of the product one service uses up, in the product's unit",
+            "title": "Quantity"
+          }
+        },
+        "required": [
+          "product_id",
+          "quantity"
+        ],
+        "title": "ServiceMaterialIn",
+        "type": "object"
+      },
+      "ServiceMaterialOut": {
+        "properties": {
+          "product_id": {
+            "title": "Product Id",
+            "type": "integer"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "product_id",
+          "product_name",
+          "quantity"
+        ],
+        "title": "ServiceMaterialOut",
+        "type": "object"
+      },
+      "ServiceMaterialsIn": {
+        "properties": {
+          "materials": {
+            "description": "The whole list; replaces the service's norms",
+            "items": {
+              "$ref": "#/components/schemas/ServiceMaterialIn"
+            },
+            "maxItems": 50,
+            "title": "Materials",
+            "type": "array"
+          }
+        },
+        "title": "ServiceMaterialsIn",
+        "type": "object"
+      },
       "ServiceOut": {
         "properties": {
           "buffer_after_minutes": {
@@ -23673,6 +24607,47 @@
           }
         },
         "title": "ServiceUpdate",
+        "type": "object"
+      },
+      "SessionOut": {
+        "properties": {
+          "current": {
+            "default": false,
+            "title": "Current",
+            "type": "boolean"
+          },
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_active_at": {
+            "format": "date-time",
+            "title": "Last Active At",
+            "type": "string"
+          },
+          "signed_in_at": {
+            "format": "date-time",
+            "title": "Signed In At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "signed_in_at",
+          "last_active_at"
+        ],
+        "title": "SessionOut",
         "type": "object"
       },
       "SharedClientOut": {
@@ -24508,6 +25483,513 @@
         "title": "SpecialistType",
         "type": "string"
       },
+      "StaffLoadHour": {
+        "properties": {
+          "available_minutes": {
+            "title": "Available Minutes",
+            "type": "integer"
+          },
+          "booked_minutes": {
+            "title": "Booked Minutes",
+            "type": "integer"
+          },
+          "hour": {
+            "description": "0-23, in the salon's time zone",
+            "title": "Hour",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available_minutes",
+          "booked_minutes",
+          "hour"
+        ],
+        "title": "StaffLoadHour",
+        "type": "object"
+      },
+      "StaffLoadMaster": {
+        "properties": {
+          "available_minutes": {
+            "description": "Working time: schedule minus blocked time (breaks)",
+            "title": "Available Minutes",
+            "type": "integer"
+          },
+          "booked_minutes": {
+            "description": "Booked inside working time, overlaps counted once",
+            "title": "Booked Minutes",
+            "type": "integer"
+          },
+          "by_hour": {
+            "items": {
+              "$ref": "#/components/schemas/StaffLoadHour"
+            },
+            "title": "By Hour",
+            "type": "array"
+          },
+          "by_weekday": {
+            "items": {
+              "$ref": "#/components/schemas/StaffLoadWeekday"
+            },
+            "title": "By Weekday",
+            "type": "array"
+          },
+          "load_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "booked / available; null without working time",
+            "title": "Load Percent"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "outside_minutes": {
+            "description": "Booked outside working time",
+            "title": "Outside Minutes",
+            "type": "integer"
+          },
+          "specialist_id": {
+            "title": "Specialist Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "specialist_id",
+          "available_minutes",
+          "booked_minutes",
+          "outside_minutes",
+          "by_weekday",
+          "by_hour"
+        ],
+        "title": "StaffLoadMaster",
+        "type": "object"
+      },
+      "StaffLoadResponse": {
+        "properties": {
+          "date_from": {
+            "format": "date",
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "format": "date",
+            "title": "Date To",
+            "type": "string"
+          },
+          "masters": {
+            "items": {
+              "$ref": "#/components/schemas/StaffLoadMaster"
+            },
+            "title": "Masters",
+            "type": "array"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date_from",
+          "date_to",
+          "timezone",
+          "masters"
+        ],
+        "title": "StaffLoadResponse",
+        "type": "object"
+      },
+      "StaffLoadWeekday": {
+        "properties": {
+          "available_minutes": {
+            "title": "Available Minutes",
+            "type": "integer"
+          },
+          "booked_minutes": {
+            "title": "Booked Minutes",
+            "type": "integer"
+          },
+          "weekday": {
+            "description": "0 = Monday, in the salon's time zone",
+            "title": "Weekday",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available_minutes",
+          "booked_minutes",
+          "weekday"
+        ],
+        "title": "StaffLoadWeekday",
+        "type": "object"
+      },
+      "StaffTaskCreate": {
+        "properties": {
+          "assignee_id": {
+            "minimum": 1.0,
+            "title": "Assignee Id",
+            "type": "integer"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          },
+          "title": {
+            "maxLength": 200,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "assignee_id"
+        ],
+        "title": "StaffTaskCreate",
+        "type": "object"
+      },
+      "StaffTaskOut": {
+        "properties": {
+          "assignee_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee Id"
+          },
+          "assignee_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee Name"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "client_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Name"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Id"
+          },
+          "created_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "done"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "created_at"
+        ],
+        "title": "StaffTaskOut",
+        "type": "object"
+      },
+      "StaffTaskUpdate": {
+        "description": "Only the fields sent change; due_at and client_id may be cleared with null.",
+        "properties": {
+          "assignee_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee Id"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "open",
+                  "done"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "StaffTaskUpdate",
+        "type": "object"
+      },
+      "StaffTasksCreatedOut": {
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created"
+        ],
+        "title": "StaffTasksCreatedOut",
+        "type": "object"
+      },
+      "StaffTasksForClientsIn": {
+        "description": "One task per client: the ticked ones or everyone the list's filters match (a segment, D4) - never both.",
+        "properties": {
+          "assignee_id": {
+            "minimum": 1.0,
+            "title": "Assignee Id",
+            "type": "integer"
+          },
+          "client_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 500,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Ids"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          },
+          "filters": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClientSegmentFilters"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "maxLength": 200,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "assignee_id"
+        ],
+        "title": "StaffTasksForClientsIn",
+        "type": "object"
+      },
       "StatementImportOut": {
         "properties": {
           "created": {
@@ -24583,6 +26065,7 @@
           "kind": {
             "enum": [
               "visit",
+              "tip",
               "sale",
               "expense",
               "transfer",
@@ -26063,6 +27546,109 @@
         "title": "TranscribeOut",
         "type": "object"
       },
+      "TranslationPreviewIn": {
+        "properties": {
+          "text": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "TranslationPreviewIn",
+        "type": "object"
+      },
+      "TranslationPreviewOut": {
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "mismatches": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Mismatches",
+            "type": "array"
+          },
+          "translation": {
+            "title": "Translation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "translation",
+          "language",
+          "mismatches"
+        ],
+        "title": "TranslationPreviewOut",
+        "type": "object"
+      },
+      "TranslationSettingsIn": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "maxLength": 5,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          }
+        },
+        "title": "TranslationSettingsIn",
+        "type": "object"
+      },
+      "TranslationSettingsOut": {
+        "description": "R14: the salon's switch and the language the signed-in person reads and writes chats in.",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Languages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "languages"
+        ],
+        "title": "TranslationSettingsOut",
+        "type": "object"
+      },
       "TrendCurrencyValue": {
         "properties": {
           "change": {
@@ -27514,6 +29100,101 @@
         "title": "VisitCreate",
         "type": "object"
       },
+      "VisitDayCountOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "day": {
+            "description": "A day in the salon's time zone",
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "count"
+        ],
+        "title": "VisitDayCountOut",
+        "type": "object"
+      },
+      "VisitHistoryItemOut": {
+        "description": "One step in a visit's life: a staff edit from the journal, or a client/system step.",
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "actor_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Role"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "changes": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changes"
+          },
+          "source": {
+            "enum": [
+              "staff",
+              "client",
+              "system"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Via"
+          }
+        },
+        "required": [
+          "at",
+          "source",
+          "action"
+        ],
+        "title": "VisitHistoryItemOut",
+        "type": "object"
+      },
       "VisitItemIn": {
         "description": "One service in a chain. Price, duration and time are snapshotted by the server.",
         "properties": {
@@ -27941,6 +29622,54 @@
           "created_at"
         ],
         "title": "VisitOut",
+        "type": "object"
+      },
+      "VisitPhotoOut": {
+        "properties": {
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "before",
+              "after"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "uploaded_at": {
+            "format": "date-time",
+            "title": "Uploaded At",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "filename",
+          "content_type",
+          "size_bytes",
+          "uploaded_at",
+          "url"
+        ],
+        "title": "VisitPhotoOut",
         "type": "object"
       },
       "VisitPriceChange": {
@@ -28995,6 +30724,80 @@
         "title": "VisitUpdate",
         "type": "object"
       },
+      "VisitWorkIn": {
+        "properties": {
+          "formula": {
+            "anyOf": [
+              {
+                "maxLength": 5000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Formula / mix used in the visit",
+            "title": "Formula"
+          }
+        },
+        "title": "VisitWorkIn",
+        "type": "object"
+      },
+      "VisitWorkOut": {
+        "properties": {
+          "formula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formula"
+          },
+          "photos": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/VisitPhotoOut"
+            },
+            "title": "Photos",
+            "type": "array"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "updated_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By Name"
+          },
+          "visit_id": {
+            "title": "Visit Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "visit_id"
+        ],
+        "title": "VisitWorkOut",
+        "type": "object"
+      },
       "VisitorAccountOut": {
         "properties": {
           "created_at": {
@@ -29208,6 +31011,11 @@
               }
             ],
             "title": "Address"
+          },
+          "cancel_window_hours": {
+            "default": 24,
+            "title": "Cancel Window Hours",
+            "type": "integer"
           },
           "email": {
             "anyOf": [
@@ -31545,6 +33353,85 @@
           }
         ],
         "summary": "Visits and revenue by source and the UTM of the booking link",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/analytics/staff-load": {
+      "get": {
+        "description": "R10: schedule minus breaks is the working time; visits and chain items with buffers are the booked time.",
+        "operationId": "get_staff_load_analytics_staff_load_get",
+        "parameters": [
+          {
+            "description": "First day, in the salon's time zone",
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "description": "First day, in the salon's time zone",
+              "format": "date",
+              "title": "Date From",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day (inclusive), at most 92 days after date_from",
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "description": "Last day (inclusive), at most 92 days after date_from",
+              "format": "date",
+              "title": "Date To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffLoadResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "How much of their working time the salon's masters are booked",
         "tags": [
           "analytics"
         ]
@@ -34359,6 +36246,78 @@
         ]
       }
     },
+    "/businesses/me/audit/visits/{visit_id}": {
+      "get": {
+        "description": "Staff edits from the journal plus client and system steps (cancel or move by the manage link, unpaid booking cancelled), newest first. Same rights as the journal.",
+        "operationId": "read_visit_history_businesses_me_audit_visits__visit_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "visit_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Visit Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VisitHistoryItemOut"
+                  },
+                  "title": "Response Read Visit History Businesses Me Audit Visits  Visit Id  Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such visit in this business."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Read one visit's history",
+        "tags": [
+          "audit"
+        ]
+      }
+    },
     "/businesses/me/campaigns": {
       "get": {
         "operationId": "list_campaigns_businesses_me_campaigns_get",
@@ -36202,7 +38161,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MarketingConsentOut"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MarketingConsentOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Marketing Consent Businesses Me Clients  Client Id  Marketing Consent Get"
                 }
               }
             },
@@ -36224,7 +38191,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Read a client's marketing consent",
+        "summary": "Read a client's marketing consent; null - none on record yet",
         "tags": [
           "campaigns"
         ]
@@ -36357,6 +38324,174 @@
         "summary": "Revoke a client's marketing consent",
         "tags": [
           "campaigns"
+        ]
+      }
+    },
+    "/businesses/me/deletion": {
+      "delete": {
+        "operationId": "cancel_salon_deletion_businesses_me_deletion_delete",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Keep the salon after all",
+        "tags": [
+          "businesses"
+        ]
+      },
+      "post": {
+        "operationId": "request_salon_deletion_businesses_me_deletion_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletionRequestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Ask to delete the salon in 90 days",
+        "tags": [
+          "businesses"
+        ]
+      }
+    },
+    "/businesses/me/export": {
+      "get": {
+        "operationId": "export_salon_businesses_me_export_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Download everything the salon has, one CSV per table in a zip",
+        "tags": [
+          "businesses"
         ]
       }
     },
@@ -37183,6 +39318,92 @@
           }
         ],
         "summary": "Upload a client import file",
+        "tags": [
+          "imports"
+        ]
+      }
+    },
+    "/businesses/me/imports/catalog/{kind}": {
+      "post": {
+        "description": "R8: kind is services, products, employees or balances; importing the same file again never duplicates.",
+        "operationId": "import_catalog_businesses_me_imports_catalog__kind__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "description": "false: only say what each row would do; true: write the good rows",
+            "in": "query",
+            "name": "apply",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "false: only say what each row would do; true: write the good rows",
+              "title": "Apply",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_catalog_businesses_me_imports_catalog__kind__post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogImportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Preview or import services, products, staff or loyalty balances",
         "tags": [
           "imports"
         ]
@@ -41259,7 +43480,8 @@
                     "no_next_visit",
                     "birthday_week",
                     "vip",
-                    "no_show"
+                    "no_show",
+                    "debtors"
                   ],
                   "type": "string"
                 },
@@ -41571,7 +43793,8 @@
                     "no_next_visit",
                     "birthday_week",
                     "vip",
-                    "no_show"
+                    "no_show",
+                    "debtors"
                   ],
                   "type": "string"
                 },
@@ -41802,7 +44025,8 @@
                     "no_next_visit",
                     "birthday_week",
                     "vip",
-                    "no_show"
+                    "no_show",
+                    "debtors"
                   ],
                   "type": "string"
                 },
@@ -42200,6 +44424,79 @@
           }
         ],
         "summary": "Update Client",
+        "tags": [
+          "clients"
+        ]
+      }
+    },
+    "/clients/{client_id}/erase": {
+      "post": {
+        "operationId": "erase_client_clients__client_id__erase_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientEraseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientEraseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Forget a client in this salon; financial records stay without a name (R15)",
         "tags": [
           "clients"
         ]
@@ -42698,6 +44995,67 @@
         ]
       }
     },
+    "/clients/{client_id}/personal-data": {
+      "get": {
+        "operationId": "export_client_personal_data_clients__client_id__personal_data_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Everything the salon keeps about one client, in a zip (R15)",
+        "tags": [
+          "clients"
+        ]
+      }
+    },
     "/clients/{client_id}/profile": {
       "get": {
         "operationId": "get_client_profile_clients__client_id__profile_get",
@@ -42964,6 +45322,73 @@
           }
         ],
         "summary": "Issue Visitor Invitation",
+        "tags": [
+          "clients"
+        ]
+      }
+    },
+    "/clients/{client_id}/work": {
+      "get": {
+        "operationId": "get_client_work_clients__client_id__work_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ClientWorkOut"
+                  },
+                  "title": "Response Get Client Work Clients  Client Id  Work Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Formulas and photos of the client's visits, newest first",
         "tags": [
           "clients"
         ]
@@ -43336,7 +45761,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SalaryCalculationDetail"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SalaryCalculationDetail"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get My Current Salary Employees Me Salary Current Get"
                 }
               }
             },
@@ -43358,7 +45791,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Get current unpaid salary",
+        "summary": "Get current unpaid salary; null - none counted yet",
         "tags": [
           "employees"
         ]
@@ -43981,7 +46414,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SalaryCalculationDetail"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SalaryCalculationDetail"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Employee Current Salary Employees  Employee Id  Salary Current Get"
                 }
               }
             },
@@ -44003,7 +46444,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Get current unpaid salary for employee",
+        "summary": "Get current unpaid salary for employee; null - none counted yet",
         "tags": [
           "employees"
         ]
@@ -46592,6 +49033,700 @@
         ]
       }
     },
+    "/inbox/conversations/{conversation_id}/messages/{message_id}/translate": {
+      "post": {
+        "operationId": "translate_message_inbox_conversations__conversation_id__messages__message_id__translate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "title": "Message Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxMessageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Translate a client's message into my language; the original stays (R14)",
+        "tags": [
+          "inbox"
+        ]
+      }
+    },
+    "/inbox/conversations/{conversation_id}/translation-preview": {
+      "post": {
+        "operationId": "translation_preview_inbox_conversations__conversation_id__translation_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslationPreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationPreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Translate an answer into the client's language and check its facts before sending (R14)",
+        "tags": [
+          "inbox"
+        ]
+      }
+    },
+    "/inbox/translation-settings": {
+      "get": {
+        "operationId": "get_translation_settings_inbox_translation_settings_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Translated chats: the salon's switch and my language (R14)",
+        "tags": [
+          "inbox"
+        ]
+      },
+      "put": {
+        "operationId": "put_translation_settings_inbox_translation_settings_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslationSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Turn translated chats on or off, choose my language (R14)",
+        "tags": [
+          "inbox"
+        ]
+      }
+    },
+    "/leave-requests/": {
+      "get": {
+        "operationId": "list_leave_requests_leave_requests__get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "mine",
+              "enum": [
+                "mine",
+                "all"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pending",
+                    "approved",
+                    "rejected",
+                    "cancelled"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LeaveRequestOut"
+                  },
+                  "title": "Response List Leave Requests Leave Requests  Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Leave requests: mine, or the salon's",
+        "tags": [
+          "leave-requests"
+        ]
+      },
+      "post": {
+        "operationId": "create_leave_request_leave_requests__post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveRequestCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Ask for days off",
+        "tags": [
+          "leave-requests"
+        ]
+      }
+    },
+    "/leave-requests/{request_id}/approve": {
+      "post": {
+        "operationId": "approve_leave_request_leave_requests__request_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveApproveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Approve and close the days",
+        "tags": [
+          "leave-requests"
+        ]
+      }
+    },
+    "/leave-requests/{request_id}/cancel": {
+      "post": {
+        "description": "The master takes back a pending request; an approved one only a manager, and its closed days open again.",
+        "operationId": "cancel_leave_request_leave_requests__request_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Take a request back",
+        "tags": [
+          "leave-requests"
+        ]
+      }
+    },
+    "/leave-requests/{request_id}/reject": {
+      "post": {
+        "operationId": "reject_leave_request_leave_requests__request_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveRejectIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Reject a request",
+        "tags": [
+          "leave-requests"
+        ]
+      }
+    },
+    "/leave-requests/{request_id}/visits": {
+      "get": {
+        "operationId": "leave_request_visits_leave_requests__request_id__visits_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LeaveVisitOut"
+                  },
+                  "title": "Response Leave Request Visits Leave Requests  Request Id  Visits Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Visits on the requested days",
+        "tags": [
+          "leave-requests"
+        ]
+      }
+    },
     "/loyalty/analytics/level-distribution": {
       "get": {
         "operationId": "get_level_distribution_loyalty_analytics_level_distribution_get",
@@ -47378,7 +50513,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LoyaltyProgramOut"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/LoyaltyProgramOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Loyalty Program Loyalty Program Get"
                 }
               }
             },
@@ -47400,7 +50543,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Get Loyalty Program",
+        "summary": "The salon's loyalty program; null - none yet",
         "tags": [
           "loyalty"
         ]
@@ -51327,6 +54470,9 @@
             },
             "description": "Successful Response"
           },
+          "402": {
+            "description": "The salon's subscription ran out. `detail.salon` keeps the name and contacts this card shows anyway, so the guest can reach the salon."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -51346,7 +54492,7 @@
     },
     "/public/booking/{slug}/bookings": {
       "post": {
-        "description": "Stores the visit as planned. No email confirmation is sent until the notification relay is connected, so the guest sees only the stored booking.",
+        "description": "Stores the visit as planned and queues the guest's confirmation through the salon's notification channel. When the salon asks for a deposit, the answer carries the checkout, the slot is held until it expires, and the confirmation goes out only once the deposit clears.",
         "operationId": "create_public_booking_public_booking__slug__bookings_post",
         "parameters": [
           {
@@ -55082,6 +58228,148 @@
         ]
       }
     },
+    "/services/{service_id}/materials": {
+      "get": {
+        "operationId": "get_service_materials_services__service_id__materials_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "service_id",
+            "required": true,
+            "schema": {
+              "title": "Service Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceMaterialOut"
+                  },
+                  "title": "Response Get Service Materials Services  Service Id  Materials Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The products one service uses up (R6)",
+        "tags": [
+          "services"
+        ]
+      },
+      "put": {
+        "operationId": "put_service_materials_services__service_id__materials_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "service_id",
+            "required": true,
+            "schema": {
+              "title": "Service Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceMaterialsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceMaterialOut"
+                  },
+                  "title": "Response Put Service Materials Services  Service Id  Materials Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Replace the products one service uses up (R6); completing a visit writes them off",
+        "tags": [
+          "services"
+        ]
+      }
+    },
     "/services/{service_id}/restore": {
       "post": {
         "operationId": "restore_service_services__service_id__restore_post",
@@ -56686,6 +59974,67 @@
         ]
       }
     },
+    "/subscriptions/billing-portal": {
+      "post": {
+        "description": "Change or remove the card and see Stripe invoices without touching the account. Only the payer, and only once they have a Stripe customer (after a card checkout).",
+        "operationId": "open_billing_portal_subscriptions_billing_portal_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPortalOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No Stripe customer yet (`no_billing_customer`)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Pilot, Stripe not configured, or the portal is not set up in Stripe (`billing_portal_unavailable`)."
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Open Stripe's customer portal",
+        "tags": [
+          "subscriptions"
+        ]
+      }
+    },
     "/subscriptions/checkout/create-session": {
       "post": {
         "operationId": "create_checkout_session_subscriptions_checkout_create_session_post",
@@ -57761,6 +61110,389 @@
         "summary": "Get Subscription Transactions",
         "tags": [
           "subscriptions"
+        ]
+      }
+    },
+    "/tasks/": {
+      "get": {
+        "operationId": "list_tasks_tasks__get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "mine",
+              "enum": [
+                "mine",
+                "all"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "open",
+                    "done"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "client_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Client Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "per_page",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Per Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_StaffTaskOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Tasks",
+        "tags": [
+          "tasks"
+        ]
+      },
+      "post": {
+        "operationId": "create_task_tasks__post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffTaskCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffTaskOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Create Task",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/tasks/for-clients": {
+      "post": {
+        "description": "The \"task\" action of a segment (D4): one task per client.",
+        "operationId": "create_tasks_for_clients_tasks_for_clients_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffTasksForClientsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffTasksCreatedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Create Tasks For Clients",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/tasks/{task_id}": {
+      "delete": {
+        "operationId": "delete_task_tasks__task_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Delete Task",
+        "tags": [
+          "tasks"
+        ]
+      },
+      "patch": {
+        "operationId": "update_task_tasks__task_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffTaskUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffTaskOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Update Task",
+        "tags": [
+          "tasks"
         ]
       }
     },
@@ -58992,6 +62724,94 @@
           }
         ],
         "summary": "Request Password Setup",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/users/me/sessions": {
+      "get": {
+        "description": "Signed-in devices of this account, newest activity first (R19).",
+        "operationId": "list_sessions_users_me_sessions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SessionOut"
+                  },
+                  "title": "Response List Sessions Users Me Sessions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Sessions",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/users/me/sessions/{session_id}": {
+      "delete": {
+        "description": "End one session: its refresh token stops working. The access token it already holds\nlives out its short life; \"log out everywhere\" is the switch that cuts those too.",
+        "operationId": "end_session_users_me_sessions__session_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "End Session",
         "tags": [
           "users"
         ]
@@ -61187,6 +65007,18 @@
             }
           },
           {
+            "description": "Only completed visits that are not fully paid (R2); needs the right to see money",
+            "in": "query",
+            "name": "unpaid",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only completed visits that are not fully paid (R2); needs the right to see money",
+              "title": "Unpaid",
+              "type": "boolean"
+            }
+          },
+          {
             "in": "header",
             "name": "Accept-Language",
             "required": false,
@@ -61293,6 +65125,102 @@
           }
         ],
         "summary": "Create Visit",
+        "tags": [
+          "visits"
+        ]
+      }
+    },
+    "/visits/day-counts": {
+      "get": {
+        "operationId": "visit_day_counts_visits_day_counts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "Date From",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exclusive",
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "description": "Exclusive",
+              "format": "date-time",
+              "title": "Date To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "specialist_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Specialist Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VisitDayCountOut"
+                  },
+                  "title": "Response Visit Day Counts Visits Day Counts Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Visits per salon day, for the calendar month view",
         "tags": [
           "visits"
         ]
@@ -62753,7 +66681,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/QuestionnaireAnswersOut"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/QuestionnaireAnswersOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Visit Questionnaire Visits  Visit Id  Questionnaire Get"
                 }
               }
             },
@@ -62775,7 +66711,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Read a visit's questionnaire answers",
+        "summary": "Read a visit's questionnaire answers; null - not filled in yet",
         "tags": [
           "questionnaires"
         ]
@@ -63380,6 +67316,359 @@
           }
         ],
         "summary": "Record or remove the visit's tip (F1.1)",
+        "tags": [
+          "visits"
+        ]
+      }
+    },
+    "/visits/{visit_id}/work": {
+      "get": {
+        "operationId": "get_visit_work_visits__visit_id__work_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "visit_id",
+            "required": true,
+            "schema": {
+              "title": "Visit Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitWorkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The formula and photos of a visit",
+        "tags": [
+          "visits"
+        ]
+      },
+      "put": {
+        "operationId": "put_visit_work_visits__visit_id__work_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "visit_id",
+            "required": true,
+            "schema": {
+              "title": "Visit Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitWorkIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitWorkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Save the formula of a visit",
+        "tags": [
+          "visits"
+        ]
+      }
+    },
+    "/visits/{visit_id}/work/photos": {
+      "post": {
+        "operationId": "add_visit_photo_visits__visit_id__work_photos_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "visit_id",
+            "required": true,
+            "schema": {
+              "title": "Visit Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "before or after",
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "description": "before or after",
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_add_visit_photo_visits__visit_id__work_photos_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitPhotoOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Add a before or after photo to a visit",
+        "tags": [
+          "visits"
+        ]
+      }
+    },
+    "/visits/{visit_id}/work/photos/{photo_id}": {
+      "delete": {
+        "operationId": "delete_visit_photo_visits__visit_id__work_photos__photo_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "visit_id",
+            "required": true,
+            "schema": {
+              "title": "Visit Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "photo_id",
+            "required": true,
+            "schema": {
+              "title": "Photo Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Delete a visit photo and its file",
+        "tags": [
+          "visits"
+        ]
+      }
+    },
+    "/visits/{visit_id}/work/photos/{photo_id}/file": {
+      "get": {
+        "operationId": "get_visit_photo_file_visits__visit_id__work_photos__photo_id__file_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "visit_id",
+            "required": true,
+            "schema": {
+              "title": "Visit Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "photo_id",
+            "required": true,
+            "schema": {
+              "title": "Photo Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Download a visit photo",
         "tags": [
           "visits"
         ]

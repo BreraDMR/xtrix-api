@@ -48,7 +48,7 @@ def test_new_client_earliest_slot_and_visit(db, ab):
     a, _ = ab
     busy_start = datetime.fromisoformat(a["visit"]["date_start"].rstrip("Z"))  # owner busy 10:00-11:00 UTC
     result = run(db, a["owner"],
-                 {"action": "create_client", "ref": "new", "full_name": "Ivan Ivanov", "birth_date": "2006-10-19"},
+                 {"action": "create_client", "ref": "new", "full_name": "Ivan Ivanov", "birth_date": "1990-03-12"},
                  {"action": "find_free_slot", "ref": "slot", "service_id": a["service"]["id"],
                   "not_before": utc_iso(busy_start)},
                  {"action": "create_visit", "client_ref": "new", "slot_ref": "slot", "service_id": a["service"]["id"]},

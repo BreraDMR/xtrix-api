@@ -380,7 +380,8 @@ def list_employees(
             }
         result.append(EmployeeOut(**emp_dict))
     return result
-@router.get("/me/salary/current", response_model=SalaryCalculationDetail, summary="Get current unpaid salary")
+@router.get("/me/salary/current", response_model=Optional[SalaryCalculationDetail],
+            summary="Get current unpaid salary; null - none counted yet")
 def get_my_current_salary(
     currency: Optional[str] = Query(None),
     db: Session = Depends(deps.get_db),
@@ -394,7 +395,7 @@ def get_my_current_salary(
     except PayrollError as exc:
         raise _employee_payroll_error(db, exc, locale)
     if not salary:
-        raise HTTPException(status_code=404, detail=_("no_unpaid_salary", locale))
+        return None   # nothing counted yet is not an error (R4)
     employee = crud_employee.get_employee_by_user_id(db, current_user.id)
     adjustments = crud_salary.list_salary_adjustments(db, salary.id)
     payments = crud_salary.list_salary_payments(db, salary.id)
@@ -873,7 +874,8 @@ def calculate_employee_salary(
         return salary_calculation
     except ValueError:
         raise
-@router.get("/{employee_id}/salary/current", response_model=SalaryCalculationDetail, summary="Get current unpaid salary for employee")
+@router.get("/{employee_id}/salary/current", response_model=Optional[SalaryCalculationDetail],
+            summary="Get current unpaid salary for employee; null - none counted yet")
 @_salary_operation
 def get_employee_current_salary(
     employee_id: int,
@@ -885,7 +887,7 @@ def get_employee_current_salary(
     _employee_for_viewer(db, current_user, employee_id, locale)
     salary = crud_salary.get_current_unpaid_salary(db=db, employee_id=employee_id, currency=currency)
     if not salary:
-        raise HTTPException(status_code=404, detail=_("no_unpaid_salary", locale))
+        return None   # nothing counted yet is not an error (R4)
     adjustments = crud_salary.list_salary_adjustments(db, salary.id)
     payments = crud_salary.list_salary_payments(db, salary.id)
     salary_dict = {
