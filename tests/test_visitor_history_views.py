@@ -38,7 +38,7 @@ def test_public_projection_keeps_explicit_privacy_allowlist(db, world):
     data = result.model_dump(mode='json')
     assert set(data) == {'id', 'business_id', 'business', 'start', 'end', 'service_name', 'status',
                          'confirmed_at', 'staff_name', 'price', 'items'}
-    assert set(data['business']) == {'name', 'address', 'phone', 'email', 'timezone'}
+    assert set(data['business']) == {'name', 'address', 'phone', 'email', 'timezone', 'cancel_window_hours'}
     assert 'private-' not in result.model_dump_json()
     assert data['staff_name'] == 'Master A'
 
