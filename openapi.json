@@ -24508,6 +24508,157 @@
         "title": "SpecialistType",
         "type": "string"
       },
+      "StaffLoadHour": {
+        "properties": {
+          "available_minutes": {
+            "title": "Available Minutes",
+            "type": "integer"
+          },
+          "booked_minutes": {
+            "title": "Booked Minutes",
+            "type": "integer"
+          },
+          "hour": {
+            "description": "0-23, in the salon's time zone",
+            "title": "Hour",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available_minutes",
+          "booked_minutes",
+          "hour"
+        ],
+        "title": "StaffLoadHour",
+        "type": "object"
+      },
+      "StaffLoadMaster": {
+        "properties": {
+          "available_minutes": {
+            "description": "Working time: schedule minus blocked time (breaks)",
+            "title": "Available Minutes",
+            "type": "integer"
+          },
+          "booked_minutes": {
+            "description": "Booked inside working time, overlaps counted once",
+            "title": "Booked Minutes",
+            "type": "integer"
+          },
+          "by_hour": {
+            "items": {
+              "$ref": "#/components/schemas/StaffLoadHour"
+            },
+            "title": "By Hour",
+            "type": "array"
+          },
+          "by_weekday": {
+            "items": {
+              "$ref": "#/components/schemas/StaffLoadWeekday"
+            },
+            "title": "By Weekday",
+            "type": "array"
+          },
+          "load_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "booked / available; null without working time",
+            "title": "Load Percent"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "outside_minutes": {
+            "description": "Booked outside working time",
+            "title": "Outside Minutes",
+            "type": "integer"
+          },
+          "specialist_id": {
+            "title": "Specialist Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "specialist_id",
+          "available_minutes",
+          "booked_minutes",
+          "outside_minutes",
+          "by_weekday",
+          "by_hour"
+        ],
+        "title": "StaffLoadMaster",
+        "type": "object"
+      },
+      "StaffLoadResponse": {
+        "properties": {
+          "date_from": {
+            "format": "date",
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "format": "date",
+            "title": "Date To",
+            "type": "string"
+          },
+          "masters": {
+            "items": {
+              "$ref": "#/components/schemas/StaffLoadMaster"
+            },
+            "title": "Masters",
+            "type": "array"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date_from",
+          "date_to",
+          "timezone",
+          "masters"
+        ],
+        "title": "StaffLoadResponse",
+        "type": "object"
+      },
+      "StaffLoadWeekday": {
+        "properties": {
+          "available_minutes": {
+            "title": "Available Minutes",
+            "type": "integer"
+          },
+          "booked_minutes": {
+            "title": "Booked Minutes",
+            "type": "integer"
+          },
+          "weekday": {
+            "description": "0 = Monday, in the salon's time zone",
+            "title": "Weekday",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available_minutes",
+          "booked_minutes",
+          "weekday"
+        ],
+        "title": "StaffLoadWeekday",
+        "type": "object"
+      },
       "StatementImportOut": {
         "properties": {
           "created": {
@@ -31545,6 +31696,85 @@
           }
         ],
         "summary": "Visits and revenue by source and the UTM of the booking link",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/analytics/staff-load": {
+      "get": {
+        "description": "R10: schedule minus breaks is the working time; visits and chain items with buffers are the booked time.",
+        "operationId": "get_staff_load_analytics_staff_load_get",
+        "parameters": [
+          {
+            "description": "First day, in the salon's time zone",
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "description": "First day, in the salon's time zone",
+              "format": "date",
+              "title": "Date From",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day (inclusive), at most 92 days after date_from",
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "description": "Last day (inclusive), at most 92 days after date_from",
+              "format": "date",
+              "title": "Date To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffLoadResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "How much of their working time the salon's masters are booked",
         "tags": [
           "analytics"
         ]
