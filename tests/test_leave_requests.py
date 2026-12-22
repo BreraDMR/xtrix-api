@@ -118,3 +118,22 @@ def test_bad_periods_are_refused(client, world):
     assert _ask(client, a, date_to=(FROM + timedelta(days=93)).isoformat()).status_code == 422
     assert _ask(client, a, date_from=(date.today() - timedelta(days=2)).isoformat()).status_code == 422
     assert _ask(client, a, kind="holiday").status_code == 422
+
+
+def test_taking_back_an_approval_gives_back_the_days_as_they_were(client, world, db):
+    a, _ = world
+    from datetime import time
+    db.add(ScheduleException(specialist_id=a["master"].id, exception_date=FROM, is_closed=False,
+                             start_time=time(10), end_time=time(14), reason="short day"))
+    db.add(ScheduleException(specialist_id=a["master"].id, exception_date=TO, is_closed=True, reason="dentist"))
+    db.commit()
+    request = _ask(client, a).json()
+    assert client.post(f"/leave-requests/{request['id']}/approve", json={}, headers=a["headers"]).status_code == 200
+    assert client.post(f"/leave-requests/{request['id']}/cancel", headers=a["headers"]).status_code == 200
+    db.expire_all()
+    days = {e.exception_date: e for e in db.query(ScheduleException).filter(
+        ScheduleException.specialist_id == a["master"].id)}
+    assert sorted(days) == [FROM, TO]
+    short = days[FROM]
+    assert (short.is_closed, short.start_time, short.end_time, short.reason) == (False, time(10), time(14), "short day")
+    assert (days[TO].is_closed, days[TO].reason) == (True, "dentist")
