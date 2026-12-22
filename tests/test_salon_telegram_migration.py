@@ -24,7 +24,7 @@ def test_downgrade_refuses_while_clients_have_linked_chats(db, client, make_user
         with pytest.raises(DBAPIError):
             command.downgrade(config, "0110_message_templates")
         with db.get_bind().connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0149_payroll_sales_share"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0150_cancel_window"
     finally:
         db.rollback()
         command.upgrade(config, "head")
