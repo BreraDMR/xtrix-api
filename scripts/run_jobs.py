@@ -22,7 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.api.core import delivery_alerts, finance_tasks, import_service, notification_jobs, notification_tasks, subscription_tasks  # noqa: E402
+from app.api.core import delivery_alerts, expo_receipts, finance_tasks, import_service, notification_jobs, notification_tasks, subscription_tasks  # noqa: E402
 from app.api.core import morning_digest, released_slot_queue, salon_exit, visitor_proof_mail  # noqa: E402
 from app.api.core.clock import utcnow  # noqa: E402
 from app.api.core.logger import logger  # noqa: E402
@@ -44,6 +44,8 @@ FREQUENT = {
     "review_requests": notification_tasks.queue_review_requests,
     # after reminders, so this round's failures are already in the outbox
     "delivery_alerts": delivery_alerts.run_scheduled,
+    # receipts of pushes sent at least 15 minutes ago
+    "expo_receipts": expo_receipts.run_scheduled,
 }
 DAILY = {
     "birthdays": lambda: notification_tasks.send_birthday_greetings(CHANNEL),
