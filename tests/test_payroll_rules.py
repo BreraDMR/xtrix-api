@@ -196,7 +196,7 @@ def test_the_rollback_refuses_while_a_period_is_counted_by_a_rule(client, db, sa
         with pytest.raises(DBAPIError):
             command.downgrade(config, '0119_payroll_tips')
         with db.get_bind().connect() as conn:
-            assert conn.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == '0148_referrals'
+            assert conn.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == '0149_payroll_sales_share'
     finally:
         db.rollback()
         command.upgrade(config, 'head')

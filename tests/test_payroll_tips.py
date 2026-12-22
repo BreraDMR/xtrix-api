@@ -9,7 +9,7 @@ from tests.test_payroll_materials import _calculate, _employee, _paid_visit
 
 pytest_plugins = ["tests.test_multi_service"]
 
-DEFAULTS = {'materials_mode': 'none', 'tips_enabled': False, 'tips_share': 100.0}
+DEFAULTS = {'materials_mode': 'none', 'tips_enabled': False, 'tips_share': 100.0, 'sales_share': 0.0}
 
 
 def _settings(client, salon, **changes):
@@ -39,7 +39,7 @@ def test_tips_are_off_by_default_and_the_field_is_refused(client, db, salon):
 def test_a_settings_change_keeps_what_was_not_sent(client, db, salon):
     assert _settings(client, salon, materials_mode='full') == {**DEFAULTS, 'materials_mode': 'full'}
     assert _settings(client, salon, tips_enabled=True, tips_share=40) == {
-        'materials_mode': 'full', 'tips_enabled': True, 'tips_share': 40.0}
+        'materials_mode': 'full', 'tips_enabled': True, 'tips_share': 40.0, 'sales_share': 0.0}
     for bad in ({'tips_share': 101}, {'tips_share': -1}, {'tips_enabled': None}):
         assert client.put('/businesses/me/payroll-settings', headers=salon['headers'], json=bad).status_code == 422
 
