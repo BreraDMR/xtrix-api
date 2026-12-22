@@ -1294,6 +1294,35 @@
         "title": "Body_upload_import_businesses_me_imports_post",
         "type": "object"
       },
+      "BookingFunnelResponse": {
+        "description": "R20: online booking page, step by step, by salon-local day and link source.",
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/FunnelDay"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/FunnelSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/FunnelCounts"
+          }
+        },
+        "required": [
+          "days",
+          "sources",
+          "totals"
+        ],
+        "title": "BookingFunnelResponse",
+        "type": "object"
+      },
       "BusinessAuditEventOut": {
         "properties": {
           "action": {
@@ -9184,6 +9213,100 @@
           "last_value"
         ],
         "title": "ForecastResponse",
+        "type": "object"
+      },
+      "FunnelCounts": {
+        "properties": {
+          "booked": {
+            "default": 0,
+            "title": "Booked",
+            "type": "integer"
+          },
+          "opened": {
+            "default": 0,
+            "title": "Opened",
+            "type": "integer"
+          },
+          "service": {
+            "default": 0,
+            "title": "Service",
+            "type": "integer"
+          },
+          "time": {
+            "default": 0,
+            "title": "Time",
+            "type": "integer"
+          }
+        },
+        "title": "FunnelCounts",
+        "type": "object"
+      },
+      "FunnelDay": {
+        "properties": {
+          "booked": {
+            "default": 0,
+            "title": "Booked",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "opened": {
+            "default": 0,
+            "title": "Opened",
+            "type": "integer"
+          },
+          "service": {
+            "default": 0,
+            "title": "Service",
+            "type": "integer"
+          },
+          "time": {
+            "default": 0,
+            "title": "Time",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day"
+        ],
+        "title": "FunnelDay",
+        "type": "object"
+      },
+      "FunnelSource": {
+        "properties": {
+          "booked": {
+            "default": 0,
+            "title": "Booked",
+            "type": "integer"
+          },
+          "opened": {
+            "default": 0,
+            "title": "Opened",
+            "type": "integer"
+          },
+          "service": {
+            "default": 0,
+            "title": "Service",
+            "type": "integer"
+          },
+          "source": {
+            "description": "utm_source of the booking link, \"\" for the plain link",
+            "title": "Source",
+            "type": "string"
+          },
+          "time": {
+            "default": 0,
+            "title": "Time",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "FunnelSource",
         "type": "object"
       },
       "GiftCertificateDetailOut": {
@@ -19381,6 +19504,38 @@
           "slots"
         ],
         "title": "PublicDaySlotsOut",
+        "type": "object"
+      },
+      "PublicFunnelStep": {
+        "description": "R20: a step on the booking page; the booking itself is counted by the server.",
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "utm_source of the link",
+            "title": "Source"
+          },
+          "step": {
+            "enum": [
+              "opened",
+              "service",
+              "time"
+            ],
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step"
+        ],
+        "title": "PublicFunnelStep",
         "type": "object"
       },
       "PublicPaymentOut": {
@@ -31852,6 +32007,98 @@
           }
         ],
         "summary": "Get Benchmarks Endpoint",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/analytics/booking-funnel": {
+      "get": {
+        "operationId": "get_booking_funnel_analytics_booking_funnel_get",
+        "parameters": [
+          {
+            "description": "salon-local day",
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "salon-local day",
+              "title": "Date From"
+            }
+          },
+          {
+            "description": "salon-local day",
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "salon-local day",
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingFunnelResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Online booking page: opened, picked a service, a time, booked (R20)",
         "tags": [
           "analytics"
         ]
@@ -54045,6 +54292,68 @@
           }
         },
         "summary": "Free slots for a chain of services",
+        "tags": [
+          "public-booking"
+        ]
+      }
+    },
+    "/public/booking/{slug}/funnel": {
+      "post": {
+        "description": "A counter only: nothing about the visitor is read or kept.",
+        "operationId": "count_funnel_step_public_booking__slug__funnel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicFunnelStep"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Count a step on the booking page (R20)",
         "tags": [
           "public-booking"
         ]
