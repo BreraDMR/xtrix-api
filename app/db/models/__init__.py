@@ -123,3 +123,4 @@ from app.db.models.visitor_push_token import VisitorPushToken
 from app.db.models.invoice import Invoice, InvoiceSeries
 from app.db.models.staff_task import StaffTask
 from app.db.models.visit_work import VisitPhoto, VisitWorkRecord
+from app.db.models.leave_request import LeaveRequest
