@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Callable, Optional
 
-from app.api.core import finance_tasks, import_service, notification_scheduler, notification_tasks
+from app.api.core import delivery_alerts, finance_tasks, import_service, notification_scheduler, notification_tasks
 from app.api.core import notification_templates, notification_worker, released_slot_queue
 from app.api.core import subscription_tasks, visitor_proof_mail
 from app.api.core.clock import utcnow
@@ -49,6 +49,8 @@ FREQUENT: dict[str, Callable[[], object]] = {
     "released_slots": released_slot_queue.run_scheduled,
     "reminder_sync": _sync_reminders,
     "followups": lambda: notification_tasks.send_visit_followups(CHANNEL),
+    # W13: the owner hears about messages that stopped going out without waiting for the morning
+    "delivery_alerts": delivery_alerts.run_scheduled,
 }
 DAILY: dict[str, Callable[[], object]] = {
     "birthdays": lambda: notification_tasks.send_birthday_greetings(CHANNEL),
