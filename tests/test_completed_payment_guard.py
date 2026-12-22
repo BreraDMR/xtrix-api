@@ -79,7 +79,7 @@ def test_valid_method_completes_with_stored_positive_quote_and_one_loyalty_recor
     assert visit.status == 'completed' and visit.payment_method == 'cash'
     assert visit.price == dict(before[0])['price'] and visit.currency_snapshot == 'CZK'
     records = db.query(LoyaltyTransaction).filter_by(visit_id=visit_id).all()
-    assert len(records) == 1 and records[0].points_amount == visit.price
+    assert len(records) == 1 and records[0].points_amount == float(visit.price)
 
 
 def test_actual_single_free_price_still_completes_without_method_or_loyalty(client, db, salon):

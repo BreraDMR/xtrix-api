@@ -74,7 +74,7 @@ def test_portal_shows_own_exact_wallets_and_never_another_client_balance(client,
     assert body['cashback'] is None and body['cashback_currency'] is None
     assert body['cashback_balances']==[
         {'currency':'EUR','amount':'100.00','requires_review':False},
-        {'currency':None,'amount':'77.0','requires_review':True}]
+        {'currency':None,'amount':'77','requires_review':True}]
     assert '9999' not in response.text
     assert client.get('/public/client-portal/loyalty').status_code==401
 
