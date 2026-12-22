@@ -14651,6 +14651,20 @@
             "title": "Provider Ready",
             "type": "boolean"
           },
+          "reminder_hours_before": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reminder Hours Before"
+          },
           "reminder_time": {
             "title": "Reminder Time",
             "type": "string"
@@ -14734,6 +14748,20 @@
               }
             ],
             "title": "Is Enabled"
+          },
+          "reminder_hours_before": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reminder Hours Before"
           },
           "reminder_time": {
             "anyOf": [
