@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.api.core import finance_tasks, import_service, notification_jobs, notification_tasks, subscription_tasks  # noqa: E402
-from app.api.core import morning_digest, released_slot_queue, visitor_proof_mail  # noqa: E402
+from app.api.core import morning_digest, released_slot_queue, salon_exit, visitor_proof_mail  # noqa: E402
 from app.api.core.clock import utcnow  # noqa: E402
 from app.api.core.logger import logger  # noqa: E402
 
@@ -48,6 +48,8 @@ DAILY = {
     "subscriptions": subscription_tasks.run_all_subscription_tasks,
     "low_stock": subscription_tasks.process_product_notifications,
     "finance_archive": finance_tasks.check_and_run_monthly_archive,
+    # salons whose owner asked to delete them 90 days ago (R12)
+    "salon_deletion": salon_exit.run_scheduled,
 }
 JOBS = {**FREQUENT, **DAILY}
 

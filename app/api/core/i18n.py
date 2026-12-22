@@ -1921,6 +1921,20 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Nie znaleziono klienta",
         "de": "Kunde nicht gefunden",
     },
+    "salon_name_mismatch": {
+        "en": "Type the salon's name exactly as it is to confirm",
+        "ru": "Для подтверждения введите название салона точно",
+        "cs": "Pro potvrzení napište přesný název salonu",
+        "pl": "Aby potwierdzić, wpisz dokładną nazwę salonu",
+        "de": "Geben Sie zur Bestätigung den Namen des Salons genau ein",
+    },
+    "salon_deletion_founder_only": {
+        "en": "Only the owner who created the salon can delete it",
+        "ru": "Удалить салон может только владелец, который его создал",
+        "cs": "Salon může smazat jen majitel, který ho založil",
+        "pl": "Salon może usunąć tylko właściciel, który go założył",
+        "de": "Nur der Inhaber, der den Salon angelegt hat, kann ihn löschen",
+    },
     "task_not_found": {
         "en": "Task not found",
         "ru": "Задача не найдена",

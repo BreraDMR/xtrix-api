@@ -69,6 +69,8 @@ def get_enabled_by_slug(db: Session, slug: str) -> Optional[PublicBookingSetting
             PublicBookingSettings.slug == slug,
             PublicBookingSettings.is_enabled.is_(True),
             Business.deleted_at.is_(None),
+            # R12: closed the moment the owner asks to delete the salon
+            Business.deletion_scheduled_for.is_(None),
         )
         .first()
     )
