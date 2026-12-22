@@ -84,23 +84,25 @@ def export_zip(db: Session, business_id: int, client_id: int):
             for row in rows:
                 writer.writerow([_cell(v) for v in row])
             archive.writestr(f"{name}.csv", "﻿" + text.getvalue())
-        for name in FILE_TABLES:
-            if name not in conditions:
-                continue
-            table, condition = conditions[name]
-            used: set[str] = set()
-            for row in db.execute(select(table.c.id, table.c.visit_id, table.c.storage_key, table.c.original_filename)
-                                  .where(condition).order_by(table.c.id)):
-                path = _stored(row.storage_key)
-                if path is None:
-                    continue
-                entry = f"files/{name}/{row.visit_id}-{files.sanitize_filename(row.original_filename)}"
-                if entry in used:
-                    entry = f"files/{name}/{row.visit_id}-{row.id}-{files.sanitize_filename(row.original_filename)}"
-                used.add(entry)
-                archive.write(path, entry)
+        write_files(db, archive, {name: conditions[name] for name in FILE_TABLES if name in conditions})
     out.seek(0)
     return out
+
+
+def write_files(db: Session, archive: zipfile.ZipFile, scopes: dict[str, tuple[Table, object]]) -> None:
+    """Work photos and questionnaire attachments as files/<table>/<visit>-<name>; missing files are skipped."""
+    for name, (table, condition) in scopes.items():
+        used: set[str] = set()
+        for row in db.execute(select(table.c.id, table.c.visit_id, table.c.storage_key, table.c.original_filename)
+                              .where(condition).order_by(table.c.id)):
+            path = _stored(row.storage_key)
+            if path is None:
+                continue
+            entry = f"files/{name}/{row.visit_id}-{files.sanitize_filename(row.original_filename)}"
+            if entry in used:
+                entry = f"files/{name}/{row.visit_id}-{row.id}-{files.sanitize_filename(row.original_filename)}"
+            used.add(entry)
+            archive.write(path, entry)
 
 
 def _salon_people(db: Session, business_id: int) -> set[int]:
@@ -166,6 +168,40 @@ def erase(db: Session, business_id: int, client: Client, actor_id: Optional[int]
     client.qr_failed_attempts, client.qr_locked_until = 0, None
     client.deleted_at = client.deleted_at or utcnow()
     return True, keys
+
+
+# salon-wide rows with people's data that go when a salon that left is wiped (R16), beyond its clients' rows
+SALON_ERASED_TABLES = (
+    "conversations", "waitlist_entries", "questionnaire_responses", "visit_work_records", "visit_photos",
+    "questionnaire_attachments", "client_notes", "visit_reviews", "marketing_consent_events",
+    "telegram_join_requests", "notification_outbox", "import_batches",
+)
+
+
+def wipe_salon(db: Session, business_id: int) -> list[str]:
+    """R16: forget everybody of a salon that left; returns file keys to remove after commit. The caller commits."""
+    t = Base.metadata.tables
+    relations = t["client_business_relations"]
+    keys: list[str] = []
+    client_ids = db.execute(select(relations.c.client_id).where(relations.c.business_id == business_id)
+                            .order_by(relations.c.client_id)).scalars().all()
+    for client_id in client_ids:
+        person = db.get(Client, client_id)
+        if person is not None:
+            keys += erase(db, business_id, person)[1]
+    # what is left without a client: leads, waitlist and questionnaires of unknown people, files of old visits
+    for name in FILE_TABLES:
+        table = t[name]
+        keys += [k for (k,) in db.execute(select(table.c.storage_key).where(table.c.business_id == business_id))]
+    for name in SALON_ERASED_TABLES:
+        table = t[name]
+        db.execute(delete(table).where(table.c.business_id == business_id))
+    visits = t["visits"]
+    db.execute(update(visits).where(visits.c.business_id == business_id).values(note=None, photo_url=None))
+    journal = t["business_audit_events"]
+    db.execute(update(journal).where(journal.c.business_id == business_id, journal.c.entity_type == "client")
+               .values(changes=None))
+    return keys
 
 
 def _stored(key: Optional[str]):

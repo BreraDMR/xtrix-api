@@ -111,6 +111,11 @@ def export_zip(db: Session, business_id: int):
                 writer.writerow([_cell(v) for v in row])
             # BOM: Excel opens UTF-8 CSV with the right letters only with it
             archive.writestr(f"{name}.csv", "﻿" + text.getvalue())
+        # R16: the files themselves, not only their rows
+        from app.api.core.client_privacy import FILE_TABLES, write_files
+        tables = Base.metadata.tables
+        write_files(db, archive, {name: (tables[name], tables[name].c.business_id == business_id)
+                                  for name in FILE_TABLES})
     out.seek(0)
     return out
 
@@ -171,8 +176,13 @@ def run(db: Session, now: datetime | None = None) -> int:
             db.rollback()
             continue
         business.deleted_at = now
+        # R16: the 90 days are over - its people's data goes, the money stays (decision 22.11)
+        from app.api.core import client_privacy
+        keys = client_privacy.wipe_salon(db, business_id)
         db.commit()
-        logger.info(f"salon {business_id} deleted at the owner's request of {business.deletion_requested_at}")
+        removed = client_privacy.remove_files(keys)
+        logger.info(f"salon {business_id} deleted at the owner's request of {business.deletion_requested_at}; "
+                    f"personal data wiped, {removed} files removed")
         done += 1
     return done
 
