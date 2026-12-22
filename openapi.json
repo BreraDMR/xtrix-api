@@ -1517,11 +1517,17 @@
             "description": "Main specialty, one of GET /specialist-profiles/types; the front can shape the UI by its category"
           },
           "timezone": {
-            "default": "UTC",
-            "description": "IANA timezone, e.g. Europe/Prague",
-            "maxLength": 64,
-            "title": "Timezone",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IANA timezone, e.g. Europe/Prague; left out - the owner's current salon, else the currency's country, else UTC",
+            "title": "Timezone"
           }
         },
         "required": [
