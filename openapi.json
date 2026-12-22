@@ -29790,6 +29790,103 @@
         "title": "VisitorRegistrationRequestOut",
         "type": "object"
       },
+      "VisitorWalletOut": {
+        "properties": {
+          "salons": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorWalletSalon"
+            },
+            "title": "Salons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "salons"
+        ],
+        "title": "VisitorWalletOut",
+        "type": "object"
+      },
+      "VisitorWalletSalon": {
+        "properties": {
+          "business_id": {
+            "title": "Business Id",
+            "type": "integer"
+          },
+          "business_name": {
+            "title": "Business Name",
+            "type": "string"
+          },
+          "cashback": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cashback"
+          },
+          "cashback_balances": {
+            "items": {
+              "$ref": "#/components/schemas/CashbackBalanceOut"
+            },
+            "title": "Cashback Balances",
+            "type": "array"
+          },
+          "cashback_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cashback Currency"
+          },
+          "certificates": {
+            "items": {
+              "$ref": "#/components/schemas/ClientPortalCertificateOut"
+            },
+            "title": "Certificates",
+            "type": "array"
+          },
+          "level_benefits": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level Benefits"
+          },
+          "level_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level Name"
+          },
+          "points": {
+            "default": 0.0,
+            "title": "Points",
+            "type": "number"
+          }
+        },
+        "required": [
+          "business_id",
+          "business_name"
+        ],
+        "title": "VisitorWalletSalon",
+        "type": "object"
+      },
       "WaitlistEntryOut": {
         "properties": {
           "created_at": {
@@ -61148,6 +61245,71 @@
         "summary": "Move an explicitly granted visitor booking without changing its stored quote",
         "tags": [
           "visitor-history"
+        ]
+      }
+    },
+    "/visitor/wallet": {
+      "get": {
+        "operationId": "read_wallet_visitor_wallet_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Visitor-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorWalletOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Points, cashback and certificates in each salon that gave this visitor the client card",
+        "tags": [
+          "visitor-wallet"
         ]
       }
     },
