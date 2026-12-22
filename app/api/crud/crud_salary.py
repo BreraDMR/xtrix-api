@@ -124,7 +124,7 @@ def _sync(db, calc):
     calc.paid_at = (calc.paid_at or utcnow()) if calc.is_paid else None
 
 
-PAYMENT_WARNINGS = ('payment_missing', 'payment_review', 'materials_currency', 'rule_currency')
+PAYMENT_WARNINGS = ('payment_missing', 'payment_review', 'materials_currency', 'rule_currency', 'sales_currency')
 # reasons that only say "a cash or card mark without an amount" - the amounts that are there still hold
 _PAYROLL_SOFT_REASONS = {'manual_amount_unknown', 'mixed_settlement_history'}
 
@@ -187,6 +187,44 @@ def _tips_line(db, calc, share, visits, created_by_id):
         db.add(SalaryAdjustment(salary_calculation_id=calc.id, type='tips', amount=float(total), amount_exact=total,
                                 currency=calc.currency, created_by_id=created_by_id or calc.calculated_by_id,
                                 description='Tips on the visits'))
+        db.flush()
+    if removed or total > 0:
+        _sync(db, calc)
+
+
+def _salon_sales_share(db, business_id):
+    """The master's part of product sales for a new period (R1); 0 - sales are not paid."""
+    from app.db.models.business import Business
+    return db.query(Business.payroll_sales_share).filter(Business.id == business_id).scalar() or Decimal(0)
+
+
+def _sales(db, business_id, user_id, period_start, period_end):
+    """The live product sales counted for this master in the period: {currency: [(sale_id, total)]}."""
+    from app.db.models.stock import ProductSale
+    rows = db.query(ProductSale.id, ProductSale.total, ProductSale.currency).filter(
+        ProductSale.business_id == business_id, ProductSale.specialist_id == user_id,
+        ProductSale.voided_at.is_(None), ProductSale.sold_at >= period_start, ProductSale.sold_at < period_end,
+    ).order_by(ProductSale.id).all()
+    found = {}
+    for row in rows:
+        found.setdefault(row.currency, []).append((row.id, amount(row.total)))
+    return found
+
+
+def _sales_line(db, calc, share, sales, created_by_id):
+    """The master's part of their product sales in the calculation's currency: one adjustment line of type
+    "product_sales", replaced on every recount. A period counted before R1 (share NULL) or at 0 % pays none."""
+    db.flush()
+    removed = db.query(SalaryAdjustment).filter(SalaryAdjustment.salary_calculation_id == calc.id,
+                                                SalaryAdjustment.type == 'product_sales').delete(synchronize_session=False)
+    total = Decimal(0)
+    if share:
+        sold = sum((value for _, value in sales.get(calc.currency, ())), Decimal(0))
+        total = (sold * rate(share) / 100).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
+    if total > 0:
+        db.add(SalaryAdjustment(salary_calculation_id=calc.id, type='product_sales', amount=float(total),
+                                amount_exact=total, currency=calc.currency,
+                                created_by_id=created_by_id or calc.calculated_by_id, description='Product sales'))
         db.flush()
     if removed or total > 0:
         _sync(db, calc)
@@ -545,6 +583,11 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
     units = set(gross)
     if base:
         units.add(base_currency)
+    sales_share = period.sales_share if period is not None else _salon_sales_share(db, business_id)
+    sales = _sales(db, business_id, employee.employee_user_id, period_start, period_end) if sales_share else {}
+    if not units and len(sales) == 1:
+        # only sales in the period: their currency is the calculation's
+        units.update(sales)
     rule_definition = (snapshot or {}).get('definition') or {}
     if snapshot and snapshot.get('currency') and (rule_definition.get('attendance')
                                                           or Decimal(str(rule_definition.get('minimum') or 0)) > 0):
@@ -563,6 +606,7 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
             period_start=period_start, period_end=period_end, base_salary_currency=base_currency,
             base_salary_exact=base, commission_percentage=commission_rate, created_by_id=calculated_by_id,
             materials_mode=_salon_materials_mode(db, business_id), tips_share=_salon_tips_share(db, business_id),
+            sales_share=sales_share,
             scheme_id=scheme_id, rule_snapshot=snapshot)
         db.add(period); db.flush()
     calc = db.query(SalaryCalculation).filter(SalaryCalculation.salary_period_id == period.id,
@@ -587,6 +631,9 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
                                          {visit_id: visit['share'] for visit_id, visit in counted.items()})
     if foreign:
         flagged.setdefault(currency, {})['materials_currency'] = foreign
+    elsewhere = sorted(sale_id for unit, rows in sales.items() if unit != currency for sale_id, _ in rows)
+    if elsewhere:
+        flagged.setdefault(currency, {})['sales_currency'] = elsewhere
     calc.total_visits = len(selected)
     calc.completed_visits = sum(v['status'] == 'completed' for v in selected)
     calc.cancelled_visits = sum(v['status'] == 'cancelled' for v in selected)
@@ -613,6 +660,7 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
                             period_start, period_end, calculated_by_id)
     # tips before materials: the materials deduction may only take what the pay with tips leaves
     _tips_line(db, calc, period.tips_share, counted.values(), calculated_by_id)
+    _sales_line(db, calc, period.sales_share, sales, calculated_by_id)
     _materials_line(db, calc, period.materials_mode, materials, commission_rate, calculated_by_id)
     if dry_run:
         from app.db.models.salary_calculation_line import SalaryCalculationLine

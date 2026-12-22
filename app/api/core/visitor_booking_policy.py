@@ -17,6 +17,8 @@ class BookingManageFacts:
     start: datetime | None
     business_write_available: bool | None
     reschedule_catalog_available: bool | None
+    # the salon's online cancel/reschedule window (R5); None - the default day
+    cancel_window_hours: int | None = None
 
 
 @dataclass(frozen=True)
@@ -67,8 +69,8 @@ def booking_manage_eligibility(facts: BookingManageFacts, *, now: datetime) -> B
     visit = _PolicyVisit(status=facts.status, date_start=_utc(facts.start))
     current = _utc(now)
     confirm = booking_manage_policy.confirmation_block_reason(visit, current)
-    cancel = booking_manage_policy.cancellation_block_reason(visit, current)
-    reschedule = booking_manage_policy.reschedule_block_reason(visit, current)
+    cancel = booking_manage_policy.cancellation_block_reason(visit, current, facts.cancel_window_hours)
+    reschedule = booking_manage_policy.reschedule_block_reason(visit, current, facts.cancel_window_hours)
     if reschedule is None and facts.reschedule_catalog_available is not True:
         reschedule = "booking_reschedule_unavailable"
     return BookingManageEligibility(

@@ -64,6 +64,7 @@ def _summary(token: BookingManageToken, visit: Visit) -> PublicBookingManageOut:
         token_expires_at=token.expires_at,
         confirmed_at=visit.client_confirmed_at,
         telegram_available=salon_telegram.working_bot(object_session(visit), visit.business_id) is not None,
+        cancel_window_hours=business.cancel_window_hours,
     )
 
 
@@ -143,7 +144,8 @@ def reschedule_managed_booking(
     enforce_visit_quota(db, visit.business_id, visit.specialist_id, payload.start, visit.status, exclude_id=visit.id)
     visit = _locked_visit(db, token, visit.id, locale)
 
-    reason = booking_manage_policy.reschedule_block_reason(visit)
+    reason = booking_manage_policy.reschedule_block_reason(
+        visit, window_hours=visit.business.cancel_window_hours if visit.business else None)
     if reason:
         raise HTTPException(status_code=409, detail=_(reason, locale))
 
@@ -220,7 +222,8 @@ def cancel_managed_booking(
     visit = _locked_visit(db, token, visit.id, locale)
 
     if visit.status != "cancelled":
-        reason = booking_manage_policy.cancellation_block_reason(visit)
+        reason = booking_manage_policy.cancellation_block_reason(
+            visit, window_hours=visit.business.cancel_window_hours if visit.business else None)
         if reason:
             raise HTTPException(status_code=409, detail=_(reason, locale))
         released = released_slots.visit_slots(visit)

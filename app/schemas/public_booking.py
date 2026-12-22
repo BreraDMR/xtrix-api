@@ -297,6 +297,8 @@ class PublicBookingManageOut(BaseModel):
     confirmed_at: Optional[UtcDatetime] = None
     # the salon has a working Telegram bot: the page may offer POST /public/booking-management/telegram
     telegram_available: bool = False
+    # R5: online cancel and reschedule close this many hours before the visit; 0 - when it starts
+    cancel_window_hours: int = 24
 
 
 class PublicBookingRescheduleIn(InputModel):

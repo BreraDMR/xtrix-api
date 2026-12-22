@@ -15,6 +15,7 @@ class SalaryPeriod(Base):
         CheckConstraint("revenue_basis IN ('price', 'paid')", name='ck_salary_period_revenue_basis'),
         CheckConstraint("materials_mode IN ('none', 'full', 'commission')", name='ck_salary_period_materials_mode'),
         CheckConstraint('tips_share BETWEEN 0 AND 100', name='ck_salary_period_tips_share'),
+        CheckConstraint('sales_share BETWEEN 0 AND 100', name='ck_salary_period_sales_share'),
     )
     id = Column(Integer, primary_key=True)
     business_id = Column(Integer, ForeignKey('businesses.id', ondelete='RESTRICT'), nullable=False)
@@ -31,6 +32,8 @@ class SalaryPeriod(Base):
     materials_mode = Column(String(12), nullable=False, default='none', server_default='none')
     # the salon's tips part when the period was first counted; NULL - tips were off, none are counted
     tips_share = Column(Numeric(5, 2), nullable=True)
+    # the salon's part of product sales when the period was first counted (R1); NULL - counted before, no sales
+    sales_share = Column(Numeric(5, 2), nullable=True)
     # F1.2a: the scheme and a snapshot of its rule when the period was first counted;
     # NULL - counted by the employee's percent + base, as before
     scheme_id = Column(Integer, ForeignKey('payroll_schemes.id', ondelete='RESTRICT'), nullable=True)

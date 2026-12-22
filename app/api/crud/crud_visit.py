@@ -239,6 +239,8 @@ def create_visit(
             actor=actor,
             request_id=request_id,
         )
+        from app.api.core import material_norms
+        material_norms.follow_status(db, visit, None)   # a visit entered as completed uses up its norms (R6)
         if notify_client:
             from app.api.core import notification_events
             # queued in this same commit: a rolled back visit never gets a confirmation
@@ -315,6 +317,8 @@ def update_visit(
                     continue
                 setattr(visit, field, value)
             _apply_attendance(db, visit, previous[0], data.get("late_cancel"))
+            from app.api.core import material_norms
+            material_norms.follow_status(db, visit, previous[0])
 
             if (visit.status == "completed" and visit.price and visit.price > 0
                     and visit.payment_method not in VISIT_PAYMENT_METHODS):

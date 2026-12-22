@@ -80,8 +80,12 @@ def _send(db: Session, conversation: Conversation, text: str) -> DeliveryResult:
     return salon.send(message)
 
 
-def reply(db: Session, conversation: Conversation, user: User, text: str) -> ConversationMessage:
-    """Send the answer now and keep it with what happened; the caller commits."""
+def reply(db: Session, conversation: Conversation, user: User, text: str, *, original: Optional[str] = None,
+          original_language: Optional[str] = None, language: Optional[str] = None) -> ConversationMessage:
+    """Send the answer now and keep it with what happened; the caller commits.
+
+    R14: `text` is what the client gets; a translated answer keeps what the person wrote in `original`.
+    """
     result = _send(db, conversation, text)
     now = utcnow()
     # C10: a person answered - the AI stays out of this conversation until someone resumes it
@@ -89,7 +93,8 @@ def reply(db: Session, conversation: Conversation, user: User, text: str) -> Con
     conversation.ai_pending_since = None
     message = ConversationMessage(conversation_id=conversation.id, direction="out", text=text, user_id=user.id,
                                   status=result.status, error=(result.error or None) and result.error[:100],
-                                  created_at=now)
+                                  original_text=original, original_language=original and original_language,
+                                  translation_language=original and language, created_at=now)
     db.add(message)
     conversation.last_text = text[:200]
     conversation.last_message_at = now

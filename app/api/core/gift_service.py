@@ -215,6 +215,8 @@ def get_shop(db: Session, slug: str, *, write: bool = False) -> tuple[Business, 
         .filter(
             PublicBookingSettings.slug == normalize_slug(slug),
             Business.deleted_at.is_(None),
+            # R12: no gift for a salon that is leaving
+            Business.deletion_scheduled_for.is_(None),
         )
         .first()
     )

@@ -33,6 +33,7 @@ from app.db.models.salary_adjustment import SalaryAdjustment
 from app.db.models.salary_payment import SalaryPayment
 from app.db.models.product import Product
 from app.db.models.product_usage import ProductUsage
+from app.db.models.service_material import ServiceMaterial
 from app.db.models.expense import Expense
 from app.db.models.expense_category import ExpenseCategory
 from app.db.models.loyalty_program import (
@@ -120,3 +121,6 @@ from app.db.models.visitor_proof_mail_job import VisitorProofMailJob
 from app.db.models.visitor_push_token import VisitorPushToken
 
 from app.db.models.invoice import Invoice, InvoiceSeries
+from app.db.models.staff_task import StaffTask
+from app.db.models.visit_work import VisitPhoto, VisitWorkRecord
+from app.db.models.leave_request import LeaveRequest

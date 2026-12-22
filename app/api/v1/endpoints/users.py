@@ -1,4 +1,4 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Body, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, Body, Query
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core.i18n import _
@@ -7,7 +7,7 @@ from app.api.core.logger import get_logger, mask_email, mask_phone
 from app.api.core.security import (
     verify_refresh_token, create_access_token, create_refresh_token, get_password_hash, verify_password,
 )
-from app.api.core import login_guard, notification_worker, password_reset_email
+from app.api.core import login_devices, login_guard, notification_worker, password_reset_email
 from app.api.core.pagination import MAX_PAGE, PaginationParams, PaginatedResponse
 from fastapi.responses import JSONResponse
 from app.api.core.login_guard import LoginThrottled
@@ -15,13 +15,14 @@ from app.api.middleware.rate_limit import (
     client_ip, limiter, LOGIN_LIMIT, PASSWORD_RESET_LIMIT, SIGNUP_LIMIT, SENSITIVE_LIMIT,
 )
 from app.api.crud import crud_password_reset, crud_user, crud_refresh_token
+from app.db.models.refresh_token import RefreshToken
 from app.db.models.user import User
 from app.schemas.user import (
     UserCreate, UserLogin, UserOut, TwoFactorSetup, 
     TwoFactorVerify, TwoFactorEnable, LoginResponse,
     ModerationRequest, ModerationResponse, PasswordChange, PasswordSetupOut, UserMeOut,
 )
-from app.schemas.refresh_token import TokenRefresh, TokenResponse, RefreshTokenCreate
+from app.schemas.refresh_token import SessionOut, TokenRefresh, TokenResponse, RefreshTokenCreate
 router = APIRouter()
 logger = get_logger("users")
 PUBLIC_SIGNUP_ROLES = ("specialist", "business_owner")
@@ -98,6 +99,12 @@ def login(
                 logger.warning(f"Failed login attempt: email={mask_email(credentials.email)}, phone={mask_phone(credentials.phone)}, ip={request.client.host if request.client else 'unknown'}")
                 raise HTTPException(status_code=401, detail=_("invalid_credentials", locale))
         access_token, refresh_token = access_token_or_none
+        session = db.query(RefreshToken).filter(RefreshToken.token == refresh_token).one()
+        device = login_devices.from_request(request, client_ip(request))
+        mail = login_devices.after_sign_in(db, session.user, session, device, locale)
+        db.commit()
+        if mail:
+            background_tasks.add_task(notification_worker.deliver_detached, [mail])
         logger.info(f"Successful login: email={mask_email(credentials.email)}, phone={mask_phone(credentials.phone)}")
         return LoginResponse(
             requires_2fa=False,
@@ -188,8 +195,10 @@ def change_password(
     crud_password_reset.mark_user_tokens_used(db, user.id, commit=False)
     access = create_access_token({"sub": str(user.id), "role": user.role})
     refresh, expires_at = create_refresh_token({"sub": str(user.id), "role": user.role})
+    device = login_devices.from_request(request)
     crud_refresh_token.create_refresh_token(
-        db, RefreshTokenCreate(token=refresh, user_id=user.id, expires_at=expires_at), commit=False,
+        db, RefreshTokenCreate(token=refresh, user_id=user.id, expires_at=expires_at, device=device.label,
+                               device_hash=login_devices.fingerprint(user.id, device)), commit=False,
     )
     db.commit()
     logger.info(f"Password changed for user_id={user.id}")
@@ -225,6 +234,10 @@ def refresh_token(
         token=new_refresh_token_str,
         user_id=user.id,
         expires_at=expires_at,
+        # still the same session: keep where and when it started
+        device=db_token.device,
+        device_hash=db_token.device_hash,
+        signed_in_at=db_token.signed_in_at or db_token.created_at,
     )
     crud_refresh_token.create_refresh_token(db, new_token_data, commit=False)
     db.commit()
@@ -272,6 +285,49 @@ def logout_all(
     db.commit()
     logger.info(f"Revoked {count} refresh tokens for user_id={current_user.id}")
     return {"message": _("logout_all_success", locale), "revoked_count": count}
+@router.get("/me/sessions", response_model=list[SessionOut])
+def list_sessions(
+    request: Request,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+):
+    """Signed-in devices of this account, newest activity first (R19)."""
+    rows = db.query(RefreshToken).filter(
+        RefreshToken.user_id == current_user.id,
+        RefreshToken.is_revoked.is_(False),
+        RefreshToken.expires_at > utcnow(),
+    ).order_by(RefreshToken.created_at.desc()).all()
+    here = login_devices.fingerprint(current_user.id, login_devices.from_request(request))
+    return [
+        SessionOut(id=row.id, device=row.device, signed_in_at=row.signed_in_at or row.created_at,
+                   last_active_at=row.created_at, current=row.device_hash == here)
+        for row in rows
+    ]
+
+
+@router.delete("/me/sessions/{session_id}", status_code=204)
+def end_session(
+    session_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    """End one session: its refresh token stops working. The access token it already holds
+    lives out its short life; "log out everywhere" is the switch that cuts those too."""
+    row = db.query(RefreshToken).filter(
+        RefreshToken.id == session_id,
+        RefreshToken.user_id == current_user.id,
+        RefreshToken.is_revoked.is_(False),
+    ).with_for_update().first()
+    if row is None:
+        raise HTTPException(status_code=404, detail=_("session_not_found", locale))
+    row.is_revoked = True
+    row.revoked_at = utcnow()
+    db.commit()
+    logger.info(f"Session {session_id} ended by user_id={current_user.id}")
+    return Response(status_code=204)
+
+
 @router.post("/{user_id}/unlock")
 def unlock_user_account(
     user_id: int,

@@ -1,0 +1,196 @@
+"""R12: an owner leaves Xtrix without calling support - a full export and a delayed, cancellable deletion.
+
+docs/resheniya.md (22.11.2026): a salon that left is deleted after 90 days. Until then the owner can download
+everything and change their mind; the booking link and the gift shop close the moment they ask.
+"""
+import csv
+import io
+import json
+import re
+import tempfile
+import zipfile
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+
+from sqlalchemy import LargeBinary, Table, select
+from sqlalchemy.orm import Session
+
+from app.api.core.clock import utcnow
+from app.api.core.logger import logger
+from app.db.base import Base
+from app.db.models.business import Business
+
+GRACE = timedelta(days=90)
+
+# Sign-in, billing of Xtrix itself, delivery queues and one-time links: not the salon's records.
+SKIP_TABLES = {
+    "subscriptions", "transactions", "subscription_plans", "invoice_series", "stripe_checkout_state",
+    "audit_logs", "notification_log", "notification_outbox", "calendar_feeds", "user_preferences",
+    "google_identities", "telegram_links", "salon_telegram_updates", "telegram_updates", "visitor_claims",
+}
+SKIP_SUFFIXES = ("_tokens", "_sessions", "_nonces", "_jobs", "_codes")
+SKIP_PREFIXES = ("visitor_", "google_")
+# Secrets and one-time handles never leave, whoever asks.
+SECRET_COLUMN = re.compile(
+    r"password|secret|token|_hash$|digest|totp|cipher|encrypt|^key_id$|storage_key|request_key|refund_key"
+    r"|idempotency_key|event_key|dedupe_key", re.I)
+
+
+def _skipped(name: str) -> bool:
+    return name in SKIP_TABLES or name.endswith(SKIP_SUFFIXES) or name.startswith(SKIP_PREFIXES)
+
+
+def _business_column(table: Table):
+    if "business_id" in table.c:
+        return table.c.business_id
+    for fk in table.foreign_keys:
+        if fk.column.table.name == "businesses" and fk.parent.table is table:
+            return fk.parent
+    return None
+
+
+def _scopes(business_id: int) -> dict[str, tuple[Table, object]]:
+    """Each exported table with the condition that keeps it to this salon.
+
+    Tables with a business column come first. The rest follow a foreign key to an exported table, preferring
+    a parent owned by the salon over people (users, clients), who can be shared with the owner's other salons.
+    """
+    tables = Base.metadata.tables
+    relations = tables["client_business_relations"]
+    scopes: dict[str, tuple[Table, object]] = {
+        "businesses": (tables["businesses"], tables["businesses"].c.id == business_id),
+        "clients": (tables["clients"], tables["clients"].c.id.in_(
+            select(relations.c.client_id).where(relations.c.business_id == business_id))),
+    }
+    for name, table in tables.items():
+        column = _business_column(table)
+        if name not in scopes and column is not None and not _skipped(name):
+            scopes[name] = (table, column == business_id)
+    people = {"users", "clients"}
+    changed = True
+    while changed:
+        changed = False
+        for name, table in tables.items():
+            if name in scopes or _skipped(name):
+                continue
+            links = [fk for fk in table.foreign_keys if fk.column.table.name in scopes and fk.column.table.name != name]
+            if not links:
+                continue
+            fk = sorted(links, key=lambda f: (f.column.table.name in people, f.column.table.name))[0]
+            _, condition = scopes[fk.column.table.name]
+            scopes[name] = (table, fk.parent.in_(select(fk.column).where(condition)))
+            changed = True
+    return scopes
+
+
+def _cell(value) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return format(value, "f")
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, ensure_ascii=False, default=str)
+    return str(value)
+
+
+def export_zip(db: Session, business_id: int):
+    """A spooled zip with one CSV per table; the caller streams and closes it."""
+    out = tempfile.SpooledTemporaryFile(max_size=32 * 1024 * 1024)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, (table, condition) in sorted(_scopes(business_id).items()):
+            columns = [c for c in table.c if not SECRET_COLUMN.search(c.name) and not isinstance(c.type, LargeBinary)]
+            if not columns:
+                continue
+            order = list(table.primary_key.columns) or columns[:1]
+            text = io.StringIO()
+            writer = csv.writer(text)
+            writer.writerow([c.name for c in columns])
+            for row in db.execute(select(*columns).where(condition).order_by(*order)):
+                writer.writerow([_cell(v) for v in row])
+            # BOM: Excel opens UTF-8 CSV with the right letters only with it
+            archive.writestr(f"{name}.csv", "﻿" + text.getvalue())
+        # R16: the files themselves, not only their rows
+        from app.api.core.client_privacy import FILE_TABLES, write_files
+        tables = Base.metadata.tables
+        write_files(db, archive, {name: (tables[name], tables[name].c.business_id == business_id)
+                                  for name in FILE_TABLES})
+    out.seek(0)
+    return out
+
+
+def _owner_keeps_another_salon(db: Session, business: Business, owner_id: int) -> bool:
+    from app.db.models.business_owner import BusinessOwner
+    co_owned = select(BusinessOwner.business_id).where(BusinessOwner.user_id == owner_id)
+    return db.query(Business.id).filter(
+        Business.id != business.id, Business.deleted_at.is_(None), Business.deletion_scheduled_for.is_(None),
+        (Business.owner_user_id == owner_id) | Business.id.in_(co_owned)).first() is not None
+
+
+def _end_plan(db: Session, business: Business, owner_id: int) -> None:
+    """The plan stops renewing; what is paid for stays usable until the period ends."""
+    from app.api.core import stripe_billing
+    from app.api.crud import crud_subscription
+    if _owner_keeps_another_salon(db, business, owner_id):
+        return
+    sub = crud_subscription.get_active_subscription(db, owner_id)
+    if sub is None or sub.cancel_at_period_end or sub.is_trial:
+        return
+    if sub.provider == "stripe":
+        stripe_billing.cancel(db, sub, at_period_end=True)
+    else:
+        crud_subscription.cancel_subscription(db, sub.id, cancel_at_period_end=True, user_id=owner_id)
+
+
+def request_deletion(db: Session, business: Business, owner_id: int, now: datetime | None = None) -> Business:
+    now = now or utcnow()
+    if business.deletion_scheduled_for is None:
+        business.deletion_requested_at = now
+        business.deletion_scheduled_for = now + GRACE
+        business.deletion_requested_by = owner_id
+        db.flush()
+        _end_plan(db, business, owner_id)
+    db.commit()
+    db.refresh(business)
+    return business
+
+
+def cancel_deletion(db: Session, business: Business) -> Business:
+    business.deletion_requested_at = business.deletion_scheduled_for = business.deletion_requested_by = None
+    db.commit()
+    db.refresh(business)
+    return business
+
+
+def run(db: Session, now: datetime | None = None) -> int:
+    """Delete the salons whose date has come, one transaction each."""
+    now = now or utcnow()
+    due = db.execute(select(Business.id).where(Business.deleted_at.is_(None),
+                                               Business.deletion_scheduled_for <= now)).scalars().all()
+    done = 0
+    for business_id in due:
+        business = db.get(Business, business_id, with_for_update=True)
+        if business is None or business.deleted_at is not None or business.deletion_scheduled_for is None \
+                or business.deletion_scheduled_for > now:
+            db.rollback()
+            continue
+        business.deleted_at = now
+        # R16: the 90 days are over - its people's data goes, the money stays (decision 22.11)
+        from app.api.core import client_privacy
+        keys = client_privacy.wipe_salon(db, business_id)
+        db.commit()
+        removed = client_privacy.remove_files(keys)
+        logger.info(f"salon {business_id} deleted at the owner's request of {business.deletion_requested_at}; "
+                    f"personal data wiped, {removed} files removed")
+        done += 1
+    return done
+
+
+def run_scheduled() -> int:
+    from app.db.session import SessionLocal
+    db = SessionLocal()
+    try:
+        return run(db)
+    finally:
+        db.close()

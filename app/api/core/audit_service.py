@@ -123,6 +123,8 @@ EVENT_CATALOG: dict[str, EventSpec] = {
         "questionnaire", frozenset({"version", "fields_count", "answered_count"})
     ),
     "client.updated": EventSpec("client", frozenset(), CLIENT_NAME_KEYS),
+    # R15: what was erased, never who
+    "client.erased": EventSpec("client", frozenset({"anonymised", "files"})),
     "business.legacy_visit_currency_confirmed": EventSpec("business", frozenset({"currency", "updated_visits"})),
     # co-owners (I0): who was added, removed or became the super owner
     "business.owner_added": EventSpec("business", frozenset({"owner_user_id"})),

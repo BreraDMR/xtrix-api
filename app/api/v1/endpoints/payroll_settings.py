@@ -15,7 +15,8 @@ router = APIRouter()
 
 def _out(business: Business) -> PayrollSettingsOut:
     return PayrollSettingsOut(materials_mode=business.payroll_materials_mode, tips_enabled=business.tips_enabled,
-                              tips_share=float(business.payroll_tips_share))
+                              tips_share=float(business.payroll_tips_share),
+                              sales_share=float(business.payroll_sales_share))
 
 
 @router.get("", response_model=PayrollSettingsOut, summary="The salon's payroll settings")
@@ -35,5 +36,7 @@ def put_settings(payload: PayrollSettingsIn, db: Session = Depends(deps.get_db),
         business.tips_enabled = sent['tips_enabled']
     if 'tips_share' in sent:
         business.payroll_tips_share = Decimal(str(sent['tips_share'])).quantize(Decimal('.01'))
+    if 'sales_share' in sent:
+        business.payroll_sales_share = Decimal(str(sent['sales_share'])).quantize(Decimal('.01'))
     db.commit()
     return _out(business)

@@ -1,4 +1,6 @@
 """The salon's inbox (C5): conversations with clients and leads, owner-level like the notifications."""
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -12,9 +14,14 @@ from app.api.middleware.rate_limit import SENSITIVE_LIMIT, limiter
 from app.db.models.client import Client
 from app.db.models.conversation import Conversation, ConversationMessage
 from app.db.models.user import User
+from app.ai.errors import AIError
+from app.api.core import chat_translation
 from app.schemas.inbox import (AiPauseIn, AiSettingsIn, AiSettingsOut, InboxAttachClientIn, InboxConversationOut,
-                               InboxMessageOut, InboxReplyIn, SuggestionSendIn)
+                               InboxMessageOut, InboxReplyIn, SuggestionSendIn, TranslationPreviewIn,
+                               TranslationPreviewOut, TranslationSettingsIn, TranslationSettingsOut)
 from app.db.models.business import Business
+from app.db.models.user_preferences import UserPreferences
+from app.api.crud.crud_user_preferences import get_or_create_user_preferences
 
 router = APIRouter()
 
@@ -43,7 +50,8 @@ def list_conversations(
     ).all()
     return [InboxConversationOut(id=row.id, channel=row.channel, client_id=row.client_id, client_name=name,
                             title=row.title, last_text=row.last_text, last_message_at=row.last_message_at,
-                            unread=row.unread, ai_paused=row.ai_paused) for row, name in rows]
+                            unread=row.unread, ai_paused=row.ai_paused, client_language=row.client_language)
+            for row, name in rows]
 
 
 @router.get("/conversations/{conversation_id}/messages", response_model=list[InboxMessageOut])
@@ -60,8 +68,7 @@ def conversation_messages(
                            .order_by(ConversationMessage.id.desc()).limit(200)).scalars())
     conversation.unread = 0
     db.commit()
-    return [InboxMessageOut(id=m.id, direction=m.direction, text=m.text, status=m.status, error=m.error,
-                                   created_at=m.created_at) for m in reversed(rows)]
+    return [_out(m) for m in reversed(rows)]
 
 
 @router.post("/conversations/{conversation_id}/messages", response_model=InboxMessageOut)
@@ -77,10 +84,20 @@ def answer_conversation(
     """Send an answer through the salon's own account; what happened is kept with it."""
     business_id = notification_business_id(db, current_user, locale)
     conversation = _own(db, business_id, conversation_id, locale, lock=True)
-    message = inbox.reply(db, conversation, current_user, payload.text)
+    if payload.translation is None or not payload.translation.strip():
+        message = inbox.reply(db, conversation, current_user, payload.text)
+    else:
+        mine, theirs = _languages(db, business_id, conversation, current_user, locale)
+        translation = payload.translation.strip()
+        # checked again here: the preview is only a suggestion, the client gets what is sent now
+        mismatches = chat_translation.fact_mismatches(payload.text, translation)
+        if mismatches and not payload.accept_mismatches:
+            raise HTTPException(status_code=409, detail={"code": "translation_mismatch", "mismatches": mismatches,
+                                                         "message": _("translation_mismatch", locale)})
+        message = inbox.reply(db, conversation, current_user, translation, original=payload.text,
+                              original_language=mine, language=theirs)
     db.commit()
-    return InboxMessageOut(id=message.id, direction=message.direction, text=message.text,
-                                  status=message.status, error=message.error, created_at=message.created_at)
+    return _out(message)
 
 
 @router.post("/conversations/{conversation_id}/client", response_model=InboxConversationOut)
@@ -112,7 +129,111 @@ def attach_client(
 
 def _out(message: ConversationMessage) -> InboxMessageOut:
     return InboxMessageOut(id=message.id, direction=message.direction, text=message.text, status=message.status,
-                           error=message.error, created_at=message.created_at)
+                           error=message.error, created_at=message.created_at, original_text=message.original_text,
+                           translation=message.translation, translation_language=message.translation_language)
+
+
+def _chat_language(db: Session, user: User) -> Optional[str]:
+    return db.execute(select(UserPreferences.chat_language).where(UserPreferences.user_id == user.id)).scalar()
+
+
+def _settings(db: Session, business: Business, user: User) -> TranslationSettingsOut:
+    return TranslationSettingsOut(enabled=bool(business.chat_translation_enabled), language=_chat_language(db, user),
+                                  languages=list(chat_translation.LANGUAGES))
+
+
+def _my_language(db: Session, business_id: int, user: User, locale: str) -> str:
+    if not db.get(Business, business_id).chat_translation_enabled:
+        raise HTTPException(status_code=409, detail={"code": "translation_off", "message": _("translation_off", locale)})
+    language = _chat_language(db, user)
+    if not language:
+        raise HTTPException(status_code=409, detail={"code": "translation_language_missing",
+                                                     "message": _("translation_language_missing", locale)})
+    return language
+
+
+def _languages(db: Session, business_id: int, conversation: Conversation, user: User, locale: str) -> tuple[str, str]:
+    """(the person's language, the client's language) for an answer to be translated."""
+    mine = _my_language(db, business_id, user, locale)
+    if not conversation.client_language:
+        raise HTTPException(status_code=409, detail={"code": "translation_client_language_unknown",
+                                                     "message": _("translation_client_language_unknown", locale)})
+    return mine, conversation.client_language
+
+
+def _translate(text: str, target: str, locale: str) -> tuple[str, str]:
+    from app.api.v1.endpoints.assistant import ai_http_error
+    try:
+        return chat_translation.translate(text, target)
+    except AIError as err:
+        raise ai_http_error(err, locale)
+
+
+@router.get("/translation-settings", response_model=TranslationSettingsOut,
+            summary="Translated chats: the salon's switch and my language (R14)")
+def get_translation_settings(db: Session = Depends(deps.get_db), current_user: User = Depends(deps.get_current_user),
+                             locale: str = Depends(deps.get_locale)):
+    business_id = notification_business_id(db, current_user, locale)
+    return _settings(db, db.get(Business, business_id), current_user)
+
+
+@router.put("/translation-settings", response_model=TranslationSettingsOut,
+            summary="Turn translated chats on or off, choose my language (R14)")
+def put_translation_settings(payload: TranslationSettingsIn, db: Session = Depends(deps.get_db),
+                             current_user: User = Depends(deps.get_current_user),
+                             locale: str = Depends(deps.get_locale)):
+    business_id = notification_business_id(db, current_user, locale)
+    business = db.get(Business, business_id)
+    if payload.enabled is not None:
+        business.chat_translation_enabled = payload.enabled
+    if "language" in payload.model_fields_set:
+        get_or_create_user_preferences(db, current_user.id).chat_language = payload.language
+    db.commit()
+    return _settings(db, business, current_user)
+
+
+@router.post("/conversations/{conversation_id}/messages/{message_id}/translate", response_model=InboxMessageOut,
+             summary="Translate a client's message into my language; the original stays (R14)")
+@limiter.limit(SENSITIVE_LIMIT)
+def translate_message(request: Request, conversation_id: int, message_id: int, db: Session = Depends(deps.get_db),
+                      current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
+    business_id = notification_business_id(db, current_user, locale)
+    mine = _my_language(db, business_id, current_user, locale)
+    conversation = _own(db, business_id, conversation_id, locale)
+    message = db.execute(select(ConversationMessage).where(
+        ConversationMessage.id == message_id, ConversationMessage.conversation_id == conversation.id,
+    )).scalar_one_or_none()
+    if message is None or message.direction != "in":
+        raise HTTPException(status_code=404, detail=_("conversation_not_found", locale))
+    if message.translation is not None and message.translation_language == mine:
+        return _out(message)
+    # the models answer outside any lock or transaction; the result is written in a short one after
+    db.rollback()
+    translation, source = _translate(message.text, mine, locale)
+    message = db.execute(select(ConversationMessage).where(ConversationMessage.id == message_id)
+                         .with_for_update()).scalar_one()
+    message.translation, message.translation_language = translation, mine
+    if source in chat_translation.LANGUAGES and source != mine:
+        db.execute(select(Conversation).where(Conversation.id == conversation_id).with_for_update())
+        db.get(Conversation, conversation_id).client_language = source
+    db.commit()
+    return _out(message)
+
+
+@router.post("/conversations/{conversation_id}/translation-preview", response_model=TranslationPreviewOut,
+             summary="Translate an answer into the client's language and check its facts before sending (R14)")
+@limiter.limit(SENSITIVE_LIMIT)
+def translation_preview(request: Request, conversation_id: int, payload: TranslationPreviewIn,
+                        db: Session = Depends(deps.get_db), current_user: User = Depends(deps.get_current_user),
+                        locale: str = Depends(deps.get_locale)):
+    business_id = notification_business_id(db, current_user, locale)
+    conversation = _own(db, business_id, conversation_id, locale)
+    theirs = _languages(db, business_id, conversation, current_user, locale)[1]
+    text = payload.text.strip()
+    db.rollback()
+    translation, _source = _translate(text, theirs, locale)
+    return TranslationPreviewOut(translation=translation, language=theirs,
+                                 mismatches=chat_translation.fact_mismatches(text, translation))
 
 
 @router.get("/ai-settings", response_model=AiSettingsOut, summary="The AI administrator's mode (C10)")

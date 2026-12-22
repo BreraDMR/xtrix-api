@@ -145,9 +145,7 @@ def live_devices(db: Session, visit: Visit) -> list[VisitorPushToken]:
 
 def ensure_reminders(db: Session, business: Business, visit: Visit) -> int:
     """Queue or revive the phone reminder of every device that can see the visit."""
-    from app.api.core import notification_preferences
-
-    when = notification_events.reminder_at(visit, business, notification_preferences.reminder_time(db, business.id))
+    when = notification_events.first_reminder_at(db, business, visit)
     if (not settings.push_notifications_enabled or visit.status != "planned"
             or when is None or when <= utcnow()):
         cancel_pending_for_visit(db, visit.id)

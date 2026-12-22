@@ -7,6 +7,9 @@ def create_refresh_token(db: Session, token_data: RefreshTokenCreate, *, commit:
         token=token_data.token,
         user_id=token_data.user_id,
         expires_at=token_data.expires_at,
+        device=token_data.device,
+        device_hash=token_data.device_hash,
+        signed_in_at=token_data.signed_in_at or utcnow(),
     )
     db.add(db_token)
     if commit:

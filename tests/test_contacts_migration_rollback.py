@@ -29,7 +29,7 @@ def test_downgrade_refuses_while_a_contact_has_no_older_home(db, contacts):
         with pytest.raises(DBAPIError):
             command.downgrade(config, "0096_noshow_attendance")
         with db.get_bind().connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0148_referrals"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0161_login_devices"
     finally:
         db.rollback()
         command.upgrade(config, "head")
