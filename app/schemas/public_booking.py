@@ -5,6 +5,7 @@ explicit allowlist entry. Internal ids, staff contacts, buffers and billing stay
 """
 import re
 from datetime import date
+from decimal import Decimal
 from typing import Annotated, Any, Literal, Optional
 
 from pydantic import (
@@ -280,6 +281,16 @@ class PublicBookingOut(BaseModel):
     )
 
 
+class PublicBankPaymentOut(BaseModel):
+    """R21: pay the salon by bank transfer - its IBAN, what is left to pay and the visit number as the variable symbol."""
+    iban: str
+    amount: Decimal
+    currency: str
+    variable_symbol: str
+    spd: str = Field(..., description="SPD 1.0 text the QR code carries")
+    qr_png_base64: Optional[str] = Field(None, description="the QR code as a PNG; null when the server cannot draw it")
+
+
 class PublicBookingManageOut(BaseModel):
     booking_id: int
     business_name: str
@@ -299,6 +310,8 @@ class PublicBookingManageOut(BaseModel):
     telegram_available: bool = False
     # R5: online cancel and reschedule close this many hours before the visit; 0 - when it starts
     cancel_window_hours: int = 24
+    # R21: null when the salon gave no IBAN, nothing is left to pay or the currency has no QR payment
+    bank_payment: Optional[PublicBankPaymentOut] = None
 
 
 class PublicBookingRescheduleIn(InputModel):
