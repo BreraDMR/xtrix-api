@@ -212,6 +212,8 @@ class Lookups:
     client_keys: dict[int, tuple[set[str], set[str]]] = field(default_factory=dict)
     # the salon's own client fields (D1.3), mapped as "field:<id>"
     client_fields: dict[int, ClientField] = field(default_factory=dict)
+    # per client: visit start (ISO, UTC) -> visit id (None for a row the preview only plans), loaded lazily
+    visit_starts: dict[int, dict[str, Optional[int]]] = field(default_factory=dict)
 
 
 @dataclass
@@ -1512,12 +1514,19 @@ def _build_preview_locked(
             row.error_detail = exc.detail
             counts.errors += 1
             continue
-        row.client_data = client_data
-        row.visit_data = visit_data
         row.action = action
         row.status = "valid"
         if action == "create":
             simulated_client_id -= 1
+        # a skipped client gets no visit; otherwise the same start for the same client is the same visit
+        if visit_data and action != "skip":
+            target_id = simulated_client_id if action == "create" else match_id
+            if target_id is not None:
+                starts = _client_visit_starts(db, scope, lookups, target_id)
+                visit_data["exists"] = visit_data["date_start"] in starts
+                starts.setdefault(visit_data["date_start"], None)
+        row.client_data = client_data
+        row.visit_data = visit_data
         outcome = _simulated_outcome(lookups, action, match_id, client_data, simulated_client_id)
         if outcome is not None:
             apply_row_outcome(lookups, outcome)
@@ -1787,6 +1796,24 @@ def _forget_contact(values: dict[str, set[int]], key: Optional[str], client_id: 
         values.pop(key, None)
 
 
+def _client_visit_starts(db: Session, scope: ImportScope, lookups: Lookups, client_id: int) -> dict[str, Optional[int]]:
+    """The client's visits in this salon (a solo specialist's: outside any salon) by start.
+
+    A client the preview has not created yet (negative stand-in id) has none.
+    """
+    if client_id not in lookups.visit_starts:
+        starts: dict[str, Optional[int]] = {}
+        if client_id > 0:
+            business = (Visit.business_id == scope.business_id if scope.business_id is not None
+                        else Visit.business_id.is_(None))
+            for visit_id, start in (db.query(Visit.id, Visit.date_start)
+                                    .filter(Visit.client_id == client_id, business, Visit.deleted_at.is_(None))
+                                    .order_by(Visit.id)):
+                starts.setdefault(start.isoformat(), visit_id)
+        lookups.visit_starts[client_id] = starts
+    return lookups.visit_starts[client_id]
+
+
 def apply_row_outcome(lookups: Lookups, outcome: RowOutcome) -> None:
     if outcome.client_id is None:
         return
@@ -1866,7 +1893,13 @@ def _execute_row(
     _save_tags(db, scope, client.id, client_data.get("tags"))
 
     visit_data = row.visit_data
-    if visit_data and not row.visit_id:
+    starts = _client_visit_starts(db, scope, lookups, client.id) if visit_data and not row.visit_id else {}
+    known = starts.get(visit_data["date_start"]) if visit_data and not row.visit_id else None
+    if known is not None:
+        # loaded before (an overlapping export or a row above): the row points at that visit
+        row.visit_id = known
+        row.visit_data = {**visit_data, "exists": True}
+    elif visit_data and not row.visit_id:
         specialist_id = int(visit_data.get("specialist_id") or user.id)
         start = datetime.fromisoformat(visit_data["date_start"])
         items = visit_data.get("items") or []
@@ -1925,6 +1958,9 @@ def _execute_row(
         db.add(visit)
         db.flush()
         row.visit_id = visit.id
+        starts[visit_data["date_start"]] = visit.id
+        if visit_data.get("exists"):
+            row.visit_data = {**visit_data, "exists": False}
 
     row.status = "imported"
     row.processed_at = utcnow()

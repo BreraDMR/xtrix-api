@@ -90,6 +90,8 @@ class ImportRowVisit(BaseModel):
     duration_minutes: Optional[int] = None
     items: list[ImportRowVisitItem] = []
     note: Optional[str] = None
+    # the client already has a visit with this start (in the CRM or a row above): none is created
+    exists: bool = False
 
 
 class ImportRowOut(BaseModel):
@@ -189,6 +191,7 @@ def visit_preview_from_json(value: Optional[dict]) -> Optional[ImportRowVisit]:
         creates_service=bool(value.get("creates_service")),
         duration_minutes=value.get("duration_minutes"),
         note=value.get("note"),
+        exists=bool(value.get("exists")),
         items=[ImportRowVisitItem(**{key: item.get(key) for key in ImportRowVisitItem.model_fields
                                      if item.get(key) is not None})
                for item in value.get("items") or [] if isinstance(item, dict)],

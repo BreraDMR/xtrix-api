@@ -11232,6 +11232,11 @@
             ],
             "title": "Duration Minutes"
           },
+          "exists": {
+            "default": false,
+            "title": "Exists",
+            "type": "boolean"
+          },
           "items": {
             "default": [],
             "items": {
