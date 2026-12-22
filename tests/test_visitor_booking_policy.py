@@ -67,7 +67,8 @@ def test_null_start_is_unknown_never_an_exception_or_invented_instant(status):
 def test_existing_booking_management_has_no_new_booking_enabled_input():
     # Disabling a public slug prevents new bookings; this policy has no slug input.
     assert set(BookingManageFacts.__dataclass_fields__) == {
-        "status", "start", "business_write_available", "reschedule_catalog_available"}
+        "status", "start", "business_write_available", "reschedule_catalog_available",
+        "cancel_window_hours"}
     result = booking_manage_eligibility(facts(), now=NOW)
     assert result.confirm.allowed and result.cancel.allowed and result.reschedule.allowed
 
@@ -75,7 +76,7 @@ def test_existing_booking_management_has_no_new_booking_enabled_input():
 def test_adapter_calls_existing_policies_with_the_same_normalized_instant(monkeypatch):
     calls = []
     for action, name in [("confirm", "confirmation"), ("cancel", "cancellation"), ("reschedule", "reschedule")]:
-        def spy(visit, now, action=action):
+        def spy(visit, now, *window, action=action):
             calls.append((action, visit.date_start, now))
             return f"legacy_{action}"
         monkeypatch.setattr(legacy, name + "_block_reason", spy)
