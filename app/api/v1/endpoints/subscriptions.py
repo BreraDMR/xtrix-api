@@ -20,6 +20,7 @@ from app.schemas.subscription import (
     SubscriptionUpdate,
     SubscriptionCancelRequest,
     SubscriptionReactivateRequest,
+    BillingPortalOut,
 )
 from app.schemas.invoice import BankTransferIn, BankTransferOut, InvoiceOut
 from app.schemas.transaction import TransactionOut
@@ -188,6 +189,34 @@ def create_checkout_session(
     except Exception as e:
         logger.error(f"Error creating checkout session: {e}")
         raise HTTPException(status_code=500, detail="Failed to create checkout session")
+@router.post("/billing-portal", response_model=BillingPortalOut, summary="Open Stripe's customer portal",
+             description="Change or remove the card and see Stripe invoices without touching the account. "
+                         "Only the payer, and only once they have a Stripe customer (after a card checkout).",
+             responses={404: {"description": "No Stripe customer yet (`no_billing_customer`)."},
+                        503: {"description": "Pilot, Stripe not configured, or the portal is not set up in Stripe "
+                                             "(`billing_portal_unavailable`)."}})
+def open_billing_portal(
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(_payer),
+    locale: str = Depends(deps.get_locale),
+):
+    if settings.pilot_mode_enabled:
+        raise HTTPException(status_code=503, detail={"code": "pilot_checkout_unavailable"})
+    stripe_billing.configured()
+    from app.db.models.stripe_checkout import StripeCheckoutState
+    state = db.get(StripeCheckoutState, current_user.id)
+    if state is None or not state.customer_id:
+        raise HTTPException(status_code=404, detail={"code": "no_billing_customer"})
+    try:
+        session = stripe.billing_portal.Session.create(
+            customer=state.customer_id, return_url=f"{settings.frontend_url}/subscription")
+    except stripe.StripeError as exc:
+        # e.g. the portal was never saved in the Stripe Dashboard; the guest-facing text stays generic
+        logger.warning(f"Stripe billing portal unavailable for user {current_user.id}: {exc}")
+        raise HTTPException(status_code=503, detail={"code": "billing_portal_unavailable"}) from exc
+    return BillingPortalOut(url=stripe_billing.as_dict(session)["url"])
+
+
 @router.get("/checkout/session/{session_id}")
 def get_checkout_session(
     session_id: str,

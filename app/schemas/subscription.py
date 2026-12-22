@@ -34,3 +34,8 @@ class SubscriptionCancelRequest(InputModel):
     cancel_at_period_end: bool = Field(default=True, description="Cancel at end of current period (true) or immediately (false)")
 class SubscriptionReactivateRequest(InputModel):
     plan_id: Optional[int] = Field(None, description="Optional: change plan when reactivating")
+
+
+class BillingPortalOut(BaseModel):
+    """A one-time link to Stripe's customer portal: change or remove the card, see Stripe invoices."""
+    url: str

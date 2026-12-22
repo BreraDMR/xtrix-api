@@ -1102,6 +1102,20 @@
         "title": "BenchmarkCurrencyValue",
         "type": "object"
       },
+      "BillingPortalOut": {
+        "description": "A one-time link to Stripe's customer portal: change or remove the card, see Stripe invoices.",
+        "properties": {
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "BillingPortalOut",
+        "type": "object"
+      },
       "BlockSlotCreate": {
         "properties": {
           "end": {
@@ -56681,6 +56695,67 @@
           }
         ],
         "summary": "Pay By Bank Transfer",
+        "tags": [
+          "subscriptions"
+        ]
+      }
+    },
+    "/subscriptions/billing-portal": {
+      "post": {
+        "description": "Change or remove the card and see Stripe invoices without touching the account. Only the payer, and only once they have a Stripe customer (after a card checkout).",
+        "operationId": "open_billing_portal_subscriptions_billing_portal_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPortalOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No Stripe customer yet (`no_billing_customer`)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Pilot, Stripe not configured, or the portal is not set up in Stripe (`billing_portal_unavailable`)."
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Open Stripe's customer portal",
         "tags": [
           "subscriptions"
         ]
