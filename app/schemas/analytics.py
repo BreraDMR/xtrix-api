@@ -361,3 +361,25 @@ class StaffLoadResponse(BaseModel):
     date_to: date
     timezone: str
     masters: list[StaffLoadMaster]
+
+
+class FunnelCounts(BaseModel):
+    opened: int = 0
+    service: int = 0
+    time: int = 0
+    booked: int = 0
+
+
+class FunnelDay(FunnelCounts):
+    day: date
+
+
+class FunnelSource(FunnelCounts):
+    source: str = Field(..., description='utm_source of the booking link, "" for the plain link')
+
+
+class BookingFunnelResponse(BaseModel):
+    """R20: online booking page, step by step, by salon-local day and link source."""
+    days: list[FunnelDay]
+    sources: list[FunnelSource]
+    totals: FunnelCounts

@@ -24,7 +24,7 @@ from app.api.core.availability import (
     salon_zone,
 )
 from app.api.core.clock import utcnow
-from app.api.core import attendance, campaign_service, notification_events, service_payment_service as payments, visit_currency
+from app.api.core import attendance, booking_funnel, campaign_service, notification_events, service_payment_service as payments, visit_currency
 from app.api.core.visit_chain import (
     ChainError, apply_chain, group_key, layout, service_line, spans_for, total_minutes,
 )
@@ -441,6 +441,8 @@ def submit_booking(
         raise SlotUnavailable()
     db.add(visit)
     db.flush()
+    # R20: the funnel's last step, in the same transaction - a replayed request never gets here
+    booking_funnel.count(db, business, "booked", payload.utm_source)
 
     if payload.marketing_consent:
         # booking itself never opts a guest in; this row exists only because it was ticked
