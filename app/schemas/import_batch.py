@@ -41,6 +41,7 @@ MAPPING_TARGETS = (
     "birth_date",
     "gender",
     "language",
+    "client_note",
     "visit_date",
     "visit_service",
     "visit_specialist",
@@ -48,6 +49,7 @@ MAPPING_TARGETS = (
     "visit_status",
     "visit_payment_method",
     "visit_duration",
+    "visit_note",
 )
 VISIT_TARGETS = tuple(target for target in MAPPING_TARGETS if target.startswith("visit_"))
 
@@ -60,6 +62,7 @@ class ImportRowClient(BaseModel):
     birth_date: Optional[date] = None
     gender: Optional[str] = None
     language: Optional[str] = None
+    note: Optional[str] = None
 
 
 class ImportRowVisitItem(BaseModel):
@@ -83,6 +86,7 @@ class ImportRowVisit(BaseModel):
     creates_service: bool = False
     duration_minutes: Optional[int] = None
     items: list[ImportRowVisitItem] = []
+    note: Optional[str] = None
 
 
 class ImportRowOut(BaseModel):
@@ -181,6 +185,7 @@ def visit_preview_from_json(value: Optional[dict]) -> Optional[ImportRowVisit]:
         payment_method=value.get("payment_method"),
         creates_service=bool(value.get("creates_service")),
         duration_minutes=value.get("duration_minutes"),
+        note=value.get("note"),
         items=[ImportRowVisitItem(**{key: item.get(key) for key in ImportRowVisitItem.model_fields
                                      if item.get(key) is not None})
                for item in value.get("items") or [] if isinstance(item, dict)],
