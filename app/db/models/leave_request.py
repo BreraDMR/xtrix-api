@@ -1,4 +1,4 @@
-from sqlalchemy import CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import JSON, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import relationship
 
 from app.api.core.clock import utcnow
@@ -29,6 +29,8 @@ class LeaveRequest(Base):
     decided_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     decided_at = Column(DateTime, nullable=True)
     decision_note = Column(Text, nullable=True)
+    # schedule days the approval took over (own hours or another closed day), given back when it is taken back
+    replaced_days = Column(JSON, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
 
     specialist = relationship("User", foreign_keys=[specialist_id], lazy="select")
