@@ -1922,11 +1922,11 @@ messages: Dict[str, Dict[str, str]] = {
         "de": "Kunde nicht gefunden",
     },
     "catalog_import_kind": {
-        "en": "Only services and products can be imported here",
-        "ru": "Здесь можно загрузить только услуги и товары",
-        "cs": "Zde lze importovat jen služby a zboží",
-        "pl": "Tutaj można zaimportować tylko usługi i produkty",
-        "de": "Hier lassen sich nur Leistungen und Produkte importieren",
+        "en": "Only services, products, staff and loyalty balances can be imported here",
+        "ru": "Здесь можно загрузить только услуги, товары, сотрудников и бонусы",
+        "cs": "Zde lze importovat jen služby, zboží, zaměstnance a věrnostní zůstatky",
+        "pl": "Tutaj można zaimportować tylko usługi, produkty, pracowników i salda lojalnościowe",
+        "de": "Hier lassen sich nur Leistungen, Produkte, Mitarbeitende und Treueguthaben importieren",
     },
     "catalog_import_name_column": {
         "en": "The file needs a column with the name",
@@ -1934,6 +1934,13 @@ messages: Dict[str, Dict[str, str]] = {
         "cs": "Soubor potřebuje sloupec s názvem",
         "pl": "Plik musi mieć kolumnę z nazwą",
         "de": "Die Datei braucht eine Spalte mit dem Namen",
+    },
+    "catalog_import_contact_column": {
+        "en": "The file needs an e-mail or phone column",
+        "ru": "В файле нужен столбец с почтой или телефоном",
+        "cs": "Soubor potřebuje sloupec s e-mailem nebo telefonem",
+        "pl": "Plik musi mieć kolumnę z e-mailem lub telefonem",
+        "de": "Die Datei braucht eine Spalte mit E-Mail oder Telefon",
     },
     "client_note_not_found": {
         "en": "Note not found",

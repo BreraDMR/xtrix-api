@@ -83,7 +83,7 @@ async def upload_import(
     return _batch_out(db, scope, batch)
 
 
-@router.post("/catalog/{kind}", response_model=CatalogImportOut, summary="Preview or import services or products")
+@router.post("/catalog/{kind}", response_model=CatalogImportOut, summary="Preview or import services, products, staff or loyalty balances")
 @limiter.limit(EXPORT_LIMIT)
 async def import_catalog(
     request: Request,
@@ -94,7 +94,7 @@ async def import_catalog(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    """R8: one row per service or product, matched by name within the salon; importing again never duplicates."""
+    """R8: kind is services, products, employees or balances; importing the same file again never duplicates."""
     if kind not in catalog_import.KINDS:
         _fail("catalog_import_kind", locale, 404)
     scope = _scope(db, current_user, locale)
@@ -104,7 +104,7 @@ async def import_catalog(
     except import_service.ImportFileError as exc:
         _fail(exc.code, locale, exc.status_code)
     if apply:
-        catalog_import.apply(db, scope, current_user, kind, rows)
+        catalog_import.apply(db, scope, current_user, kind, rows, locale)
     counts = CatalogImportCounts()
     for row in rows:
         setattr(counts, row.action, getattr(counts, row.action) + 1)
