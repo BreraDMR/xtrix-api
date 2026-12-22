@@ -204,6 +204,8 @@ def visits_list(
     calendar_overlap: bool = Query(False, description="Calendar interval overlap; date_to is exclusive"),
     include_deleted: bool = Query(False, description="Include soft-deleted visits"),
     include_archived: bool = Query(False, description="Include archived visits"),
+    unpaid: bool = Query(False, description="Only completed visits that are not fully paid (R2); "
+                                            "needs the right to see money"),
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
     locale: str = Depends(deps.get_locale),
@@ -215,9 +217,17 @@ def visits_list(
     if current_user.role != "admin":
         include_deleted = False
         include_archived = False
+    visit_ids = None
+    if unpaid:
+        if not can_view_financials(current_user, db):
+            raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+        from app.api.core import debts
+        from app.api.core.permissions import get_user_business_id
+        visit_ids = set(debts.visit_debts(db, get_user_business_id(current_user, db)))
     pagination = PaginationParams(page=page, per_page=per_page)
     visits, total = crud_visit.list_visits(
         db,
+        visit_ids=visit_ids,
         client_id=client_id,
         specialist_id=specialist_id,
         business_id=business_id,  

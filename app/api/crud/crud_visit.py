@@ -477,7 +477,11 @@ def list_visits(
     sort_by: str = "id",
     sort_order: str = "asc",
     calendar_overlap: bool = False,
+    visit_ids: Optional[set[int]] = None,
 ) -> Tuple[list[Visit], int]:
+    """visit_ids narrows the list to these visits (the unpaid filter, R2); an empty set - nothing."""
+    if visit_ids is not None and not visit_ids:
+        return [], 0
     directory_sql, directory_params, directory_order = _directory_sql(search, status, sort_by, sort_order)
     from sqlalchemy import inspect, text
     # Share the predicate with legacy-schema count/select fallbacks.
@@ -588,6 +592,8 @@ def list_visits(
             Visit.business_id == business_id,
             _no_business_but_ours(business_id),
         ))
+    if visit_ids is not None:
+        q = q.filter(Visit.id.in_(visit_ids))
     if client_id:
         q = q.filter(Visit.client_id == client_id)
     if specialist_id:
