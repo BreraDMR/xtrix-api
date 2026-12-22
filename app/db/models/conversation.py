@@ -25,6 +25,8 @@ class Conversation(Base):
     ai_pending_since = Column(DateTime, nullable=True)
     # R14: the language the client writes in, as the models recognised it
     client_language = Column(String(5), nullable=True)
+    # C5: the last client's message the AI has read for health facts (not a FK: messages come and go)
+    health_read_id = Column(Integer, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
 
 
