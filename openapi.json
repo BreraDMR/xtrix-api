@@ -10985,7 +10985,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "maxProperties": 66,
+            "maxProperties": 67,
             "title": "Mapping",
             "type": "object"
           }
@@ -11202,6 +11202,25 @@
             "title": "Date Start",
             "type": "string"
           },
+          "duration_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Minutes"
+          },
+          "items": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ImportRowVisitItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
           "payment_method": {
             "anyOf": [
               {
@@ -11272,6 +11291,62 @@
           "status"
         ],
         "title": "ImportRowVisit",
+        "type": "object"
+      },
+      "ImportRowVisitItem": {
+        "description": "One service of a visit that the file lists as several (Altegio joins them with ##).",
+        "properties": {
+          "creates_service": {
+            "default": false,
+            "title": "Creates Service",
+            "type": "boolean"
+          },
+          "duration_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Minutes"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "service_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Id"
+          },
+          "service_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Name"
+          }
+        },
+        "title": "ImportRowVisitItem",
         "type": "object"
       },
       "ImportSummary": {
