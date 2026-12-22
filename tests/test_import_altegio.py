@@ -49,7 +49,7 @@ def test_the_altegio_columns_are_recognised(client, make_user, headers_for):
     assert uploaded.status_code == 200, uploaded.text
     mapping = uploaded.json()["suggested_mapping"]
     assert mapping == {"full_name": "Name", "phone": "Phone", "phone2": "Additional phone", "email": "Email",
-                       "birth_date": "Date of birth", "gender": "Gender"}
+                       "birth_date": "Date of birth", "gender": "Gender", "client_note": "Comment"}
 
 
 def test_an_altegio_client_export_imports_without_row_errors(client, db, make_user, headers_for):
@@ -93,8 +93,8 @@ VISIT_ROWS = [
     ["04.01.2026 10:30", 11, 420777100301, "Eva Malá", "Alpha Owner", 3600, 5, "Manikúra", 800, 0, None, 1, 1, 800],
     ["05.01.2026 09:00", 11, 420777100302, "Iva Velká", "Alpha Owner", 5400, "5##6", "Manikúra##Lakování",
      "800##300", 0, None, -1, None, None],
-    ["06.01.2026 12:15", 11, 420777100303, "Ola Nová", "Alpha Owner", 3600, 5, "Manikúra", 800, 0, None,
-     "Confirmed", None, None],
+    ["06.01.2026 12:15", 11, 420777100303, "Ola Nová", "Alpha Owner", 3600, 5, "Manikúra", 800, 0,
+     "Alergie na latex", "Confirmed", None, None],
     ["07.01.2026 12:15", 11, 420777100304, "Lea Stará", "Alpha Owner", 3600, 5, "Manikúra", 800, 0, None, 0,
      None, None],
 ]
@@ -116,7 +116,7 @@ def test_altegio_appointments_come_in_as_visits(client, db, make_user, headers_f
     assert mapping == {"full_name": "Client name", "phone": "Client phone number", "visit_date": "Date",
                        "visit_service": "Service name", "visit_specialist": "Team member name",
                        "visit_price": "Service price", "visit_status": "Appointment status",
-                       "visit_duration": "Duration"}
+                       "visit_duration": "Duration", "visit_note": "Comment"}
     assert client.put(f"/businesses/me/imports/{body['id']}/mapping", json={"mapping": mapping},
                       headers=world["headers"]).status_code == 200
     batch = client.post(f"/businesses/me/imports/{body['id']}/preview", json={"duplicate_policy": "skip"},
@@ -135,6 +135,8 @@ def test_altegio_appointments_come_in_as_visits(client, db, make_user, headers_f
     assert visits["Iva Velká"].service_name == "Manikúra + Lakování" and float(visits["Iva Velká"].price) == 1100
     assert visits["Iva Velká"].status == "no_show"
     assert visits["Ola Nová"].status == "planned"
+    # W36: the appointment comment is the visit's note
+    assert visits["Ola Nová"].note == "Alergie na latex" and visits["Eva Malá"].note is None
     assert visits["Lea Stará"].status == "planned"
 
 
@@ -246,3 +248,31 @@ def test_duration_formats_and_bad_durations(client, db, make_user, headers_for):
     for name, minutes in (("Minutes", 45), ("Hours", 90), ("Seconds", 30)):
         visit = _visit_of(db, world, name)
         assert visit.date_end - visit.date_start == timedelta(minutes=minutes), name
+
+
+def test_the_client_comment_becomes_one_note_on_the_card(client, db, make_user, headers_for):
+    """W36: Altegio's client "Comment" is a note on the card, written by whoever imports; a second import adds no copy."""
+    from app.db.models.client_note import ClientNote
+
+    world = build_tenant(client, make_user, headers_for, "Alpha", "+42070077")
+
+    def run(policy):
+        body = _upload(client, world["headers"], _altegio_xlsx()).json()
+        assert client.put(f"/businesses/me/imports/{body['id']}/mapping", json={"mapping": body["suggested_mapping"]},
+                          headers=world["headers"]).status_code == 200
+        batch = client.post(f"/businesses/me/imports/{body['id']}/preview", json={"duplicate_policy": policy},
+                            headers=world["headers"]).json()
+        assert batch["error_count"] == 0
+        assert _confirm(client, world["headers"], batch).status_code == 200
+
+    run("skip")
+    run("update")
+    db.expire_all()
+    jana = db.query(Client).filter(Client.full_name == "Jana Nováková").one()
+    notes = db.query(ClientNote).filter(ClientNote.client_id == jana.id).all()
+    assert [(n.body, n.author_id, n.business_id) for n in notes] == [("VIP", world["owner"].id, world["business"]["id"])]
+    petr = db.query(Client).filter(Client.full_name == "Petr Svoboda").one()
+    assert db.query(ClientNote).filter(ClientNote.client_id == petr.id).count() == 0
+    shown = client.get(f"/clients/{jana.id}/notes", headers=world["headers"])
+    assert shown.status_code == 200, shown.text
+    assert "VIP" in shown.text
