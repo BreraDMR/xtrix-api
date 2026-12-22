@@ -25,7 +25,7 @@ from typing import Callable, Optional
 
 from app.api.core import delivery_alerts, expo_receipts, finance_tasks, import_service, notification_scheduler, notification_tasks
 from app.api.core import notification_templates, notification_worker, released_slot_queue
-from app.api.core import subscription_tasks, visitor_proof_mail
+from app.api.core import salon_webhooks, subscription_tasks, visitor_proof_mail
 from app.api.core.clock import utcnow
 from app.api.core.logger import logger
 from app.db.session import SessionLocal
@@ -77,6 +77,8 @@ def deliver_batch(limit: int) -> dict:
         )
     finally:
         db.close()
+    # R22: the salons' visit webhooks, as often as the outbox; a failure stays inside its own round
+    salon_webhooks.run_scheduled()
     # C10: clients' chat messages waiting for the AI administrator, as often as the outbox is drained
     try:
         from app.ai import chat_admin
