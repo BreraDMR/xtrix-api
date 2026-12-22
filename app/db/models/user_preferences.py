@@ -26,6 +26,8 @@ class UserPreferences(Base):
     onboarding_checklist_dismissed = Column(Boolean, nullable=False, default=False, server_default="false")
     onboarding_dismissed_hints = Column(JSON, nullable=True)
     additional_settings = Column(JSON, nullable=True)
+    # R14: the language this person reads and writes inbox chats in (any of chat_translation.LANGUAGES)
+    chat_language = Column(String(5), nullable=True)
     created_at = Column(DateTime, default=utcnow, index=True)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, index=True)
     user = relationship("User", back_populates="preferences", lazy="select")

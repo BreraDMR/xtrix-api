@@ -46,6 +46,8 @@ class Business(Base):
     noshow_rule_block_online = Column(Boolean, nullable=False, default=False, server_default="false")
     # C10: the AI administrator in chats - suggest (the staff send) or auto; the paid feature ai_admin switches it on
     ai_admin_mode = Column(String(8), nullable=False, default='suggest', server_default='suggest')
+    # R14: inbox messages translated between the master's and the client's language; off until turned on
+    chat_translation_enabled = Column(Boolean, nullable=False, default=False, server_default='false')
     # payroll (F1.1): materials off the master's pay - none, the full cost, or cost x commission rate
     payroll_materials_mode = Column(String(12), nullable=False, default='none', server_default='none')
     # tips (F1.1): the visit's tip field is off unless the salon switches it on; the master's part, %
