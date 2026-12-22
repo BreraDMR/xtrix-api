@@ -40,7 +40,7 @@ def test_cohort_rows_keep_their_shape(client, make_user, headers_for, db):
 def test_profit_report_has_a_model():
     ref = _response_ref("/expenses/reports/profit")
     props = _schema(ref)["properties"]
-    assert set(props) == {"period", "revenue", "product_sales", "expenses", "profit", "profit_margin", "expenses_by_category", "daily", "currency", "requires_review", "by_currency", "value_basis"}
+    assert set(props) == {"period", "revenue", "product_sales", "expenses", "profit", "profit_margin", "expenses_by_category", "daily", "currency", "requires_review", "by_currency", "value_basis", "materials_cost"}
     assert set(_schema(props["period"]["$ref"].rsplit("/", 1)[-1])["properties"]) == {"from", "to"}
     cat = _schema(props["expenses_by_category"]["items"]["$ref"].rsplit("/", 1)[-1])
     assert set(cat["properties"]) == {"category_id", "category_name", "category_code", "color", "total", "currency", "requires_review", "by_currency"}
@@ -67,7 +67,7 @@ def test_profit_report_keeps_its_shape(client, make_user, headers_for, db):
                       "profit_margin": 38.5, "quote_count": 1, "sale_count": 0, "expense_count": 1, "requires_review": False}
     assert r.json() == {
         "currency": "EUR", "requires_review": False, "by_currency": [currency_slice],
-        "value_basis": "quoted_service_price",
+        "value_basis": "quoted_service_price", "materials_cost": [],
         "period": {"from": "2026-03-01T00:00:00Z", "to": "2026-03-31T23:59:59Z"},
         "revenue": 200.0,
         "product_sales": 0.0,
