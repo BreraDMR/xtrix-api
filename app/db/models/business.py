@@ -30,6 +30,10 @@ class Business(Base):
     late_cancel_window_hours = Column(Integer, nullable=False, default=24, server_default="24")
     # R5: a guest may cancel or move a visit online until this many hours before it; 0 - until it starts
     cancel_window_hours = Column(Integer, nullable=False, default=24, server_default="24")
+    # R11: the owners' morning digest - off by default, at this hour of the salon's day, by e-mail or Telegram
+    morning_digest_enabled = Column(Boolean, nullable=False, default=False, server_default="false")
+    morning_digest_hour = Column(Integer, nullable=False, default=8, server_default="8")
+    morning_digest_channel = Column(String(10), nullable=False, default="email", server_default="email")
     # "N no-shows within M months" -> tag the client and maybe stop their online booking. Off by default
     noshow_rule_enabled = Column(Boolean, nullable=False, default=False, server_default="false")
     noshow_rule_threshold = Column(Integer, nullable=False, default=3, server_default="3")
