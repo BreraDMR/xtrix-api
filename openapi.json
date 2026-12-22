@@ -4991,6 +4991,108 @@
         "title": "ClientOverviewVisit",
         "type": "object"
       },
+      "ClientPortalCertificateOut": {
+        "properties": {
+          "code_last4": {
+            "title": "Code Last4",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "face_value": {
+            "title": "Face Value",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "issued_at": {
+            "format": "date-time",
+            "title": "Issued At",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "money_balance": {
+            "title": "Money Balance",
+            "type": "number"
+          },
+          "offer_name": {
+            "title": "Offer Name",
+            "type": "string"
+          },
+          "recipient_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Name"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "visits_remaining": {
+            "title": "Visits Remaining",
+            "type": "integer"
+          },
+          "visits_total": {
+            "title": "Visits Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "role",
+          "code_last4",
+          "offer_name",
+          "currency",
+          "face_value",
+          "visits_total",
+          "money_balance",
+          "visits_remaining",
+          "issued_at",
+          "expires_at"
+        ],
+        "title": "ClientPortalCertificateOut",
+        "type": "object"
+      },
+      "ClientPortalCertificatesOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ClientPortalCertificateOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ClientPortalCertificatesOut",
+        "type": "object"
+      },
       "ClientPortalLoginIn": {
         "properties": {
           "email": {
@@ -55134,6 +55236,71 @@
         "summary": "Unsubscribe with a signed link",
         "tags": [
           "campaigns"
+        ]
+      }
+    },
+    "/public/client-portal/certificates": {
+      "get": {
+        "operationId": "list_portal_certificates_public_client_portal_certificates_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Portal-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Portal-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientPortalCertificatesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List the salon's certificates and visit packages the client received or bought",
+        "tags": [
+          "client-portal"
         ]
       }
     },
