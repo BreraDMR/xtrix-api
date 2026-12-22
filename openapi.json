@@ -10287,6 +10287,7 @@
               {
                 "enum": [
                   "visit",
+                  "tip",
                   "sale",
                   "expense",
                   "transfer",
@@ -24583,6 +24584,7 @@
           "kind": {
             "enum": [
               "visit",
+              "tip",
               "sale",
               "expense",
               "transfer",
