@@ -68,6 +68,17 @@ class OutboundMessage:
     html: str | None = None
     # extra fields for the app on the phone (push), inline buttons {"buttons": [[{text, data}]]} (telegram)
     data: dict | None = None
+    # email only: pictures the HTML shows as <img src="cid:...">, as (cid, PNG bytes) (R21 QR payment)
+    images: tuple[tuple[str, bytes], ...] = ()
+
+
+def attach_images(mime: EmailMessage, message: OutboundMessage) -> None:
+    """Put the message's pictures next to its HTML part (multipart/related), so mail apps show them inline."""
+    if not message.images or not message.html:
+        return
+    html_part = mime.get_payload()[-1]
+    for cid, png in message.images:
+        html_part.add_related(png, maintype="image", subtype="png", cid=f"<{cid}>")
 
 
 @dataclass(frozen=True)
@@ -156,6 +167,7 @@ class SmtpEmailTransport:
         msg.set_content(message.text)
         if message.html:
             msg.add_alternative(message.html, subtype="html")
+            attach_images(msg, message)
         try:
             with smtplib.SMTP(config.host, config.port, timeout=15) as server:
                 server.starttls()
@@ -488,6 +500,7 @@ class CaptureNotificationTransport:
             "text": message.text,
             "html": message.html,
             "data": message.data,
+            "images": [cid for cid, _png in message.images],
         }
         with open(path, "a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
