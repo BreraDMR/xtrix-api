@@ -16,7 +16,7 @@ from app.api.v1.endpoints import (
     notification_settings, notification_deliveries, business_features, payroll_settings, payroll_rules, password_reset, client_portal, waitlist, gifts,
     campaigns, reviews, visit_series, calendar_feed, promo_codes, referrals, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push, telegram, platform, payment_connect,
     channel_accounts, message_templates, salon_telegram, inbox, bulkgate_reports, client_fields, resources, business_owners, salon_roles, money_accounts, stock, salon_plan, client_tags, client_segments, client_duplicates,
-    twilio_webhooks, tasks, visit_work, salon_exit,
+    twilio_webhooks, tasks, visit_work, salon_exit, leave_requests,
 )
 from app.api.core import error_handlers
 from app.api.core.features import require_feature
@@ -194,6 +194,7 @@ app.include_router(clients.router, prefix="/clients", tags=["clients"])
 app.include_router(client_fields.values_router, prefix="/clients", tags=["clients"])
 app.include_router(client_notes.router, prefix="/clients", tags=["clients"])
 app.include_router(tasks.router, prefix="/tasks", tags=["tasks"])
+app.include_router(leave_requests.router, prefix="/leave-requests", tags=["leave-requests"])
 app.include_router(visit_work.router, prefix="/visits", tags=["visits"])
 app.include_router(visit_work.client_router, prefix="/clients", tags=["clients"])
 app.include_router(client_overview.router, prefix="/clients", tags=["clients"])
