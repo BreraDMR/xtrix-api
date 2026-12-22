@@ -5,13 +5,16 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Upl
 from sqlalchemy.orm import Session
 
 from app.api import deps
-from app.api.core import import_service
+from app.api.core import catalog_import, import_service
 from app.api.core.i18n import _
 from app.api.core.pagination import MAX_PAGE, PaginatedResponse, PaginationParams
 from app.api.middleware.rate_limit import EXPORT_LIMIT, limiter
 from app.db.models.import_batch import ImportRow
 from app.db.models.user import User
 from app.schemas.import_batch import (
+    CatalogImportCounts,
+    CatalogImportOut,
+    CatalogImportRowOut,
     ImportBatchOut,
     ImportConfirmIn,
     ImportMappingIn,
@@ -78,6 +81,37 @@ async def upload_import(
     except import_service.ImportFileError as exc:
         _fail(exc.code, locale, exc.status_code)
     return _batch_out(db, scope, batch)
+
+
+@router.post("/catalog/{kind}", response_model=CatalogImportOut, summary="Preview or import services, products, staff or loyalty balances")
+@limiter.limit(EXPORT_LIMIT)
+async def import_catalog(
+    request: Request,
+    kind: str,
+    apply: bool = Query(False, description="false: only say what each row would do; true: write the good rows"),
+    file: UploadFile = File(...),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    """R8: kind is services, products, employees or balances; importing the same file again never duplicates."""
+    if kind not in catalog_import.KINDS:
+        _fail("catalog_import_kind", locale, 404)
+    scope = _scope(db, current_user, locale)
+    content = await file.read(import_service.MAX_UPLOAD_BYTES + 1)
+    try:
+        columns, rows = catalog_import.read(db, scope, current_user, kind, content, file.filename)
+    except import_service.ImportFileError as exc:
+        _fail(exc.code, locale, exc.status_code)
+    if apply:
+        catalog_import.apply(db, scope, current_user, kind, rows, locale)
+    counts = CatalogImportCounts()
+    for row in rows:
+        setattr(counts, row.action, getattr(counts, row.action) + 1)
+    return CatalogImportOut(
+        kind=kind, applied=apply, columns=columns, counts=counts,
+        rows=[CatalogImportRowOut(row_number=row.row_number, key=row.key, action=row.action, errors=row.errors)
+              for row in rows])
 
 
 @router.get("", response_model=PaginatedResponse[ImportBatchOut], summary="List import batches")

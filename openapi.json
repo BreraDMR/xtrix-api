@@ -1236,6 +1236,20 @@
         "title": "Body_add_visit_photo_visits__visit_id__work_photos_post",
         "type": "object"
       },
+      "Body_import_catalog_businesses_me_imports_catalog__kind__post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_import_catalog_businesses_me_imports_catalog__kind__post",
+        "type": "object"
+      },
       "Body_import_statement_businesses_me_accounts__account_id__import_post": {
         "properties": {
           "file": {
@@ -3121,6 +3135,115 @@
           "spent"
         ],
         "title": "CashbackCurrencyTrend",
+        "type": "object"
+      },
+      "CatalogImportCounts": {
+        "properties": {
+          "create": {
+            "default": 0,
+            "title": "Create",
+            "type": "integer"
+          },
+          "error": {
+            "default": 0,
+            "title": "Error",
+            "type": "integer"
+          },
+          "unchanged": {
+            "default": 0,
+            "title": "Unchanged",
+            "type": "integer"
+          },
+          "update": {
+            "default": 0,
+            "title": "Update",
+            "type": "integer"
+          }
+        },
+        "title": "CatalogImportCounts",
+        "type": "object"
+      },
+      "CatalogImportOut": {
+        "properties": {
+          "applied": {
+            "title": "Applied",
+            "type": "boolean"
+          },
+          "columns": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "target field -> the file's column it was read from",
+            "title": "Columns",
+            "type": "object"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/CatalogImportCounts"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogImportRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "applied",
+          "columns",
+          "counts",
+          "rows"
+        ],
+        "title": "CatalogImportOut",
+        "type": "object"
+      },
+      "CatalogImportRowOut": {
+        "description": "One source row: what importing it does, or why it cannot be taken (codes, never cell values).",
+        "properties": {
+          "action": {
+            "enum": [
+              "create",
+              "update",
+              "unchanged",
+              "error"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "errors": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "row_number": {
+            "title": "Row Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row_number",
+          "action"
+        ],
+        "title": "CatalogImportRowOut",
         "type": "object"
       },
       "ChannelAccountIn": {
@@ -38784,6 +38907,92 @@
           }
         ],
         "summary": "Upload a client import file",
+        "tags": [
+          "imports"
+        ]
+      }
+    },
+    "/businesses/me/imports/catalog/{kind}": {
+      "post": {
+        "description": "R8: kind is services, products, employees or balances; importing the same file again never duplicates.",
+        "operationId": "import_catalog_businesses_me_imports_catalog__kind__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "description": "false: only say what each row would do; true: write the good rows",
+            "in": "query",
+            "name": "apply",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "false: only say what each row would do; true: write the good rows",
+              "title": "Apply",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_catalog_businesses_me_imports_catalog__kind__post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogImportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Preview or import services, products, staff or loyalty balances",
         "tags": [
           "imports"
         ]
