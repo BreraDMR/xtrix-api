@@ -13,6 +13,25 @@ from app.schemas.business import BusinessCreate, BusinessOut, BusinessUpdate, Ow
 from app.schemas.limits import Currency
 router = APIRouter()
 legacy_router = APIRouter(route_class=NoStoreRoute)
+# the country of a currency used by one country; EUR and USD say nothing about the place
+CURRENCY_TIMEZONES = {"CZK": "Europe/Prague", "PLN": "Europe/Warsaw", "HUF": "Europe/Budapest", "UAH": "Europe/Kyiv",
+                      "GBP": "Europe/London", "CHF": "Europe/Zurich", "RON": "Europe/Bucharest", "BGN": "Europe/Sofia",
+                      "DKK": "Europe/Copenhagen", "SEK": "Europe/Stockholm", "NOK": "Europe/Oslo",
+                      "VND": "Asia/Ho_Chi_Minh"}
+
+
+def _default_timezone(db: Session, user: User, currency: str) -> str:
+    """A salon created without a zone (R3): the zone of the owner's current salon, else the currency's country,
+    else UTC."""
+    from app.api.core.permissions import get_user_business_id
+    from app.db.models.business import Business
+    current = get_user_business_id(user, db)
+    zone = db.query(Business.timezone).filter(Business.id == current).scalar() if current else None
+    if zone and zone != "UTC":
+        return zone
+    return CURRENCY_TIMEZONES.get((currency or "").upper(), "UTC")
+
+
 @router.post("/", response_model=BusinessOut, summary="Create business")
 def create_business(
     business: BusinessCreate,
@@ -33,6 +52,8 @@ def create_business(
         # the owner already said what they do at signup, no need to ask twice
         if category_value(current_user.specialist_type):
             business.specialist_type = current_user.specialist_type
+    if not business.timezone:
+        business.timezone = _default_timezone(db, current_user, business.currency)
     new_business = crud_business.create_business(db=db, business_in=business)
     if current_user.role == "business_owner":
         new_business.owner_user_id = current_user.id

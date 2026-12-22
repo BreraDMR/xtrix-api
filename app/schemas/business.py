@@ -83,6 +83,9 @@ SPECIALTY_DESCRIPTION = "Main specialty, one of GET /specialist-profiles/types; 
 class BusinessCreate(InputModel, BusinessBase):
     # left out = the owner's own specialty from signup, if they picked one
     specialist_type: Optional[SpecialistType] = Field(None, description=SPECIALTY_DESCRIPTION)
+    # R3: left out - the zone of the owner's current salon, else the currency's country, else UTC
+    timezone: Optional[str] = Field(None, max_length=64, description="IANA timezone, e.g. Europe/Prague; left out - "
+                                    "the owner's current salon, else the currency's country, else UTC")
     model_config = ConfigDict(use_enum_values=True)
 class BusinessUpdate(InputModel):
     name: Optional[str] = Field(None, min_length=1, max_length=255)
