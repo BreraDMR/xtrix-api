@@ -2341,6 +2341,13 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Wylogowano pomyślnie",
         "de": "Erfolgreich abgemeldet",
     },
+    "session_not_found": {
+        "en": "This session has already ended",
+        "ru": "Этот сеанс уже завершён",
+        "cs": "Tato relace již skončila",
+        "pl": "Ta sesja została już zakończona",
+        "de": "Diese Sitzung ist bereits beendet",
+    },
     "logout_all_success": {
         "en": "Successfully logged out from all devices",
         "ru": "Успешный выход со всех устройств",

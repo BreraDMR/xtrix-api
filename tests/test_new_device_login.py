@@ -39,7 +39,7 @@ def test_email_only_for_a_device_the_account_has_not_used(db, make_user):
 
     message = render_outbox_notification(db, mails[0])
     assert "iPhone" in message.text
-    assert "/app/profile#sessions" in message.text
+    assert "/app/settings#settings-sessions" in message.text
     _login(user, "device-b", IPHONE)
     assert len(_mails(db, user)) == 1
 

@@ -24463,6 +24463,47 @@
         "title": "ServiceUpdate",
         "type": "object"
       },
+      "SessionOut": {
+        "properties": {
+          "current": {
+            "default": false,
+            "title": "Current",
+            "type": "boolean"
+          },
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_active_at": {
+            "format": "date-time",
+            "title": "Last Active At",
+            "type": "string"
+          },
+          "signed_in_at": {
+            "format": "date-time",
+            "title": "Signed In At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "signed_in_at",
+          "last_active_at"
+        ],
+        "title": "SessionOut",
+        "type": "object"
+      },
       "SharedClientOut": {
         "description": "A client card from another salon of the same owner, offered to bring over (N3).",
         "properties": {
@@ -61954,6 +61995,94 @@
           }
         ],
         "summary": "Request Password Setup",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/users/me/sessions": {
+      "get": {
+        "description": "Signed-in devices of this account, newest activity first (R19).",
+        "operationId": "list_sessions_users_me_sessions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SessionOut"
+                  },
+                  "title": "Response List Sessions Users Me Sessions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Sessions",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/users/me/sessions/{session_id}": {
+      "delete": {
+        "description": "End one session: its refresh token stops working. The access token it already holds\nlives out its short life; \"log out everywhere\" is the switch that cuts those too.",
+        "operationId": "end_session_users_me_sessions__session_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "End Session",
         "tags": [
           "users"
         ]

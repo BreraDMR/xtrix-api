@@ -148,6 +148,8 @@ if settings.environment == "production":
             "X-Waitlist-Token",
             "X-Payment-Token",
             "X-Gift-Token",
+            # R19: the web app's random device id, to recognise a sign-in from a new device
+            "X-Device-Id",
         ],
         expose_headers=["X-Total-Count", "X-Page", "X-Per-Page", "Retry-After"],
         max_age=3600,  
@@ -172,6 +174,8 @@ else:
             "X-Waitlist-Token",
             "X-Payment-Token",
             "X-Gift-Token",
+            # R19: the web app's random device id, to recognise a sign-in from a new device
+            "X-Device-Id",
         ],
         expose_headers=["X-Total-Count", "X-Page", "X-Per-Page", "Retry-After"],
         max_age=3600,  
