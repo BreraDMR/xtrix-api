@@ -34,6 +34,10 @@ class Business(Base):
     morning_digest_enabled = Column(Boolean, nullable=False, default=False, server_default="false")
     morning_digest_hour = Column(Integer, nullable=False, default=8, server_default="8")
     morning_digest_channel = Column(String(10), nullable=False, default="email", server_default="email")
+    # R12: the owner asked to delete the salon; the booking link is closed and the salon goes on this date
+    deletion_requested_at = Column(DateTime, nullable=True)
+    deletion_scheduled_for = Column(DateTime, nullable=True)
+    deletion_requested_by = Column(Integer, nullable=True)
     # "N no-shows within M months" -> tag the client and maybe stop their online booking. Off by default
     noshow_rule_enabled = Column(Boolean, nullable=False, default=False, server_default="false")
     noshow_rule_threshold = Column(Integer, nullable=False, default=3, server_default="3")

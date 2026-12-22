@@ -154,6 +154,8 @@ class BusinessOut(BusinessBase):
     billing_address: Optional[str] = None
     ico: Optional[str] = None
     dic: Optional[str] = None
+    # R12: set while the owner's request to delete the salon waits; null otherwise
+    deletion_scheduled_for: Optional[UtcDatetime] = None
     created_at: UtcDatetime
     model_config = ConfigDict(from_attributes=True)
 
