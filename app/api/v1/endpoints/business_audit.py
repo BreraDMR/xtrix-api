@@ -7,7 +7,7 @@ import json
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from sqlalchemy.orm import Session
 
 from app.api import deps
@@ -21,7 +21,8 @@ from app.api.core.permissions import (
 )
 from app.api.middleware.rate_limit import EXPORT_LIMIT, limiter
 from app.db.models.user import User
-from app.schemas.business_audit import BusinessAuditEventOut
+from app.db.models.visit import Visit
+from app.schemas.business_audit import BusinessAuditEventOut, VisitHistoryItemOut
 from app.schemas.datetimes import UtcDatetime
 
 router = APIRouter()
@@ -165,3 +166,20 @@ def export_business_audit_csv(
         for row in rows
     ]
     return export_to_csv(export_data, filename="business_audit_export.csv")
+
+
+@router.get("/visits/{visit_id}", response_model=list[VisitHistoryItemOut], summary="Read one visit's history",
+            description="Staff edits from the journal plus client and system steps (cancel or move by the "
+                        "manage link, unpaid booking cancelled), newest first. Same rights as the journal.",
+            responses={404: {"description": "No such visit in this business."}})
+def read_visit_history(
+    visit_id: int = Path(gt=0),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    scope = _scope(db, current_user, locale)
+    visit = db.get(Visit, visit_id)
+    if visit is None or not audit_service.visit_in_scope(visit, scope):
+        raise HTTPException(status_code=404, detail=_("visit_not_found", locale))
+    return audit_service.visit_history(db, scope, visit, exclude_action_prefixes=_hidden_action_prefixes(db, current_user))

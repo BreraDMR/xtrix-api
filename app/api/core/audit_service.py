@@ -358,3 +358,60 @@ def list_events(
         .all()
     )
     return rows, total
+
+
+VISIT_HISTORY_LIMIT = 200
+
+
+def visit_in_scope(visit, scope: AuditScope) -> bool:
+    if scope.business_id is not None:
+        return visit.business_id == scope.business_id
+    return visit.business_id is None and visit.specialist_id == scope.owner_user_id
+
+
+def visit_history(db: Session, scope: AuditScope, visit, *, exclude_action_prefixes: tuple[str, ...] = ()) -> list[dict]:
+    """Journal rows of the visit plus its client and system events, newest first.
+
+    Staff edits live in the journal; a client cancelling or moving by the manage link and the
+    system cancelling an unpaid booking live in ``visit_events``. A visit booked online has no
+    journal row for its creation, so the visit row itself starts the history.
+    """
+    from app.db.models.visit_event import VisitEvent
+
+    query = db.query(BusinessAuditEvent).filter(
+        BusinessAuditEvent.entity_type == "visit", BusinessAuditEvent.entity_id == visit.id)
+    if scope.business_id is not None:
+        query = query.filter(BusinessAuditEvent.business_id == scope.business_id)
+    else:
+        query = query.filter(BusinessAuditEvent.owner_user_id == scope.owner_user_id)
+    for prefix in exclude_action_prefixes:
+        query = query.filter(~BusinessAuditEvent.action.startswith(prefix))
+    rows = query.order_by(BusinessAuditEvent.created_at.desc(), BusinessAuditEvent.id.desc()).limit(VISIT_HISTORY_LIMIT).all()
+    items = [{
+        "at": row.created_at,
+        "source": "staff" if row.actor_user_id is not None else "system",
+        "action": row.action,
+        "actor_name": row.actor_name,
+        "actor_role": row.actor_role,
+        "changes": row.changes,
+        "via": visit.source if row.action == "visit.created" else None,
+    } for row in rows]
+    if visit.business_id is not None:
+        events = (db.query(VisitEvent)
+                  .filter(VisitEvent.visit_id == visit.id, VisitEvent.business_id == visit.business_id)
+                  .order_by(VisitEvent.created_at.desc()).limit(VISIT_HISTORY_LIMIT).all())
+        items += [{
+            "at": event.created_at,
+            "source": event.actor if event.actor in ("client", "system") else "system",
+            "action": f"visit.{event.event_type}",
+            "actor_name": None, "actor_role": None, "changes": None, "via": None,
+        } for event in events]
+    if not any(item["action"] == "visit.created" for item in items) and visit.created_at is not None:
+        items.append({
+            "at": visit.created_at,
+            "source": "client" if visit.source == "online" else "system",
+            "action": "visit.created",
+            "actor_name": None, "actor_role": None, "changes": None, "via": visit.source,
+        })
+    items.sort(key=lambda item: item["at"], reverse=True)
+    return items[:VISIT_HISTORY_LIMIT]
