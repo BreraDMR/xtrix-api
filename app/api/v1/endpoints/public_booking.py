@@ -134,7 +134,9 @@ def update_public_booking_settings(
     return _settings_out(db, updated)
 
 
-@router.get("/{slug}", response_model=PublicBusinessOut, summary="Published salon card")
+@router.get("/{slug}", response_model=PublicBusinessOut, summary="Published salon card",
+            responses={402: {"description": "The salon's subscription ran out. `detail.salon` keeps the name and "
+                                            "contacts this card shows anyway, so the guest can reach the salon."}})
 @limiter.limit(PUBLIC_BOOKING_READ_LIMIT)
 def get_public_business(
     request: Request,
@@ -142,7 +144,19 @@ def get_public_business(
     db: Session = Depends(deps.get_db),
     locale: str = Depends(deps.get_locale),
 ):
-    settings, business = _resolve_published(db, slug, locale)
+    try:
+        settings, business = _resolve_published(db, slug, locale)
+    except HTTPException as exc:
+        if exc.status_code != 402:
+            raise
+        # Only a published, enabled link gets here: unknown and switched-off links stay a plain 404.
+        published = crud_public_booking.get_enabled_by_slug(db, normalize_slug(slug))
+        business = published.business
+        raise HTTPException(status_code=402, detail={
+            **(exc.detail if isinstance(exc.detail, dict) else {}),
+            "salon": {"name": business.name, "address": business.address,
+                      "phone": business.phone, "email": business.email},
+        }) from exc
     return _public_business(db, settings, business)
 
 

@@ -51327,6 +51327,9 @@
             },
             "description": "Successful Response"
           },
+          "402": {
+            "description": "The salon's subscription ran out. `detail.salon` keeps the name and contacts this card shows anyway, so the guest can reach the salon."
+          },
           "422": {
             "content": {
               "application/json": {
