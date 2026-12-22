@@ -139,8 +139,8 @@ def submit_questionnaire(
 
 @staff_router.get(
     "/{visit_id}/questionnaire",
-    response_model=QuestionnaireAnswersOut,
-    summary="Read a visit's questionnaire answers",
+    response_model=Optional[QuestionnaireAnswersOut],
+    summary="Read a visit's questionnaire answers; null - not filled in yet",
 )
 def get_visit_questionnaire(
     visit_id: int,
@@ -168,9 +168,7 @@ def get_visit_questionnaire(
         .first()
     )
     if not response:
-        raise HTTPException(
-            status_code=404, detail=_("questionnaire_response_not_found", locale)
-        )
+        return None   # not filled in yet is not an error (R4)
     version = (
         db.query(QuestionnaireVersion)
         .filter(QuestionnaireVersion.id == response.version_id)

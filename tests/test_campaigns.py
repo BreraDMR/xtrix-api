@@ -682,7 +682,7 @@ def test_owner_can_read_and_revoke_consent_idempotently(client, db, world):
         f"/businesses/me/clients/{person['id']}/marketing-consent",
         headers=world["headers"],
     )
-    assert missing.status_code == 404
+    assert missing.status_code == 200 and missing.json() is None
     consent = _consent(db, world, person, source="public_booking")
     read = _ok(
         client.get(

@@ -82,7 +82,7 @@ def create_loyalty_program(
     except ValueError as e:
         logger.error(f"Error creating loyalty program: {e}")
         raise HTTPException(status_code=400, detail=_(str(e), locale))
-@router.get("/program", response_model=LoyaltyProgramOut)
+@router.get("/program", response_model=Optional[LoyaltyProgramOut], summary="The salon's loyalty program; null - none yet")
 def get_loyalty_program(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
@@ -90,9 +90,7 @@ def get_loyalty_program(
 ):
     business_id = require_business_id(current_user, db, locale)
     program = crud_loyalty.get_loyalty_program(db, business_id)
-    if not program:
-        raise HTTPException(status_code=404, detail=_("loyalty_program_not_found", locale))
-    return program
+    return program   # None - no program yet, not an error (R4)
 @router.put("/program", response_model=LoyaltyProgramOut)
 def update_loyalty_program(
     program_update: LoyaltyProgramUpdate,

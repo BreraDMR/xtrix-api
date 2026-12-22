@@ -183,7 +183,8 @@ def test_assigned_staff_gets_questionnaires_only_for_reachable_visits(client, ma
                               permissions={"assigned_client_ids": [visible["id"]]})
 
     # reachable visit without answers: "not filled", not "forbidden"
-    assert client.get(f"/visits/{visible_visit['id']}/questionnaire", headers=staff_headers).status_code == 404
+    empty = client.get(f"/visits/{visible_visit['id']}/questionnaire", headers=staff_headers)
+    assert empty.status_code == 200 and empty.json() is None
     assert client.get(f"/visits/{visible_visit['id']}/questionnaire/attachments",
                       headers=staff_headers).json() == []
     assert client.get(f"/visits/{hidden_visit['id']}/questionnaire", headers=staff_headers).status_code == 403

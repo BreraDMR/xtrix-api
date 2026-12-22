@@ -37627,7 +37627,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MarketingConsentOut"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MarketingConsentOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Marketing Consent Businesses Me Clients  Client Id  Marketing Consent Get"
                 }
               }
             },
@@ -37649,7 +37657,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Read a client's marketing consent",
+        "summary": "Read a client's marketing consent; null - none on record yet",
         "tags": [
           "campaigns"
         ]
@@ -45133,7 +45141,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SalaryCalculationDetail"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SalaryCalculationDetail"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get My Current Salary Employees Me Salary Current Get"
                 }
               }
             },
@@ -45155,7 +45171,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Get current unpaid salary",
+        "summary": "Get current unpaid salary; null - none counted yet",
         "tags": [
           "employees"
         ]
@@ -45778,7 +45794,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SalaryCalculationDetail"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SalaryCalculationDetail"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Employee Current Salary Employees  Employee Id  Salary Current Get"
                 }
               }
             },
@@ -45800,7 +45824,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Get current unpaid salary for employee",
+        "summary": "Get current unpaid salary for employee; null - none counted yet",
         "tags": [
           "employees"
         ]
@@ -49869,7 +49893,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LoyaltyProgramOut"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/LoyaltyProgramOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Loyalty Program Loyalty Program Get"
                 }
               }
             },
@@ -49891,7 +49923,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Get Loyalty Program",
+        "summary": "The salon's loyalty program; null - none yet",
         "tags": [
           "loyalty"
         ]
@@ -65869,7 +65901,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/QuestionnaireAnswersOut"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/QuestionnaireAnswersOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Visit Questionnaire Visits  Visit Id  Questionnaire Get"
                 }
               }
             },
@@ -65891,7 +65931,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Read a visit's questionnaire answers",
+        "summary": "Read a visit's questionnaire answers; null - not filled in yet",
         "tags": [
           "questionnaires"
         ]
