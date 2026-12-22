@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import List, Literal, Optional
 from app.schemas.limits import LongText, Money, ShortText
 from pydantic import AliasChoices, AliasPath, ConfigDict, BaseModel, Field, field_validator
@@ -164,6 +164,11 @@ class VisitSeriesIn(InputModel):
     every: Literal["day", "week"] = "week"
     interval: int = Field(1, ge=1, le=12)
     count: int = Field(..., ge=2, le=52)
+
+
+class VisitDayCountOut(BaseModel):
+    day: date = Field(..., description="A day in the salon's time zone")
+    count: int
 
 
 class SeriesSkipOut(BaseModel):
