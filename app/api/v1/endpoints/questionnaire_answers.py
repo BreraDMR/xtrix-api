@@ -5,7 +5,7 @@ logs don't keep a usable link. The token itself decides the visit and the versio
 """
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -137,19 +137,8 @@ def submit_questionnaire(
     return QuestionnaireSubmittedOut(version=version.version, submitted_at=response.created_at)
 
 
-@staff_router.get(
-    "/{visit_id}/questionnaire",
-    response_model=Optional[QuestionnaireAnswersOut],
-    summary="Read a visit's questionnaire answers; null - not filled in yet",
-)
-def get_visit_questionnaire(
-    visit_id: int,
-    db: Session = Depends(deps.get_db),
-    current_user: User = Depends(
-        deps.role_required("admin", "business_owner", "specialist", "employee")
-    ),
-    locale: str = Depends(deps.get_locale),
-):
+def _visit_answers(db: Session, current_user: User, visit_id: int, locale: str):
+    """(visit, response, version), or None while the questionnaire is not filled in."""
     visit = (
         db.query(Visit)
         .filter(Visit.id == visit_id, Visit.deleted_at.is_(None))
@@ -178,6 +167,26 @@ def get_visit_questionnaire(
         raise HTTPException(
             status_code=404, detail=_("questionnaire_response_not_found", locale)
         )
+    return visit, response, version
+
+
+@staff_router.get(
+    "/{visit_id}/questionnaire",
+    response_model=Optional[QuestionnaireAnswersOut],
+    summary="Read a visit's questionnaire answers; null - not filled in yet",
+)
+def get_visit_questionnaire(
+    visit_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(
+        deps.role_required("admin", "business_owner", "specialist", "employee")
+    ),
+    locale: str = Depends(deps.get_locale),
+):
+    found = _visit_answers(db, current_user, visit_id, locale)
+    if found is None:
+        return None
+    _visit, response, version = found
     return QuestionnaireAnswersOut(
         version=version.version,
         name=version.name,
@@ -185,4 +194,50 @@ def get_visit_questionnaire(
         fields=version.fields,
         answers=response.answers,
         submitted_at=response.created_at,
+    )
+
+
+@staff_router.get(
+    "/{visit_id}/questionnaire/pdf",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}},
+    summary="A visit's filled questionnaire as a PDF, with the drawn signature",
+)
+def get_visit_questionnaire_pdf(
+    visit_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(
+        deps.role_required("admin", "business_owner", "specialist", "employee")
+    ),
+    locale: str = Depends(deps.get_locale),
+):
+    from app.api.core.questionnaire_pdf import render_questionnaire_pdf
+    from app.db.models.business import Business
+    from app.db.models.client import Client
+
+    found = _visit_answers(db, current_user, visit_id, locale)
+    if found is None:
+        # the screen shows an empty state, but there is no file to give
+        raise HTTPException(status_code=404, detail=_("questionnaire_response_not_found", locale))
+    visit, response, version = found
+    business = db.get(Business, visit.business_id)
+    client = db.get(Client, visit.client_id) if visit.client_id else None
+    content = render_questionnaire_pdf(
+        name=version.name,
+        description=version.description,
+        version=version.version,
+        fields=version.fields or [],
+        answers=response.answers or {},
+        salon=business.name if business else "",
+        client=client.full_name if client else "",
+        visit_start=visit.date_start,
+        submitted_at=response.created_at,
+        timezone=getattr(business, "timezone", None),
+        locale=locale,
+    )
+    filename = f"questionnaire-visit-{visit.id}.pdf"
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"},
     )
