@@ -13010,6 +13010,30 @@
         "title": "MarketingConsentOut",
         "type": "object"
       },
+      "MaterialsCostSlice": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          }
+        },
+        "required": [
+          "amount"
+        ],
+        "title": "MaterialsCostSlice",
+        "type": "object"
+      },
       "MergeMoveOut": {
         "properties": {
           "area": {
@@ -17475,6 +17499,14 @@
               "$ref": "#/components/schemas/ExpenseCategoryTotal"
             },
             "title": "Expenses By Category",
+            "type": "array"
+          },
+          "materials_cost": {
+            "description": "R6: materials used up on completed visits at the products' prices, per currency; shown next to the profit, not taken off it - buying the stock is already an expense",
+            "items": {
+              "$ref": "#/components/schemas/MaterialsCostSlice"
+            },
+            "title": "Materials Cost",
             "type": "array"
           },
           "period": {
@@ -23239,6 +23271,83 @@
           "specialist_id"
         ],
         "title": "ServiceCreate",
+        "type": "object"
+      },
+      "ServiceMaterialIn": {
+        "properties": {
+          "product_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Product Id",
+            "type": "integer"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "How much of the product one service uses up, in the product's unit",
+            "title": "Quantity"
+          }
+        },
+        "required": [
+          "product_id",
+          "quantity"
+        ],
+        "title": "ServiceMaterialIn",
+        "type": "object"
+      },
+      "ServiceMaterialOut": {
+        "properties": {
+          "product_id": {
+            "title": "Product Id",
+            "type": "integer"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "product_id",
+          "product_name",
+          "quantity"
+        ],
+        "title": "ServiceMaterialOut",
+        "type": "object"
+      },
+      "ServiceMaterialsIn": {
+        "properties": {
+          "materials": {
+            "description": "The whole list; replaces the service's norms",
+            "items": {
+              "$ref": "#/components/schemas/ServiceMaterialIn"
+            },
+            "maxItems": 50,
+            "title": "Materials",
+            "type": "array"
+          }
+        },
+        "title": "ServiceMaterialsIn",
         "type": "object"
       },
       "ServiceOut": {
@@ -55169,6 +55278,148 @@
           }
         ],
         "summary": "Update Service",
+        "tags": [
+          "services"
+        ]
+      }
+    },
+    "/services/{service_id}/materials": {
+      "get": {
+        "operationId": "get_service_materials_services__service_id__materials_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "service_id",
+            "required": true,
+            "schema": {
+              "title": "Service Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceMaterialOut"
+                  },
+                  "title": "Response Get Service Materials Services  Service Id  Materials Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The products one service uses up (R6)",
+        "tags": [
+          "services"
+        ]
+      },
+      "put": {
+        "operationId": "put_service_materials_services__service_id__materials_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "service_id",
+            "required": true,
+            "schema": {
+              "title": "Service Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceMaterialsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceMaterialOut"
+                  },
+                  "title": "Response Put Service Materials Services  Service Id  Materials Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Replace the products one service uses up (R6); completing a visit writes them off",
         "tags": [
           "services"
         ]
