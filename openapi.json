@@ -37313,7 +37313,7 @@
     },
     "/businesses/me/imports/catalog/{kind}": {
       "post": {
-        "description": "R8: one row per service or product, matched by name within the salon; importing again never duplicates.",
+        "description": "R8: kind is services, products, employees or balances; importing the same file again never duplicates.",
         "operationId": "import_catalog_businesses_me_imports_catalog__kind__post",
         "parameters": [
           {
@@ -37391,7 +37391,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Preview or import services or products",
+        "summary": "Preview or import services, products, staff or loyalty balances",
         "tags": [
           "imports"
         ]
