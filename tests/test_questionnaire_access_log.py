@@ -43,14 +43,17 @@ def test_reading_answers_is_logged_once_an_hour_per_person(client, db, make_user
 
 def test_pdf_and_file_downloads_are_logged(client, db, make_user, headers_for, monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "files_dir", str(tmp_path))
-    salon, guest = _answered(client, make_user, headers_for, "Files")
+    salon = _salon(client, make_user, headers_for, "Files")
+    guest = _guest(_published_token(client, salon)["token"])
     visit_id = salon["visit"]["id"]
-    _ok(client.get(f"/visits/{visit_id}/questionnaire/pdf", headers=salon["headers"]), "pdf")
+    # the guest attaches a file while filling the form, then sends it
     reserved = _ok(client.post("/public/questionnaires/attachments", json={
         "filename": "scan.pdf", "content_type": "application/pdf", "size_bytes": 100}, headers=guest), "reserve")
     pdf = b"%PDF-1.4\n" + b"0" * 200
     _ok(client.post(f"/public/questionnaires/attachments/{reserved['attachment_id']}/file",
                     files={"file": ("scan.pdf", pdf, "application/pdf")}, headers=guest), "upload")
+    _ok(client.post("/public/questionnaires/answers", json={"answers": ANSWERS}, headers=guest), "answers")
+    assert client.get(f"/visits/{visit_id}/questionnaire/pdf", headers=salon["headers"]).status_code == 200
     file_url = f"/visits/{visit_id}/questionnaire/attachments/{reserved['attachment_id']}/file"
     assert client.get(file_url, headers=salon["headers"]).status_code == 200
 
