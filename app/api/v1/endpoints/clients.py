@@ -211,10 +211,11 @@ def _segment_scope(db: Session, current_user: User, scope: dict, segment: Option
     if not segment:
         return scope
     from app.api.core import client_segments as segments_core
-    from app.api.core.permissions import get_user_business_id
+    from app.api.core.permissions import can_view_financials, get_user_business_id
     business_id = get_user_business_id(current_user, db)
     matching = segments_core.members_by_segment(
-        db, business_id, None if business_id else current_user.id)[segment]
+        db, business_id, None if business_id else current_user.id,
+        with_debts=segment == "debtors" and can_view_financials(current_user, db))[segment]
     visible = scope["accessible_client_ids"]
     return {**scope, "accessible_client_ids": matching if visible is None else visible & matching}
 

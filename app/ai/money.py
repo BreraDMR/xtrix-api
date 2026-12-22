@@ -7,9 +7,12 @@ counted but never summed. Periods are calendar ones in the salon's time zone.
 
 A question about pay also gets what is left to pay to the staff: saved payroll calculations minus the payments.
 Nothing is counted here, so a period without a calculation is simply not in it.
+
+A question about debts gets who owes the salon for completed visits (R2), by the one count in `debts`.
 """
 import re
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from typing import Optional
 
 from sqlalchemy import func
@@ -35,7 +38,15 @@ _PAY_STEMS = ("salar", "payroll", "wage", "зарплат", "зарплт", "о�
               "wynagrodz", "pensj", "wypłat", "wyplat", "gehalt", "gehält", "gehaelt", "lohn", "löhn", "loehn")
 _PAY = re.compile(r"(?<![\w])(" + "|".join(re.escape(s) for s in _PAY_STEMS) + ")", re.UNICODE)
 
-NOTE = "Revenue = stored prices of completed visits, per currency, never converted. Debtors are not available here yet."
+_DEBT_STEMS = ("debt", "owe", "owing", "unpaid", "долг", "должн", "должен", "должна", "задолж", "неоплач",
+               "dluh", "dluž", "dluz", "nezaplac", "nezaplat", "dług", "dlug", "dłuż", "dluz", "zaległ", "zalegl",
+               "nieopłac", "schuld", "unbezahl")
+_DEBT = re.compile(r"(?<![\w])(" + "|".join(re.escape(s) for s in _DEBT_STEMS) + ")", re.UNICODE)
+
+NOTE = "Revenue = stored prices of completed visits, per currency, never converted."
+DEBT_NOTE = ("Owed = completed visits not fully paid: the price after discounts and bonuses minus what was paid, per "
+             "currency, never converted. A visit marked paid counts as paid in full; a visit with amounts to check "
+             "is not included.")
 PAY_NOTE = ("Left to pay by the saved payroll calculations, per currency, never converted. A period that has not been "
             "calculated yet is not included. A draft can still change when it is recounted.")
 # the model needs the sums and a few names, not the whole staff list
@@ -46,8 +57,12 @@ def is_pay_question(text: str) -> bool:
     return bool(_PAY.search((text or "").lower()))
 
 
+def is_debt_question(text: str) -> bool:
+    return bool(_DEBT.search((text or "").lower()))
+
+
 def is_money_question(text: str) -> bool:
-    return bool(_MONEY.search((text or "").lower())) or is_pay_question(text)
+    return bool(_MONEY.search((text or "").lower())) or is_pay_question(text) or is_debt_question(text)
 
 
 def _utc(local: datetime) -> datetime:
@@ -101,6 +116,30 @@ def _salary_to_pay(db: Session, business_id: int) -> dict:
     return block
 
 
+def _debts(db: Session, business_id: int) -> dict:
+    from app.api.core import debts
+    from app.db.models.client import Client
+    owed = debts.client_debts(db, business_id)
+    total: dict[str, Decimal] = {}
+    for per in owed.values():
+        for code, value in per.items():
+            total[code] = total.get(code, Decimal("0.00")) + value
+    names = dict(db.query(Client.id, Client.full_name).filter(Client.id.in_(owed))) if owed else {}
+    # the biggest debts first, by the sum of the amounts only to order them - never shown summed
+    ordered = sorted(owed.items(), key=lambda item: (-sum(item[1].values()), names.get(item[0]) or ""))
+    block = {
+        "total": [{"currency": code, "amount": f"{total[code]:.2f}"} for code in sorted(total)],
+        "clients": len(owed),
+        "debtors": [{"name": names.get(client_id), "owed": [{"currency": code, "amount": f"{per[code]:.2f}"}
+                                                            for code in sorted(per)]}
+                    for client_id, per in ordered[:PAY_ROWS]],
+        "note": DEBT_NOTE,
+    }
+    if len(owed) > PAY_ROWS:
+        block["not_shown"] = len(owed) - PAY_ROWS
+    return block
+
+
 def money_block(db: Session, user: User, text: str, local_now: datetime) -> Optional[dict]:
     if not is_money_question(text) or not messaging.may_send(db, user):
         return None
@@ -119,4 +158,6 @@ def money_block(db: Session, user: User, text: str, local_now: datetime) -> Opti
     }
     if is_pay_question(text):
         block["salary_to_pay"] = _salary_to_pay(db, business_id)
+    if is_debt_question(text):
+        block["debts"] = _debts(db, business_id)
     return block

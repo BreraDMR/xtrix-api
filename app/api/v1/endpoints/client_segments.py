@@ -12,7 +12,8 @@ from app.api.core import client_segments as segments_core
 from app.api.core.clock import utcnow
 from app.api.core.i18n import _
 from app.api.core.notification_access import notification_business_id
-from app.api.core.permissions import get_accessible_client_ids, get_user_business_id, require_business_id
+from app.api.core.permissions import (can_view_financials, get_accessible_client_ids, get_user_business_id,
+                                      require_business_id)
 from app.db.models.client_field import ClientField
 from app.db.models.client_segment import ClientSegment
 from app.db.models.user import User
@@ -27,7 +28,8 @@ def builtin_counts(
     current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
 ):
     business_id = get_user_business_id(current_user, db)
-    members = segments_core.members_by_segment(db, business_id, None if business_id else current_user.id)
+    members = segments_core.members_by_segment(db, business_id, None if business_id else current_user.id,
+                                               with_debts=can_view_financials(current_user, db))
     visible = segments_core.narrowed(members, get_accessible_client_ids(db, current_user) or set())
     return [ClientSegmentCountOut(key=key, clients=len(visible[key])) for key in segments_core.SEGMENTS]
 
