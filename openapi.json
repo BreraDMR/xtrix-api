@@ -15625,6 +15625,13 @@
             "title": "Materials Mode",
             "type": "string"
           },
+          "sales_share": {
+            "description": "The master's part of the product sales counted for them, %",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Sales Share",
+            "type": "number"
+          },
           "tips_enabled": {
             "description": "Show the tip field on visits and count tips in payroll",
             "title": "Tips Enabled",
@@ -15652,6 +15659,10 @@
             "title": "Materials Mode",
             "type": "string"
           },
+          "sales_share": {
+            "title": "Sales Share",
+            "type": "number"
+          },
           "tips_enabled": {
             "title": "Tips Enabled",
             "type": "boolean"
@@ -15664,7 +15675,8 @@
         "required": [
           "materials_mode",
           "tips_enabled",
-          "tips_share"
+          "tips_share",
+          "sales_share"
         ],
         "title": "PayrollSettingsOut",
         "type": "object"
@@ -15697,6 +15709,13 @@
               "type": "integer"
             },
             "title": "Rule Currency",
+            "type": "array"
+          },
+          "sales_currency": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Sales Currency",
             "type": "array"
           }
         },
@@ -16626,6 +16645,18 @@
             ],
             "title": "Quantity"
           },
+          "specialist_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The master the sale counts for in payroll; null = the visit's master, or the staff member selling",
+            "title": "Specialist Id"
+          },
           "unit_price": {
             "anyOf": [
               {
@@ -16721,6 +16752,17 @@
             "format": "date-time",
             "title": "Sold At",
             "type": "string"
+          },
+          "specialist_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specialist Id"
           },
           "total": {
             "title": "Total",
@@ -22020,6 +22062,17 @@
               }
             ],
             "title": "Rule Snapshot"
+          },
+          "sales_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Share"
           },
           "scheme_id": {
             "anyOf": [

@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core.clock import utcnow
 from app.api.core.i18n import _
-from app.api.core.permissions import require_business_id
+from app.api.core.permissions import check_specialist_in_scope, require_business_id
 from app.db.models.business import Business
 from app.db.models.product import Product
 from app.db.models.client_business_relation import ClientBusinessRelation
@@ -225,7 +225,7 @@ def movements(product_id: Optional[int] = Query(None), limit: int = Query(100, g
 
 def _sale_out(sale: ProductSale) -> ProductSaleOut:
     return ProductSaleOut(id=sale.id, product_id=sale.product_id, location_id=sale.location_id, client_id=sale.client_id,
-                          visit_id=sale.visit_id, quantity=_qty(sale.quantity), unit_price=sale.unit_price,
+                          visit_id=sale.visit_id, specialist_id=sale.specialist_id, quantity=_qty(sale.quantity), unit_price=sale.unit_price,
                           total=sale.total, currency=sale.currency, payment_method=sale.payment_method, note=sale.note,
                           sold_at=sale.sold_at, voided=sale.voided_at is not None, void_reason=sale.void_reason)
 
@@ -234,7 +234,22 @@ def _same_sale(sale: ProductSale, body: ProductSaleIn) -> bool:
     return (sale.product_id == body.product_id and sale.location_id == body.location_id
             and _qty(sale.quantity) == _qty(body.quantity) and sale.payment_method == body.payment_method
             and (body.unit_price is None or Decimal(sale.unit_price) == body.unit_price)
-            and sale.client_id == body.client_id and sale.visit_id == body.visit_id)
+            and sale.client_id == body.client_id and sale.visit_id == body.visit_id
+            and (body.specialist_id is None or sale.specialist_id == body.specialist_id))
+
+
+def _sale_specialist(db: Session, current_user: User, body: ProductSaleIn, visit, locale: str):
+    """The master the sale counts for in payroll (R1): the one given, else the visit's master, else the staff
+    member selling. An owner or admin selling over the counter credits nobody."""
+    if body.specialist_id is not None:
+        if not check_specialist_in_scope(db, current_user, body.specialist_id):
+            raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
+        return body.specialist_id
+    if visit is not None:
+        return visit.specialist_id
+    if current_user.role in ("specialist", "employee"):
+        return current_user.id
+    return None
 
 
 @router.post("/sales", response_model=ProductSaleOut, status_code=201,
@@ -258,9 +273,12 @@ def sell(body: ProductSaleIn, response: Response, db: Session = Depends(deps.get
             ClientBusinessRelation.client_id == body.client_id,
             ClientBusinessRelation.business_id == business_id).first() is None:
         raise HTTPException(status_code=404, detail=_("client_not_found", locale))
-    if body.visit_id is not None and db.query(Visit).filter(Visit.id == body.visit_id,
-                                                           Visit.business_id == business_id).first() is None:
-        raise HTTPException(status_code=404, detail=_("visit_not_found", locale))
+    visit = None
+    if body.visit_id is not None:
+        visit = db.query(Visit).filter(Visit.id == body.visit_id, Visit.business_id == business_id).first()
+        if visit is None:
+            raise HTTPException(status_code=404, detail=_("visit_not_found", locale))
+    specialist_id = _sale_specialist(db, current_user, body, visit, locale)
     price = body.unit_price
     if price is None:
         if product.price_per_unit is None:
@@ -275,7 +293,8 @@ def sell(body: ProductSaleIn, response: Response, db: Session = Depends(deps.get
                        client_id=body.client_id, visit_id=body.visit_id, quantity=body.quantity, unit_price=price,
                        total=(price * body.quantity).quantize(Decimal("0.01")), currency=salon.currency or "EUR",
                        payment_method=body.payment_method, note=body.note.strip() if body.note else None,
-                       client_request_id=body.client_request_id, sold_by_id=current_user.id, sold_at=now)
+                       client_request_id=body.client_request_id, sold_by_id=current_user.id,
+                       specialist_id=specialist_id, sold_at=now)
     db.add(sale)
     db.add(StockMovement(business_id=business_id, product_id=product.id, kind="sale",
                          from_location_id=body.location_id, quantity=body.quantity, unit_cost=price,
