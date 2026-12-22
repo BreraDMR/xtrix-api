@@ -4,7 +4,7 @@ A master asks for their own days. The salon's managers (owner, co-owners, admins
 approve or reject them. Approval closes the days in the master's schedule, but stops at visits the master still has
 on those days until the manager says they have seen them.
 """
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -156,14 +156,33 @@ def _close_days(db: Session, request: LeaveRequest) -> None:
     existing = {e.exception_date: e for e in db.query(ScheduleException).filter(
         ScheduleException.specialist_id == request.specialist_id,
         ScheduleException.exception_date.between(request.date_from, request.date_to)).with_for_update()}
+    replaced = []
     while day <= request.date_to:
         row = existing.get(day)
+        if row is not None and row.reason != marker:
+            replaced.append({"date": day.isoformat(), "is_closed": bool(row.is_closed), "reason": row.reason,
+                             "start_time": row.start_time.isoformat() if row.start_time else None,
+                             "end_time": row.end_time.isoformat() if row.end_time else None})
         if row is None:
             db.add(ScheduleException(specialist_id=request.specialist_id, exception_date=day, is_closed=True,
                                      reason=marker))
         else:
             row.is_closed, row.start_time, row.end_time, row.reason = True, None, None, marker
         day += timedelta(days=1)
+    request.replaced_days = replaced or None
+
+
+def _open_days(db: Session, request: LeaveRequest) -> None:
+    """Take back the closed days of an approval and give back the days it took over."""
+    db.query(ScheduleException).filter(ScheduleException.specialist_id == request.specialist_id,
+                                       ScheduleException.reason == _marker(request)).delete(synchronize_session=False)
+    for old in request.replaced_days or []:
+        db.add(ScheduleException(
+            specialist_id=request.specialist_id, exception_date=date.fromisoformat(old["date"]),
+            is_closed=old["is_closed"], reason=old["reason"],
+            start_time=time.fromisoformat(old["start_time"]) if old["start_time"] else None,
+            end_time=time.fromisoformat(old["end_time"]) if old["end_time"] else None))
+    request.replaced_days = None
 
 
 @router.post("/{request_id}/approve", response_model=LeaveRequestOut, summary="Approve and close the days")
@@ -224,9 +243,7 @@ def cancel_leave_request(
         raise HTTPException(status_code=409, detail=_("leave_not_pending", locale))
     if request.status == "approved":
         _only_managers(db, current_user, locale)
-        db.query(ScheduleException).filter(ScheduleException.specialist_id == request.specialist_id,
-                                           ScheduleException.reason == _marker(request)).delete(
-            synchronize_session=False)
+        _open_days(db, request)
     request.status, request.decided_at = "cancelled", None
     db.commit()
     db.refresh(request)
