@@ -57,8 +57,8 @@ def test_staff_who_edit_clients_read_and_answer(client, db, salon, headers_for):
     attached = _ok(client.post(f"/inbox/conversations/{lead['id']}/client", json={"client_id": salon["other"]["id"]},
                                headers=sh))
     assert attached["client_id"] == salon["other"]["id"]
-    # the AI mode is the owner's
-    assert client.get("/inbox/ai-settings", headers=sh).status_code == 403
+    # staff see the AI mode (to send its suggestions), only the owner changes it
+    assert _ok(client.get("/inbox/ai-settings", headers=sh))["mode"] == "suggest"
     assert client.put("/inbox/ai-settings", json={"mode": "auto"}, headers=sh).status_code == 403
 
 

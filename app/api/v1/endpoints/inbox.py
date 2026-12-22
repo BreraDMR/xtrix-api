@@ -158,7 +158,8 @@ def _out(message: ConversationMessage) -> InboxMessageOut:
 def get_ai_settings(db: Session = Depends(deps.get_db), current_user: User = Depends(deps.get_current_user),
                     locale: str = Depends(deps.get_locale)):
     from app.api.core import features
-    business_id = notification_business_id(db, current_user, locale)
+    # staff read it (suggestions to send), only the owner changes it
+    business_id = _scope(db, current_user, locale).business_id
     business = db.get(Business, business_id)
     return AiSettingsOut(mode=business.ai_admin_mode, enabled=features.is_enabled(db, business_id, "ai_admin"))
 
