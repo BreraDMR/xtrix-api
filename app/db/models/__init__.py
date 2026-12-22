@@ -33,6 +33,7 @@ from app.db.models.salary_adjustment import SalaryAdjustment
 from app.db.models.salary_payment import SalaryPayment
 from app.db.models.product import Product
 from app.db.models.product_usage import ProductUsage
+from app.db.models.service_material import ServiceMaterial
 from app.db.models.expense import Expense
 from app.db.models.expense_category import ExpenseCategory
 from app.db.models.loyalty_program import (
