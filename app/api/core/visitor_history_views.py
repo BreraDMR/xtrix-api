@@ -56,7 +56,8 @@ def _projection(scoped_query, category):
         Visit.client_confirmed_at.label('confirmed_at'),
         Business.name.label('business_name'), Business.address.label('business_address'),
         Business.phone.label('business_phone'), Business.email.label('business_email'),
-        Business.timezone.label('business_timezone'), staff.full_name.label('staff_name'),
+        Business.timezone.label('business_timezone'), Business.cancel_window_hours.label('business_cancel_window'),
+        staff.full_name.label('staff_name'),
         VisitItem.id.label('item_id'), VisitItem.position.label('item_position'),
         VisitItem.service_name.label('item_service_name'), VisitItem.price.label('item_price'),
         VisitItem.date_start.label('item_start'), VisitItem.date_end.label('item_end'),
@@ -82,7 +83,8 @@ def _visits(rows):
             price=_price(item['item_price'], row['currency_snapshot']))
             for item in group if item['item_id'] is not None)
         business = VisitorHistoryBusiness(name=row['business_name'], address=row['business_address'],
-            phone=row['business_phone'], email=row['business_email'], timezone=_timezone(row['business_timezone']))
+            phone=row['business_phone'], email=row['business_email'], timezone=_timezone(row['business_timezone']),
+            cancel_window_hours=row['business_cancel_window'] if row['business_cancel_window'] is not None else 24)
         result.append(VisitorHistoryVisit(id=row['visit_id'], business_id=row['business_id'], business=business,
             start=row['date_start'], end=row['date_end'], service_name=row['service_name'], status=row['status'],
             confirmed_at=row['confirmed_at'], staff_name=row['staff_name'],

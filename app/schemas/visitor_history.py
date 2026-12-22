@@ -22,6 +22,8 @@ class VisitorHistoryBusiness(_PublicHistoryModel):
     phone: str | None
     email: str | None
     timezone: str | None
+    # R5: online cancel and reschedule close this many hours before a visit; 0 - when it starts
+    cancel_window_hours: int = 24
 
 
 class VisitorHistoryItem(_PublicHistoryModel):

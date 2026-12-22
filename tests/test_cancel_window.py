@@ -45,3 +45,17 @@ def test_the_salon_sets_the_window_and_the_booking_page_follows_it(client, make_
     assert refused.status_code == 409, refused.text
     assert client.put(f"/businesses/{salon['business']['id']}", json={"cancel_window_hours": 1000},
                       headers=salon["headers"]).status_code == 422
+
+
+def test_the_ai_administrator_names_the_window():
+    from app.ai import chat_admin
+    from app.db.models.business import Business
+    business = Business(name="Window Salon", timezone="Europe/Prague", cancel_window_hours=48)
+    assert "until 48 hours before the visit" in chat_admin._system(business)
+    business.cancel_window_hours = 0
+    assert "until the visit starts" in chat_admin._system(business)
+
+
+def test_the_visitor_cabinet_gets_the_window():
+    from app.schemas.visitor_history import VisitorHistoryBusiness
+    assert VisitorHistoryBusiness(name="S", address=None, phone=None, email=None, timezone=None).cancel_window_hours == 24

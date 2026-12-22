@@ -40,7 +40,9 @@ def _allowed(db, raw, locked, original, new_start):
     fresh = scheduling.revalidate_reschedule_target(db, raw, locked)
     if not eligibility.reschedule.allowed:
         raise booking_manage_policy.BookingActionNotAllowed(eligibility.reschedule.reason)
-    booking_manage_policy.ensure_reschedule_allowed(original, now=fresh.checked_at)
+    booking_manage_policy.ensure_reschedule_allowed(
+        original, now=fresh.checked_at,
+        window_hours=booking_manage_policy.salon_window_hours(db, fresh.business_id))
     if new_start <= fresh.checked_at:
         raise booking_manage_policy.BookingActionNotAllowed('public_slot_unavailable')
     return fresh

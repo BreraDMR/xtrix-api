@@ -1412,6 +1412,14 @@
             "title": "Business Type",
             "type": "string"
           },
+          "cancel_window_hours": {
+            "default": 24,
+            "description": "Guests may cancel or move a visit online until this many hours before it; 0 = until it starts",
+            "maximum": 336.0,
+            "minimum": 0.0,
+            "title": "Cancel Window Hours",
+            "type": "integer"
+          },
           "currency": {
             "default": "EUR",
             "description": "ISO code: EUR, USD, CZK...",
@@ -1610,6 +1618,14 @@
             ],
             "title": "Business Type",
             "type": "string"
+          },
+          "cancel_window_hours": {
+            "default": 24,
+            "description": "Guests may cancel or move a visit online until this many hours before it; 0 = until it starts",
+            "maximum": 336.0,
+            "minimum": 0.0,
+            "title": "Cancel Window Hours",
+            "type": "integer"
           },
           "created_at": {
             "format": "date-time",
@@ -1894,6 +1910,19 @@
               }
             ],
             "title": "Business Type"
+          },
+          "cancel_window_hours": {
+            "anyOf": [
+              {
+                "maximum": 336.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancel Window Hours"
           },
           "currency": {
             "anyOf": [
@@ -18222,6 +18251,11 @@
             ],
             "title": "Business Phone"
           },
+          "cancel_window_hours": {
+            "default": 24,
+            "title": "Cancel Window Hours",
+            "type": "integer"
+          },
           "confirmed_at": {
             "anyOf": [
               {
@@ -29261,6 +29295,11 @@
               }
             ],
             "title": "Address"
+          },
+          "cancel_window_hours": {
+            "default": 24,
+            "title": "Cancel Window Hours",
+            "type": "integer"
           },
           "email": {
             "anyOf": [
