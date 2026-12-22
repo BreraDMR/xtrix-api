@@ -451,6 +451,67 @@ def certificate_out(
     }
 
 
+CLIENT_CERTIFICATES_LIMIT = 50
+
+
+def client_certificates(
+    db: Session, business_id: int, email: Optional[str], now: Optional[datetime] = None
+) -> list[dict]:
+    """The salon's certificates a client received or bought, matched by e-mail.
+
+    Read-only: a lapsed certificate is reported as expired with nothing left, without
+    writing its expiry entry (staff redemption does that under the lock). The full
+    code is never part of this view.
+    """
+    address = (email or "").strip().lower()
+    if not address:
+        return []
+    moment = now or _now()
+    rows = (
+        db.query(GiftCertificate)
+        .filter(
+            GiftCertificate.business_id == business_id,
+            or_(
+                func.lower(GiftCertificate.recipient_email) == address,
+                func.lower(GiftCertificate.buyer_email) == address,
+            ),
+        )
+        .order_by(GiftCertificate.expires_at.desc(), GiftCertificate.id.desc())
+        .limit(CLIENT_CERTIFICATES_LIMIT)
+        .all()
+    )
+    items = []
+    for certificate in rows:
+        amount, units = _totals(db, certificate.id)
+        if certificate.status == EXPIRED_STATUS or certificate.expires_at <= moment:
+            status, amount, units = EXPIRED_STATUS, Decimal("0.00"), 0
+        elif certificate.status not in (ACTIVE_STATUS, EXHAUSTED_STATUS):
+            status = certificate.status
+        else:
+            exhausted = amount <= 0 if certificate.kind == "money" else units <= 0
+            status = EXHAUSTED_STATUS if exhausted else ACTIVE_STATUS
+        received = (certificate.recipient_email or "").strip().lower() == address
+        items.append({
+            "id": certificate.id,
+            "kind": certificate.kind,
+            "status": status,
+            "role": "recipient" if received else "buyer",
+            "code_last4": certificate.code_last4,
+            "offer_name": certificate.offer_name,
+            "currency": certificate.currency,
+            "face_value": float(certificate.face_value),
+            "visits_total": int(certificate.visits_total),
+            "money_balance": float(max(amount, Decimal("0.00"))),
+            "visits_remaining": max(int(units), 0),
+            "recipient_name": certificate.recipient_name,
+            "issued_at": certificate.issued_at,
+            "expires_at": certificate.expires_at,
+        })
+    order = {ACTIVE_STATUS: 0}
+    items.sort(key=lambda item: order.get(item["status"], 1))
+    return items
+
+
 def certificate_detail_out(db: Session, certificate: GiftCertificate) -> dict:
     data = certificate_out(db, certificate)
     data["order_id"] = certificate.order_id
