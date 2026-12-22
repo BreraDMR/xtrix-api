@@ -131,8 +131,8 @@ def test_altegio_appointments_come_in_as_visits(client, db, make_user, headers_f
     assert visits["Eva Malá"].status == "completed" and float(visits["Eva Malá"].price) == 800
     # Altegio gives the duration in seconds
     assert visits["Eva Malá"].date_end - visits["Eva Malá"].date_start == timedelta(minutes=60)
-    # several services: the first one names the visit, the price is the whole visit
-    assert visits["Iva Velká"].service_name == "Manikúra" and float(visits["Iva Velká"].price) == 1100
+    # several services: named like a visit made by hand, the price is the whole visit
+    assert visits["Iva Velká"].service_name == "Manikúra + Lakování" and float(visits["Iva Velká"].price) == 1100
     assert visits["Iva Velká"].status == "no_show"
     assert visits["Ola Nová"].status == "planned"
     assert visits["Lea Stará"].status == "planned"
@@ -175,7 +175,7 @@ def test_several_altegio_services_become_one_item_each(client, db, make_user, he
     visit = _visit_of(db, world, "Iva Velká")
     items = sorted(visit.items, key=lambda item: item.position)
     assert [(i.service_name, float(i.price)) for i in items] == [("Manikúra", 800), ("Lakování", 300)]
-    assert float(visit.price) == 1100 and visit.service_name == "Manikúra"
+    assert float(visit.price) == 1100 and visit.service_name == "Manikúra + Lakování"
     # one duration for the visit (90 min) shared by two services with no catalogue duration: half each
     assert [i.duration_minutes for i in items] == [45, 45]
     assert items[0].date_start == visit.date_start and items[0].date_end == items[1].date_start
@@ -195,9 +195,11 @@ def test_several_altegio_services_become_one_item_each(client, db, make_user, he
 def test_durations_per_service_and_a_catalogue_split(client, db, make_user, headers_for):
     """Durations joined by ## go to their services; one total is split by the catalogue durations."""
     world = build_tenant(client, make_user, headers_for, "Alpha", "+42070075")
-    assert client.post("/services/", json={"name": "Střih", "duration_minutes": 60, "price": 500},
+    assert client.post("/services/", json={"name": "Střih", "duration_minutes": 60, "price": 500,
+                                                 "specialist_id": world["owner"].id},
                        headers=world["headers"]).status_code in (200, 201)
-    assert client.post("/services/", json={"name": "Foukaná", "duration_minutes": 30, "price": 250},
+    assert client.post("/services/", json={"name": "Foukaná", "duration_minutes": 30, "price": 250,
+                                                 "specialist_id": world["owner"].id},
                        headers=world["headers"]).status_code in (200, 201)
     rows = [
         ["08.01.2026 10:00", 11, 420777100311, "Per Part", "Alpha Owner", "2700##900", None, "Střih##Foukaná",
