@@ -30,6 +30,7 @@ from app.api.core.export import export_to_csv, export_to_excel
 from app.db.models.user import User
 from app.api.core.visit_sources import source_report
 from app.schemas.analytics import (
+    StaffLoadResponse,
     SourceReportResponse,
     VisitStatisticsResponse,
     FinancialReportResponse,
@@ -106,6 +107,29 @@ def get_visits_statistics(
     )
     cache_analytics('visits_statistics', stats, ttl_seconds=300, **cache_key)
     return VisitStatisticsResponse(**stats)
+@router.get("/staff-load", response_model=StaffLoadResponse,
+            summary="How much of their working time the salon's masters are booked")
+def get_staff_load(
+    date_from: date = Query(..., description="First day, in the salon's time zone"),
+    date_to: date = Query(..., description="Last day (inclusive), at most 92 days after date_from"),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
+    locale: str = Depends(deps.get_locale),
+):
+    """R10: schedule minus breaks is the working time; visits and chain items with buffers are the booked time."""
+    from app.api.core.permissions import can_manage_employees, require_business_id
+    from app.api.core.staff_load import staff_load
+    from app.db.models.business import Business
+    if not can_manage_employees(current_user):
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    if date_to < date_from or (date_to - date_from).days > 92:
+        raise HTTPException(status_code=422, detail=_("staff_load_period", locale))
+    business_id = require_business_id(current_user, db, locale)
+    timezone_name = db.get(Business, business_id).timezone or "UTC"
+    return StaffLoadResponse(date_from=date_from, date_to=date_to, timezone=timezone_name,
+                             masters=staff_load(db, business_id, timezone_name, date_from, date_to))
+
+
 @router.get("/sources", response_model=SourceReportResponse,
             summary="Visits and revenue by source and the UTM of the booking link")
 def get_source_report(

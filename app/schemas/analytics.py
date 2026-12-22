@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Literal, Optional, List, Dict, Any
 from decimal import Decimal
 from pydantic import ConfigDict, BaseModel, Field
@@ -329,3 +330,34 @@ class SourceReportRow(BaseModel):
 
 class SourceReportResponse(BaseModel):
     rows: list[SourceReportRow]
+
+
+class StaffLoadSlice(BaseModel):
+    available_minutes: int
+    booked_minutes: int
+
+
+class StaffLoadWeekday(StaffLoadSlice):
+    weekday: int = Field(description="0 = Monday, in the salon's time zone")
+
+
+class StaffLoadHour(StaffLoadSlice):
+    hour: int = Field(description="0-23, in the salon's time zone")
+
+
+class StaffLoadMaster(BaseModel):
+    specialist_id: int
+    name: Optional[str] = None
+    available_minutes: int = Field(description="Working time: schedule minus blocked time (breaks)")
+    booked_minutes: int = Field(description="Booked inside working time, overlaps counted once")
+    outside_minutes: int = Field(description="Booked outside working time")
+    load_percent: Optional[float] = Field(None, description="booked / available; null without working time")
+    by_weekday: list[StaffLoadWeekday]
+    by_hour: list[StaffLoadHour]
+
+
+class StaffLoadResponse(BaseModel):
+    date_from: date
+    date_to: date
+    timezone: str
+    masters: list[StaffLoadMaster]
