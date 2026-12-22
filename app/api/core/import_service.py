@@ -30,6 +30,7 @@ from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 from sqlalchemy import cast, func, or_, text
 from sqlalchemy.dialects.postgresql import JSONB
+from pydantic_core import PydanticCustomError
 from sqlalchemy.orm import Session
 
 from app.api.core.client_language import default_client_language
@@ -37,6 +38,7 @@ from app.api.core.clock import utcnow
 from app.api.core.logger import get_logger
 from app.api.core.permissions import get_staff_record
 from app.api.core import client_contacts
+from app.api.core import client_tags as client_tags_core
 from app.api.core import visit_chain
 from app.api.core.security import validate_email, validate_phone
 from app.db.models.business import Business
@@ -52,6 +54,7 @@ from app.db.models.visit import Visit
 from app.db.session import engine as db_engine, SessionLocal
 from app.api.core import client_fields as client_fields_core
 from app.db.models.client_field import ClientField, ClientFieldValue
+from app.schemas.client_profile import MAX_TAG_LENGTH, MAX_TAGS, clean_tag
 from app.schemas.import_batch import MAPPING_TARGETS
 from app.schemas.visit import VISIT_PAYMENT_METHODS
 
@@ -84,7 +87,11 @@ SAMPLE_COLUMNS = [
 ]
 
 _FIELD_ALIASES: dict[str, tuple[str, ...]] = {
-    "full_name": ("name", "full name", "client", "client name", "имя", "фио", "jméno", "cele jmeno"),
+    "full_name": ("name", "full name", "client", "client name", "имя", "фио", "jméno", "cele jmeno",
+                  "first name", "firstname", "given name", "krestni jmeno", "imie", "vorname"),
+    # Altegio keeps the surname apart, most exports have "Last name"; it is added to the name
+    "last_name": ("surname", "last name", "lastname", "family name", "фамилия", "prijmeni", "nazwisko",
+                  "nachname"),
     "phone": ("phone", "phone number", "telephone", "tel", "тел", "телефон", "telefon", "client phone number",
               "client phone"),
     "email": ("email", "e mail", "mail", "почта", "imejl", "e mailova adresa"),
@@ -104,6 +111,9 @@ _FIELD_ALIASES: dict[str, tuple[str, ...]] = {
     ),
     "gender": ("gender", "sex", "пол", "pohlavi"),
     "language": ("language", "locale", "язык", "jazyk"),
+    # Altegio's client categories; Xtrix's own client export writes "Tags"
+    "client_tags": ("tags", "tag", "categories", "category", "client categories", "labels", "теги", "метки",
+                    "категории", "stitky", "kategorie", "tagi", "etykiety", "schlagworter"),
     # "Comment" is guessed for the visit when the file has visits, else for the client (suggest_mapping)
     "client_note": ("client note", "client comment", "note", "notes", "comment", "comments", "заметка",
                     "комментарий", "poznamka", "komentar", "komentarz", "uwagi", "notiz", "kommentar"),
@@ -139,6 +149,7 @@ _PHONE_SEPARATORS = re.compile(r"[\s\-()./]")
 # Altegio writes sex as M/F or 1/2 (0 = not set)
 _GENDER_CODES = {"m": "male", "f": "female", "1": "male", "2": "female", "0": None}
 _NON_DIGITS = re.compile(r"\D")
+_TAG_SEPARATORS = re.compile(r"[,;|]")
 # Altegio: several services of one appointment are joined by ## (prices sometimes by a single #)
 _ALTEGIO_SPLIT = re.compile(r"#{1,2}")
 # a visit takes no more services than one made by hand (VisitCreate.items)
@@ -1016,7 +1027,11 @@ def parse_client_values(
     values: list[Optional[str]], mapping: dict[str, str], headers: list[str],
     fields: Optional[dict[int, ClientField]] = None,
 ) -> dict[str, Any]:
-    full_name = (_row_value(values, mapping, headers, "full_name") or "").strip()
+    full_name = _HEADER_SPACES.sub(" ", _row_value(values, mapping, headers, "full_name") or "").strip()
+    surname = _HEADER_SPACES.sub(" ", _row_value(values, mapping, headers, "last_name") or "").strip()
+    # a file whose name column already holds the whole name keeps it as it is
+    if surname and not full_name.casefold().endswith(surname.casefold()):
+        full_name = f"{full_name} {surname}".strip()
     if not full_name:
         raise ImportRowError("required_field", "full_name")
     if len(full_name) > 255:
@@ -1065,10 +1080,31 @@ def parse_client_values(
     note = (_row_value(values, mapping, headers, "client_note") or "").strip()
     if note:
         data["note"] = note
+    tags = _parse_tags(_row_value(values, mapping, headers, "client_tags"))
+    if tags:
+        data["tags"] = tags
     field_values = _parse_field_values(values, mapping, headers, fields or {})
     if field_values:
         data["fields"] = field_values
     return data
+
+
+def _parse_tags(text: Optional[str]) -> list[str]:
+    """Tags split by , ; or |, spelled like the card's (clean_tag), once each regardless of case."""
+    result: list[str] = []
+    for part in _TAG_SEPARATORS.split(text or ""):
+        if not part.strip():
+            continue
+        try:
+            tag = clean_tag(part)
+        except PydanticCustomError as exc:
+            raise ImportRowError("invalid_tag", "client_tags") from exc
+        if len(tag) > MAX_TAG_LENGTH:
+            raise ImportRowError("too_long", "client_tags")
+        result = client_tags_core.edited(result, [tag])
+    if len(result) > MAX_TAGS:
+        raise ImportRowError("too_many_tags", "client_tags")
+    return result
 
 
 def normalize_phone(value: Optional[str]) -> Optional[str]:
@@ -1604,6 +1640,29 @@ def _save_client_note(db: Session, scope: ImportScope, user: User, client_id: in
         db.add(ClientNote(client_id=client_id, business_id=scope.business_id, author_id=user.id, body=body))
 
 
+def _save_tags(db: Session, scope: ImportScope, client_id: int, tags: Optional[list[str]]) -> None:
+    """The file's tags added to the card's in this salon; the card keeps its own and its spelling.
+
+    Tags belong to the salon's card, so a solo specialist's import (no business) keeps none.
+    """
+    if not tags or scope.business_id is None:
+        return
+    relation = (
+        db.query(ClientBusinessRelation)
+        .filter(ClientBusinessRelation.client_id == client_id,
+                ClientBusinessRelation.business_id == scope.business_id)
+        .first()
+    )
+    if relation is None:
+        return
+    current = client_tags_core.card_tags(relation)
+    merged = client_tags_core.edited(current, tags)
+    if len(merged) > MAX_TAGS:
+        raise ImportRowError("too_many_tags", "client_tags")
+    if merged != current:
+        relation.tags = merged
+
+
 def _save_field_values(db: Session, scope: ImportScope, client_id: int, values: Optional[dict[str, Any]]) -> None:
     """Values checked at preview; a field archived since then is skipped, a changed one checked again."""
     if not values or scope.business_id is None:
@@ -1804,6 +1863,7 @@ def _execute_row(
     outcome.phone_keys, outcome.email_keys = _client_keys(client)
     _save_field_values(db, scope, client.id, client_data.get("fields"))
     _save_client_note(db, scope, user, client.id, client_data.get("note"))
+    _save_tags(db, scope, client.id, client_data.get("tags"))
 
     visit_data = row.visit_data
     if visit_data and not row.visit_id:

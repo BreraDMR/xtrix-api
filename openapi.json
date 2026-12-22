@@ -10985,7 +10985,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "maxProperties": 69,
+            "maxProperties": 71,
             "title": "Mapping",
             "type": "object"
           }
@@ -11092,6 +11092,14 @@
               }
             ],
             "title": "Phone"
+          },
+          "tags": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
           }
         },
         "required": [
