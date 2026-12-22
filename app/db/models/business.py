@@ -64,6 +64,8 @@ class Business(Base):
     billing_address = Column(Text, nullable=True)
     ico = Column(String(20), nullable=True)
     dic = Column(String(20), nullable=True)
+    # R21: the salon's own account for QR bank payments (SPD) from its guests; empty = no QR
+    payment_iban = Column(String(34), nullable=True)
     created_at = Column(DateTime, default=utcnow, index=True)
     deleted_at = Column(DateTime, nullable=True, index=True)
     # the owner who made the salon; one owner can have several (N3), their account points at the active one
