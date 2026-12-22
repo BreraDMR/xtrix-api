@@ -310,3 +310,9 @@ class PublicBookingRescheduleIn(InputModel):
 class PublicTelegramLinkOut(BaseModel):
     # https://t.me/<salon bot>?start=<one-time token>, valid for a week
     url: str
+
+
+class PublicFunnelStep(InputModel):
+    """R20: a step on the booking page; the booking itself is counted by the server."""
+    step: Literal["opened", "service", "time"]
+    source: Optional[str] = Field(None, max_length=100, description="utm_source of the link")

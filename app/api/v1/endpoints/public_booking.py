@@ -5,11 +5,11 @@ and every lookup below it is scoped to that business.
 """
 from datetime import date, timedelta
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from app.api import deps
-from app.api.core import booking_manage_access, notification_worker
+from app.api.core import booking_funnel, booking_manage_access, notification_worker
 from app.api.core import public_booking_service as booking_service
 from app.api.core import service_payment_service as payments
 from app.api.core.availability import (
@@ -39,6 +39,7 @@ from app.api.core.booking_slots import free_slots, without_busy_resources
 from app.schemas.client_field import PublicClientFieldOut
 from app.schemas.public_booking import (
     PublicBookingCreate,
+    PublicFunnelStep,
     PublicBookingOut,
     PublicBookingSettingsOut,
     PublicBookingSettingsUpdate,
@@ -433,6 +434,22 @@ def _open_sessions(db: Session, business, service, master_ids, first: date, last
         for staff_id, start, count in rows
         if count < seats
     ]
+
+
+@router.post("/{slug}/funnel", status_code=204, summary="Count a step on the booking page (R20)")
+@limiter.limit(PUBLIC_BOOKING_READ_LIMIT)
+def count_funnel_step(
+    request: Request,
+    slug: str,
+    payload: PublicFunnelStep,
+    db: Session = Depends(deps.get_db),
+    locale: str = Depends(deps.get_locale),
+):
+    """A counter only: nothing about the visitor is read or kept."""
+    _settings, business = _resolve_published(db, slug, locale)
+    booking_funnel.count(db, business, payload.step, payload.source)
+    db.commit()
+    return Response(status_code=204)
 
 
 @router.post(
