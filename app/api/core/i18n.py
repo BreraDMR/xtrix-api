@@ -1970,6 +1970,13 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Ten wniosek został już rozpatrzony",
         "de": "Über diesen Antrag wurde bereits entschieden",
     },
+    "client_erase_name_mismatch": {
+        "en": "Type the client's name exactly as on the card to erase them",
+        "ru": "Чтобы стереть клиента, введите его имя точно как в карточке",
+        "cs": "Pro smazání klienta napište jeho jméno přesně jako na kartě",
+        "pl": "Aby usunąć klienta, wpisz jego imię dokładnie jak na karcie",
+        "de": "Geben Sie zum Löschen den Namen des Kunden genau wie auf der Karte ein",
+    },
     "translation_off": {
         "en": "Translation of chats is off in this salon",
         "ru": "Перевод переписки в этом салоне выключен",
