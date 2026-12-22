@@ -169,3 +169,26 @@ def visit_preview_from_json(value: Optional[dict]) -> Optional[ImportRowVisit]:
         payment_method=value.get("payment_method"),
         creates_service=bool(value.get("creates_service")),
     )
+
+
+class CatalogImportRowOut(BaseModel):
+    """One source row: what importing it does, or why it cannot be taken (codes, never cell values)."""
+    row_number: int
+    key: Optional[str] = None
+    action: Literal["create", "update", "unchanged", "error"]
+    errors: list[str] = []
+
+
+class CatalogImportCounts(BaseModel):
+    create: int = 0
+    update: int = 0
+    unchanged: int = 0
+    error: int = 0
+
+
+class CatalogImportOut(BaseModel):
+    kind: str
+    applied: bool
+    columns: dict[str, str] = Field(description="target field -> the file's column it was read from")
+    counts: CatalogImportCounts
+    rows: list[CatalogImportRowOut]

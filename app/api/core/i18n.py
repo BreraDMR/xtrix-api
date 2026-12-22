@@ -1921,6 +1921,20 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Nie znaleziono klienta",
         "de": "Kunde nicht gefunden",
     },
+    "catalog_import_kind": {
+        "en": "Only services and products can be imported here",
+        "ru": "Здесь можно загрузить только услуги и товары",
+        "cs": "Zde lze importovat jen služby a zboží",
+        "pl": "Tutaj można zaimportować tylko usługi i produkty",
+        "de": "Hier lassen sich nur Leistungen und Produkte importieren",
+    },
+    "catalog_import_name_column": {
+        "en": "The file needs a column with the name",
+        "ru": "В файле нужен столбец с названием",
+        "cs": "Soubor potřebuje sloupec s názvem",
+        "pl": "Plik musi mieć kolumnę z nazwą",
+        "de": "Die Datei braucht eine Spalte mit dem Namen",
+    },
     "client_note_not_found": {
         "en": "Note not found",
         "ru": "Заметка не найдена",
