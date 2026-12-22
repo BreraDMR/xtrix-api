@@ -29106,6 +29106,81 @@
         "title": "VisitDayCountOut",
         "type": "object"
       },
+      "VisitHistoryItemOut": {
+        "description": "One step in a visit's life: a staff edit from the journal, or a client/system step.",
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "actor_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Role"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "changes": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changes"
+          },
+          "source": {
+            "enum": [
+              "staff",
+              "client",
+              "system"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Via"
+          }
+        },
+        "required": [
+          "at",
+          "source",
+          "action"
+        ],
+        "title": "VisitHistoryItemOut",
+        "type": "object"
+      },
       "VisitItemIn": {
         "description": "One service in a chain. Price, duration and time are snapshotted by the server.",
         "properties": {
@@ -36152,6 +36227,78 @@
           }
         ],
         "summary": "Export this business's action journal",
+        "tags": [
+          "audit"
+        ]
+      }
+    },
+    "/businesses/me/audit/visits/{visit_id}": {
+      "get": {
+        "description": "Staff edits from the journal plus client and system steps (cancel or move by the manage link, unpaid booking cancelled), newest first. Same rights as the journal.",
+        "operationId": "read_visit_history_businesses_me_audit_visits__visit_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "visit_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Visit Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VisitHistoryItemOut"
+                  },
+                  "title": "Response Read Visit History Businesses Me Audit Visits  Visit Id  Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such visit in this business."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Read one visit's history",
         "tags": [
           "audit"
         ]
