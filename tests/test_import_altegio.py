@@ -256,8 +256,8 @@ def test_the_client_comment_becomes_one_note_on_the_card(client, db, make_user, 
 
     world = build_tenant(client, make_user, headers_for, "Alpha", "+42070077")
 
-    def run(policy):
-        body = _upload(client, world["headers"], _altegio_xlsx()).json()
+    def run(policy, rows):
+        body = _upload(client, world["headers"], _altegio_xlsx(rows)).json()
         assert client.put(f"/businesses/me/imports/{body['id']}/mapping", json={"mapping": body["suggested_mapping"]},
                           headers=world["headers"]).status_code == 200
         batch = client.post(f"/businesses/me/imports/{body['id']}/preview", json={"duplicate_policy": policy},
@@ -265,8 +265,9 @@ def test_the_client_comment_becomes_one_note_on_the_card(client, db, make_user, 
         assert batch["error_count"] == 0
         assert _confirm(client, world["headers"], batch).status_code == 200
 
-    run("skip")
-    run("update")
+    run("skip", ALTEGIO_ROWS)
+    # the same export a week later (one more client; the same file twice is refused at upload)
+    run("update", [*ALTEGIO_ROWS, ["Nová Klientka", 420777100206, None, None, None, None, "F", 0, 0, None, None]])
     db.expire_all()
     jana = db.query(Client).filter(Client.full_name == "Jana Nováková").one()
     notes = db.query(ClientNote).filter(ClientNote.client_id == jana.id).all()
