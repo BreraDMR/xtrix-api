@@ -54328,7 +54328,7 @@
     },
     "/public/booking/{slug}/bookings": {
       "post": {
-        "description": "Stores the visit as planned. No email confirmation is sent until the notification relay is connected, so the guest sees only the stored booking.",
+        "description": "Stores the visit as planned and queues the guest's confirmation through the salon's notification channel. When the salon asks for a deposit, the answer carries the checkout, the slot is held until it expires, and the confirmation goes out only once the deposit clears.",
         "operationId": "create_public_booking_public_booking__slug__bookings_post",
         "parameters": [
           {

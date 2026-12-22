@@ -440,8 +440,9 @@ def _open_sessions(db: Session, business, service, master_ids, first: date, last
     response_model=PublicBookingOut,
     summary="Book an available slot",
     description=(
-        "Stores the visit as planned. No email confirmation is sent until the notification "
-        "relay is connected, so the guest sees only the stored booking."
+        "Stores the visit as planned and queues the guest's confirmation through the salon's notification "
+        "channel. When the salon asks for a deposit, the answer carries the checkout, the slot is held until "
+        "it expires, and the confirmation goes out only once the deposit clears."
     ),
 )
 @limiter.limit(PUBLIC_BOOKING_CREATE_LIMIT)
