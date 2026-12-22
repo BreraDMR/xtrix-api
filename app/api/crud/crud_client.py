@@ -252,6 +252,7 @@ def list_clients(
     sort_by: str = "id",
     sort_order: str = "asc",
     attendance: Optional[str] = None,
+    search_contacts: bool = True,
 ) -> Tuple[list[Client], int]:
     cache_filters = {
         'owner_id': owner_id,
@@ -345,10 +346,13 @@ def list_clients(
     if search:
         escaped = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         pattern = f"%{escaped}%"
-        q = q.filter(or_(Client.full_name.ilike(pattern, escape="\\"),
-                         Client.contact_phone.ilike(pattern, escape="\\"),
-                         Client.contact_email.ilike(pattern, escape="\\"),
-                         client_contacts.search_filter(pattern)))
+        if search_contacts:
+            q = q.filter(or_(Client.full_name.ilike(pattern, escape="\\"),
+                             Client.contact_phone.ilike(pattern, escape="\\"),
+                             Client.contact_email.ilike(pattern, escape="\\"),
+                             client_contacts.search_filter(pattern)))
+        else:
+            q = q.filter(Client.full_name.ilike(pattern, escape="\\"))
     if gender:
         q = q.filter(Client.gender == gender)
     if attendance:
