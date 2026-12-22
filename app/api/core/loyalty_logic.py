@@ -156,7 +156,7 @@ def calculate_bonus_for_visit(
         if applied_promotion.cashback_percent:
             cashback_multiplier *= (1.0 + applied_promotion.cashback_percent / 100.0)
     if program.program_type in ('points', 'hybrid'):
-        base_points = visit.price * program.points_per_currency
+        base_points = float(visit.price) * program.points_per_currency   # points stay float, money is Decimal
         points_amount = base_points * points_multiplier
         if applied_promotion and applied_promotion.bonus_points:
             points_amount += applied_promotion.bonus_points

@@ -231,7 +231,7 @@ def test_manual_marker_survives_current_method_and_does_not_guess_amount(db,worl
 
 
 def test_snapshot_is_fresh_one_select_no_flush_commit_or_locks(db,world):
-    stale=world['visit'];assert stale.price==1000.01
+    stale=world['visit'];assert stale.price==Decimal('1000.01')
     scope=world['scope'];engine=db.get_bind()
     with Session(engine) as writer:
         writer.execute(update(Visit).where(Visit.id==scope.id).values(price=20));
@@ -258,7 +258,7 @@ def test_snapshot_is_fresh_one_select_no_flush_commit_or_locks(db,world):
     assert len(selects)==1
     assert all(token not in selects[0].upper() for token in ('FOR UPDATE','FOR SHARE'))
     assert result.gross_quote==20 and result.loyalty_discount==0 and result.price_after_loyalty==20
-    assert pending.id is None and stale.price==1000.01
+    assert pending.id is None and stale.price==Decimal('1000.01')
     assert db.in_transaction();db.rollback()
     fresh=read_settlement(db,scope)
     assert fresh.gross_quote==30 and fresh.loyalty_discount==3

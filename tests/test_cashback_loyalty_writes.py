@@ -30,7 +30,7 @@ def test_award_uses_the_visit_unit_even_after_the_business_switches_currency(db,
     assert tx.cashback_amount_exact==Decimal('10.01') and tx.cashback_balance_after_exact==Decimal('10.01')
     assert cashback_wallets.known_balance(db,world['client'],world['business'],'EUR')==100
     assert cashback_wallets.known_balance(db,world['client'],world['business'],'CZK')==Decimal('10.01')
-    assert db.query(ClientBusinessRelation).one().loyalty_cashback==123.456789
+    assert db.query(ClientBusinessRelation).one().loyalty_cashback==Decimal("123.456789")
 
 
 def test_legacy_cash_and_another_currency_cannot_pay_a_euro_visit(db,world):
