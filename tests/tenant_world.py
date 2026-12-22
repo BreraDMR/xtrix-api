@@ -188,3 +188,16 @@ def add_conversation(db, tenant):
     db.add(ConversationMessage(conversation_id=row.id, direction="in", text=f"{MARKER} question", status="received"))
     db.commit()
     tenant["conversation"] = {"id": row.id}
+
+
+def add_salon_api(db, tenant):
+    """A's API key and webhook (R22); B must neither list, revoke nor remove them."""
+    from app.api.core import salon_api_keys
+    from app.db.models.salon_api import SalonWebhook
+    key, _raw = salon_api_keys.issue(db, tenant["business"]["id"], f"{MARKER} key", None)
+    hook = SalonWebhook(business_id=tenant["business"]["id"], url=f"https://{MARKER.lower()}.example.com/hook",
+                        secret="0" * 64, events=["visit.created"], is_active=True)
+    db.add(hook)
+    db.commit()
+    tenant["api_key"] = {"id": key.id}
+    tenant["webhook"] = {"id": hook.id}
