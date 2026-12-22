@@ -5295,7 +5295,8 @@
               "no_next_visit",
               "birthday_week",
               "vip",
-              "no_show"
+              "no_show",
+              "debtors"
             ],
             "title": "Key",
             "type": "string"
@@ -5391,7 +5392,8 @@
                   "no_next_visit",
                   "birthday_week",
                   "vip",
-                  "no_show"
+                  "no_show",
+                  "debtors"
                 ],
                 "type": "string"
               },
@@ -41259,7 +41261,8 @@
                     "no_next_visit",
                     "birthday_week",
                     "vip",
-                    "no_show"
+                    "no_show",
+                    "debtors"
                   ],
                   "type": "string"
                 },
@@ -41571,7 +41574,8 @@
                     "no_next_visit",
                     "birthday_week",
                     "vip",
-                    "no_show"
+                    "no_show",
+                    "debtors"
                   ],
                   "type": "string"
                 },
@@ -41802,7 +41806,8 @@
                     "no_next_visit",
                     "birthday_week",
                     "vip",
-                    "no_show"
+                    "no_show",
+                    "debtors"
                   ],
                   "type": "string"
                 },
@@ -61183,6 +61188,18 @@
               "default": false,
               "description": "Include archived visits",
               "title": "Include Archived",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only completed visits that are not fully paid (R2); needs the right to see money",
+            "in": "query",
+            "name": "unpaid",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only completed visits that are not fully paid (R2); needs the right to see money",
+              "title": "Unpaid",
               "type": "boolean"
             }
           },
