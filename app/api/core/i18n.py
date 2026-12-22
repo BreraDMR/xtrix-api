@@ -1921,6 +1921,13 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Nie znaleziono klienta",
         "de": "Kunde nicht gefunden",
     },
+    "staff_load_period": {
+        "en": "Choose a period of at most 92 days, the end not before the start",
+        "ru": "Выберите период не длиннее 92 дней, конец не раньше начала",
+        "cs": "Zvolte období nejvýše 92 dní, konec ne před začátkem",
+        "pl": "Wybierz okres najwyżej 92 dni, koniec nie przed początkiem",
+        "de": "Wählen Sie höchstens 92 Tage, das Ende nicht vor dem Anfang",
+    },
     "client_note_not_found": {
         "en": "Note not found",
         "ru": "Заметка не найдена",
