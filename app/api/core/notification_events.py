@@ -50,8 +50,27 @@ def reminder_at(
     return local_reminder.astimezone(timezone.utc).replace(tzinfo=None)
 
 
+# R18: a reminder N hours before the visit is the visit reminder key plus this mark and N
+OFFSET_KEY_MARK = ":h"
+
+
 def reminder_base_key(event_key: str) -> str:
-    return event_key.partition(PUSH_KEY_MARK)[0].removesuffix(TELEGRAM_KEY_SUFFIX)
+    return event_key.partition(PUSH_KEY_MARK)[0].removesuffix(TELEGRAM_KEY_SUFFIX).partition(OFFSET_KEY_MARK)[0]
+
+
+def reminder_slots(db: Session, business: Business, visit: Visit) -> list[tuple[str, Optional[datetime]]]:
+    """(event key, UTC time) of each email reminder of the visit: N hours before, or the day before."""
+    key = reminder_event_key(visit)
+    offsets = notification_preferences.reminder_offsets(db, business.id)
+    if not offsets or not visit.date_start:
+        return [(key, reminder_at(visit, business, notification_preferences.reminder_time(db, business.id)))]
+    return [(f"{key}{OFFSET_KEY_MARK}{hours}", visit.date_start - timedelta(hours=hours)) for hours in offsets]
+
+
+def first_reminder_at(db: Session, business: Business, visit: Visit) -> Optional[datetime]:
+    """The earliest reminder - the one the phone gets too."""
+    times = [when for _key, when in reminder_slots(db, business, visit) if when is not None]
+    return min(times) if times else None
 
 
 def reminder_still_due(db: Session, row: NotificationOutbox) -> bool:
@@ -83,6 +102,7 @@ def cancel_pending_reminders(
             NotificationOutbox.event_key != keep_key,
             NotificationOutbox.event_key != keep_key + TELEGRAM_KEY_SUFFIX,
             ~NotificationOutbox.event_key.startswith(keep_key + PUSH_KEY_MARK, autoescape=True),
+            ~NotificationOutbox.event_key.startswith(keep_key + OFFSET_KEY_MARK, autoescape=True),
         )
     return query.update(
         {NotificationOutbox.status: "cancelled", NotificationOutbox.updated_at: utcnow()},
@@ -185,28 +205,38 @@ def _ensure_email_reminder(db: Session, business: Business, visit: Visit, client
     if notification_preferences.enabled_channel(db, business.id) is None:
         cancel_pending_reminders(db, visit.id, channel="email")
         return False
-    when = reminder_at(visit, business, notification_preferences.reminder_time(db, business.id))
-    if visit.status != "planned" or not _reachable(db, business.id, client) or when is None or when <= utcnow():
+    now = utcnow()
+    slots = [(key, when) for key, when in reminder_slots(db, business, visit) if when is not None and when > now]
+    if visit.status != "planned" or not _reachable(db, business.id, client) or not slots:
         cancel_pending_reminders(db, visit.id, channel="email")
         cancel_pending_reminders(db, visit.id, channel="telegram")
         return False
-    key = reminder_event_key(visit)
-    existing = db.query(NotificationOutbox).filter(
-        NotificationOutbox.event_key.in_((key, key + TELEGRAM_KEY_SUFFIX))).all()
-    if existing:
-        # a visit moved back to an earlier time gets its cancelled reminders back
-        revived = False
-        for row in existing:
-            if row.status == "cancelled":
-                row.status = "pending"
-                row.scheduled_at = when
-                row.attempts = 0
-                row.last_error = None
-                row.updated_at = utcnow()
-                revived = True
-        return revived
-    _queue(db, business, visit, client, KIND_REMINDER, key, scheduled_at=when)
-    return True
+    wanted = {key for key, _when in slots} | {key + TELEGRAM_KEY_SUFFIX for key, _when in slots}
+    # R18: reminders of another setting (offsets changed or switched off) do not go out
+    db.query(NotificationOutbox).filter(
+        NotificationOutbox.visit_id == visit.id, NotificationOutbox.kind == KIND_REMINDER,
+        NotificationOutbox.status == "pending", NotificationOutbox.channel.in_(("email", "telegram")),
+        NotificationOutbox.event_key.notin_(wanted),
+    ).update({NotificationOutbox.status: "cancelled", NotificationOutbox.updated_at: now},
+             synchronize_session=False)
+    changed = False
+    for key, when in slots:
+        existing = db.query(NotificationOutbox).filter(
+            NotificationOutbox.event_key.in_((key, key + TELEGRAM_KEY_SUFFIX))).all()
+        if existing:
+            # a visit moved back to an earlier time gets its cancelled reminders back
+            for row in existing:
+                if row.status == "cancelled":
+                    row.status = "pending"
+                    row.scheduled_at = when
+                    row.attempts = 0
+                    row.last_error = None
+                    row.updated_at = now
+                    changed = True
+            continue
+        _queue(db, business, visit, client, KIND_REMINDER, key, scheduled_at=when)
+        changed = True
+    return changed
 
 
 def queue_booking_created(

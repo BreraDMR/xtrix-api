@@ -28,6 +28,7 @@ def _out(row: NotificationSettings) -> NotificationSettingsOut:
     return NotificationSettingsOut(
         channel=row.channel,
         reminder_time=row.reminder_time,
+        reminder_hours_before=row.reminder_hours_before or None,
         is_enabled=row.is_enabled,
         birthday_greetings_enabled=row.birthday_greetings_enabled,
         visit_followups_enabled=row.visit_followups_enabled,
@@ -83,6 +84,8 @@ def update_notification_settings(
 
     if "reminder_time" in fields:
         row.reminder_time = fields["reminder_time"]
+    if "reminder_hours_before" in fields:
+        row.reminder_hours_before = fields["reminder_hours_before"] or None
 
     for flag in notification_preferences.MESSAGE_SWITCHES:
         if flag in fields:

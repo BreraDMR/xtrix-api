@@ -56,6 +56,14 @@ def enabled_channel(db: Session, business_id: int) -> Optional[str]:
     return row.channel if channel_ready(row.channel) else None
 
 
+def reminder_offsets(db: Session, business_id: int) -> list[int]:
+    """R18: hours before the visit, largest first; empty - the one reminder the day before."""
+    from app.db.models.notification_settings import NotificationSettings
+    value = db.query(NotificationSettings.reminder_hours_before).filter(
+        NotificationSettings.business_id == business_id).scalar()
+    return sorted({int(h) for h in value or [] if isinstance(h, int) and 1 <= h <= 168}, reverse=True)[:3]
+
+
 def reminder_time(db: Session, business_id: int) -> str:
     row = get_settings(db, business_id)
     return row.reminder_time if row and row.reminder_time else DEFAULT_REMINDER_TIME
