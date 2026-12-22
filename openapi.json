@@ -1473,6 +1473,30 @@
             "title": "Late Cancel Window Hours",
             "type": "integer"
           },
+          "morning_digest_channel": {
+            "default": "email",
+            "description": "telegram falls back to e-mail for an owner without a linked chat",
+            "enum": [
+              "email",
+              "telegram"
+            ],
+            "title": "Morning Digest Channel",
+            "type": "string"
+          },
+          "morning_digest_enabled": {
+            "default": false,
+            "description": "Owners get a morning digest (R11)",
+            "title": "Morning Digest Enabled",
+            "type": "boolean"
+          },
+          "morning_digest_hour": {
+            "default": 8,
+            "description": "Hour of the salon's day the digest goes",
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Morning Digest Hour",
+            "type": "integer"
+          },
           "name": {
             "maxLength": 255,
             "minLength": 1,
@@ -1706,6 +1730,30 @@
             "maximum": 336.0,
             "minimum": 0.0,
             "title": "Late Cancel Window Hours",
+            "type": "integer"
+          },
+          "morning_digest_channel": {
+            "default": "email",
+            "description": "telegram falls back to e-mail for an owner without a linked chat",
+            "enum": [
+              "email",
+              "telegram"
+            ],
+            "title": "Morning Digest Channel",
+            "type": "string"
+          },
+          "morning_digest_enabled": {
+            "default": false,
+            "description": "Owners get a morning digest (R11)",
+            "title": "Morning Digest Enabled",
+            "type": "boolean"
+          },
+          "morning_digest_hour": {
+            "default": 8,
+            "description": "Hour of the salon's day the digest goes",
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Morning Digest Hour",
             "type": "integer"
           },
           "name": {
@@ -2014,6 +2062,45 @@
               }
             ],
             "title": "Late Cancel Window Hours"
+          },
+          "morning_digest_channel": {
+            "anyOf": [
+              {
+                "enum": [
+                  "email",
+                  "telegram"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Morning Digest Channel"
+          },
+          "morning_digest_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Morning Digest Enabled"
+          },
+          "morning_digest_hour": {
+            "anyOf": [
+              {
+                "maximum": 23.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Morning Digest Hour"
           },
           "name": {
             "anyOf": [
