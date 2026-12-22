@@ -127,6 +127,11 @@ class QuestionnaireBooleanField(QuestionnaireFieldBase):
     type: Literal["boolean"]
 
 
+class QuestionnaireSignatureField(QuestionnaireFieldBase):
+    """A drawn signature; the answer is a small PNG as a data URL."""
+    type: Literal["signature"]
+
+
 QuestionnaireField = Annotated[
     Union[
         QuestionnaireTextField,
@@ -134,6 +139,7 @@ QuestionnaireField = Annotated[
         QuestionnaireSingleChoiceField,
         QuestionnaireMultiChoiceField,
         QuestionnaireBooleanField,
+        QuestionnaireSignatureField,
     ],
     Field(discriminator="type"),
 ]

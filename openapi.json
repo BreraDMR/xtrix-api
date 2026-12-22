@@ -20178,6 +20178,7 @@
                   "boolean": "#/components/schemas/QuestionnaireBooleanField",
                   "long_text": "#/components/schemas/QuestionnaireLongTextField",
                   "multi_choice": "#/components/schemas/QuestionnaireMultiChoiceField",
+                  "signature": "#/components/schemas/QuestionnaireSignatureField",
                   "single_choice": "#/components/schemas/QuestionnaireSingleChoiceField",
                   "text": "#/components/schemas/QuestionnaireTextField"
                 },
@@ -20198,6 +20199,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/QuestionnaireBooleanField"
+                },
+                {
+                  "$ref": "#/components/schemas/QuestionnaireSignatureField"
                 }
               ]
             },
@@ -20409,6 +20413,7 @@
                   "boolean": "#/components/schemas/QuestionnaireBooleanField",
                   "long_text": "#/components/schemas/QuestionnaireLongTextField",
                   "multi_choice": "#/components/schemas/QuestionnaireMultiChoiceField",
+                  "signature": "#/components/schemas/QuestionnaireSignatureField",
                   "single_choice": "#/components/schemas/QuestionnaireSingleChoiceField",
                   "text": "#/components/schemas/QuestionnaireTextField"
                 },
@@ -20429,6 +20434,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/QuestionnaireBooleanField"
+                },
+                {
+                  "$ref": "#/components/schemas/QuestionnaireSignatureField"
                 }
               ]
             },
@@ -20631,6 +20639,53 @@
         "title": "QuestionnairePublish",
         "type": "object"
       },
+      "QuestionnaireSignatureField": {
+        "additionalProperties": false,
+        "description": "A drawn signature; the answer is a small PNG as a data URL.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "key": {
+            "description": "Stable key used in answers; lowercase letters, digits and underscores",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "required": {
+            "default": false,
+            "title": "Required",
+            "type": "boolean"
+          },
+          "type": {
+            "const": "signature",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "type"
+        ],
+        "title": "QuestionnaireSignatureField",
+        "type": "object"
+      },
       "QuestionnaireSingleChoiceField": {
         "additionalProperties": false,
         "properties": {
@@ -20728,6 +20783,7 @@
                   "boolean": "#/components/schemas/QuestionnaireBooleanField",
                   "long_text": "#/components/schemas/QuestionnaireLongTextField",
                   "multi_choice": "#/components/schemas/QuestionnaireMultiChoiceField",
+                  "signature": "#/components/schemas/QuestionnaireSignatureField",
                   "single_choice": "#/components/schemas/QuestionnaireSingleChoiceField",
                   "text": "#/components/schemas/QuestionnaireTextField"
                 },
@@ -20748,6 +20804,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/QuestionnaireBooleanField"
+                },
+                {
+                  "$ref": "#/components/schemas/QuestionnaireSignatureField"
                 }
               ]
             },
@@ -20789,6 +20848,7 @@
                   "boolean": "#/components/schemas/QuestionnaireBooleanField",
                   "long_text": "#/components/schemas/QuestionnaireLongTextField",
                   "multi_choice": "#/components/schemas/QuestionnaireMultiChoiceField",
+                  "signature": "#/components/schemas/QuestionnaireSignatureField",
                   "single_choice": "#/components/schemas/QuestionnaireSingleChoiceField",
                   "text": "#/components/schemas/QuestionnaireTextField"
                 },
@@ -20809,6 +20869,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/QuestionnaireBooleanField"
+                },
+                {
+                  "$ref": "#/components/schemas/QuestionnaireSignatureField"
                 }
               ]
             },
@@ -20886,6 +20949,7 @@
                       "boolean": "#/components/schemas/QuestionnaireBooleanField",
                       "long_text": "#/components/schemas/QuestionnaireLongTextField",
                       "multi_choice": "#/components/schemas/QuestionnaireMultiChoiceField",
+                      "signature": "#/components/schemas/QuestionnaireSignatureField",
                       "single_choice": "#/components/schemas/QuestionnaireSingleChoiceField",
                       "text": "#/components/schemas/QuestionnaireTextField"
                     },
@@ -20906,6 +20970,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/QuestionnaireBooleanField"
+                    },
+                    {
+                      "$ref": "#/components/schemas/QuestionnaireSignatureField"
                     }
                   ]
                 },
@@ -21038,6 +21105,7 @@
                   "boolean": "#/components/schemas/QuestionnaireBooleanField",
                   "long_text": "#/components/schemas/QuestionnaireLongTextField",
                   "multi_choice": "#/components/schemas/QuestionnaireMultiChoiceField",
+                  "signature": "#/components/schemas/QuestionnaireSignatureField",
                   "single_choice": "#/components/schemas/QuestionnaireSingleChoiceField",
                   "text": "#/components/schemas/QuestionnaireTextField"
                 },
@@ -21058,6 +21126,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/QuestionnaireBooleanField"
+                },
+                {
+                  "$ref": "#/components/schemas/QuestionnaireSignatureField"
                 }
               ]
             },
