@@ -31,7 +31,8 @@ def matching_client_ids(db: Session, business_id: int, filters: dict,
     if filters.get("tag"):
         ids &= client_tags.clients_with(db, business_id, filters["tag"])
     if filters.get("segment"):
-        ids &= client_segments.members_by_segment(db, business_id, None)[filters["segment"]]
+        ids &= client_segments.members_by_segment(db, business_id, None,
+                                                  with_debts=filters["segment"] == "debtors")[filters["segment"]]
     if not ids:
         return set()
     clients, _total = crud_client.list_clients(

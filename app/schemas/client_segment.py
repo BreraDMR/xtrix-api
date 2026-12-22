@@ -7,7 +7,8 @@ from app.schemas.datetimes import UtcDatetime
 
 from app.api.core.client_segments import SEGMENTS
 
-ClientSegmentKey = Literal["new", "returning", "lost", "sleeping", "no_next_visit", "birthday_week", "vip", "no_show"]
+ClientSegmentKey = Literal["new", "returning", "lost", "sleeping", "no_next_visit", "birthday_week", "vip", "no_show",
+                           "debtors"]
 assert get_args(ClientSegmentKey) == SEGMENTS
 
 
