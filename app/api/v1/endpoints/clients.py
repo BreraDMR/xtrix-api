@@ -337,6 +337,7 @@ def list_clients(
         include_deleted = False
         include_archived = False
     pagination = PaginationParams(page=page, per_page=per_page)
+    search_contacts, sort_by, sort_order = _contact_safe_query(db, current_user, phone, sort_by, sort_order, locale)
     clients, total = crud_client.list_clients(
         db,
         **filtered_client_scope(db, current_user, field_id=field_id, field_value=field_value, tag=tag,
@@ -348,6 +349,7 @@ def list_clients(
         attendance=attendance,
         sort_by=sort_by,
         sort_order=sort_order,
+        search_contacts=search_contacts,
         pagination=pagination,
         include_deleted=include_deleted,
         include_archived=include_archived,
@@ -381,6 +383,8 @@ def search_client_global(
 ):
     from app.api.core.permissions import can_edit_clients
     if not can_edit_clients(current_user, db):
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    if (phone or email) and contacts_hidden(db, current_user):
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     if not phone and not email and not (name and birth_date):
         raise HTTPException(
@@ -540,14 +544,30 @@ def update_client(
     )
     logger.info(f"Client updated successfully: id={result.id}")
     return result.model_dump() if hasattr(result, 'model_dump') else result
+_CONTACT_SORTS = {"contact_phone", "contact_email"}
+
+
+def _contact_safe_query(db, current_user, phone, sort_by, sort_order, locale):
+    """With hidden contacts (I1) they are no search key and no sort order: a known number must not
+    tell whose it is. Gives (search_contacts, sort_by, sort_order)."""
+    if not contacts_hidden(db, current_user):
+        return True, sort_by, sort_order
+    if phone:
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    if sort_by in _CONTACT_SORTS:
+        return False, "id", "asc"
+    return False, sort_by, sort_order
+
+
 def _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_order, field_id=None, field_value=None,
                     locale="en", tag=None, segment=None):
     # same rows as GET /clients/ with the same filters, just every page at once
+    search_contacts, sort_by, sort_order = _contact_safe_query(db, current_user, phone, sort_by, sort_order, locale)
     scope = filtered_client_scope(db, current_user, field_id=field_id, field_value=field_value, tag=tag,
                                   segment=segment, locale=locale)
     clients, _total = crud_client.list_clients(
         db, **scope, phone=phone, name=name, search=q,
-        gender=gender, sort_by=sort_by, sort_order=sort_order,
+        gender=gender, sort_by=sort_by, sort_order=sort_order, search_contacts=search_contacts,
     )
     return clients
 @router.get("/export/csv", dependencies=[Depends(require_section("export"))])
