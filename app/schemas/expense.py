@@ -75,6 +75,11 @@ class ProfitDay(BaseModel):
     product_sales: Optional[float] = Field(None, description="Products sold, not part of revenue but counted in the profit")
     expenses: Optional[float] = None
     profit: Optional[float] = None
+class MaterialsCostSlice(BaseModel):
+    currency: Optional[str] = None
+    amount: float
+
+
 class ProfitReportResponse(BaseModel):
     value_basis: Literal["quoted_service_price"] = "quoted_service_price"
     currency: Optional[str] = None
@@ -88,5 +93,8 @@ class ProfitReportResponse(BaseModel):
     profit_margin: Optional[float] = Field(None, description="Profit as a percent of revenue and product sales, 0 when there are none")
     expenses_by_category: List[ExpenseCategoryTotal]
     daily: List[ProfitDay]
+    materials_cost: List[MaterialsCostSlice] = Field(default_factory=list, description=(
+        "R6: materials used up on completed visits at the products' prices, per currency; shown next to the "
+        "profit, not taken off it - buying the stock is already an expense"))
 from app.schemas.expense_category import ExpenseCategoryOut
 ExpenseOut.model_rebuild()

@@ -227,7 +227,7 @@ def get_profit_report(
     locale: str = Depends(deps.get_locale),
 ):
     from datetime import datetime, timedelta
-    from app.api.core.expense_reports import get_profit_projection
+    from app.api.core.expense_reports import get_profit_projection, materials_cost
     business_id = _finance_business_id(current_user, db, locale)
     if not date_from or not date_to:
         now = utcnow()
@@ -237,7 +237,9 @@ def get_profit_report(
         else:
             date_to = datetime(now.year, now.month + 1, 1) - timedelta(microseconds=1)
     return {"period": {"from": date_from, "to": date_to},
-            **get_profit_projection(db, business_id, date_from, date_to)}
+            **get_profit_projection(db, business_id, date_from, date_to),
+            # a side figure (R6), outside the one-statement projection the archives rely on
+            'materials_cost': materials_cost(db, business_id, date_from, date_to)}
 @router.get("/reports/expenses-by-category", response_model=List[ExpenseCategoryTotal])
 def get_expenses_by_category(
     date_from: Optional[UtcDatetime] = Query(None),
