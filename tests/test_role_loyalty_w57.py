@@ -1,6 +1,7 @@
 """W57: the "campaigns" section of a role lets a staff member keep the salon's loyalty program and promo codes.
 
 "edit" creates and changes the program, its levels, promotions and promo codes; "view" lists the promo codes.
+Loyalty is money (the router asks for "money: view"), so the role needs that too.
 Staff without a role and roles without the section keep the old rule - these are the owner's. Applying a code
 to a visit stays open to staff as before.
 """
@@ -66,7 +67,7 @@ def _keeps_everything(client, t, h):
 
 def test_campaigns_edit_keeps_loyalty_and_promo_codes(client, world):
     a, b = world
-    _custom(client, a, campaigns="edit")
+    _custom(client, a, campaigns="edit", money="view")
     assert set(_keeps_everything(client, a, a["eh"])) <= {200, 201}
     listed = _ok(client.get("/loyalty/promo-codes", headers=a["eh"]))
     assert [c["code"] for c in listed] == ["W57"]
@@ -88,16 +89,18 @@ def test_the_ready_admin_role_keeps_them_too(client, world):
 def test_campaigns_view_lists_codes_but_changes_nothing(client, world):
     a, _ = world
     _ok(client.post("/loyalty/promo-codes", json={"code": "OWNER", "percent": "5"}, headers=a["headers"]))
-    _custom(client, a, campaigns="view")
+    _custom(client, a, campaigns="view", money="view")
     assert [c["code"] for c in _ok(client.get("/loyalty/promo-codes", headers=a["eh"]))] == ["OWNER"]
     assert client.put("/loyalty/program", json={"cashback_percent": 9}, headers=a["eh"]).status_code == 403
     assert client.post("/loyalty/promo-codes", json={"code": "MINE", "percent": "5"}, headers=a["eh"]).status_code == 403
 
 
-@pytest.mark.parametrize("who", ["no-role", "master", "accountant"])
+@pytest.mark.parametrize("who", ["no-role", "master", "accountant", "campaigns-without-money"])
 def test_others_keep_the_old_rule(client, world, who):
     a, _ = world
-    if who != "no-role":
+    if who == "campaigns-without-money":
+        _custom(client, a, campaigns="edit")
+    elif who != "no-role":
         _role(client, a, who)
     assert _keeps_everything(client, a, a["eh"]) == [403]
     assert client.get("/loyalty/promo-codes", headers=a["eh"]).status_code == 403
