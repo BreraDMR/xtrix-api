@@ -139,7 +139,8 @@ def test_too_big_for_an_attachment_sends_a_note_instead(client, db, world, monke
     assert auto_export.run(db, now=NOW) == 1
     [message] = transport.sent
     assert message.attachments == ()
-    assert "Settings" in message.text
+    # the "download it in Xtrix" note, in the owner's language (ru when none is set)
+    assert message.text in {texts[2].format(salon="Autoa Salon") for texts in auto_export.TEXTS.values()}
 
 
 def test_failed_delivery_is_tried_again_next_round(client, db, world, monkeypatch):
