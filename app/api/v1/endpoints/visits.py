@@ -206,6 +206,8 @@ def visits_list(
     include_archived: bool = Query(False, description="Include archived visits"),
     unpaid: bool = Query(False, description="Only completed visits that are not fully paid (R2); "
                                             "needs the right to see money"),
+    confirmed: Optional[bool] = Query(None, description="Only planned visits the client has (true) or has not "
+                                                        "(false) confirmed by link or button - who to call (W40)"),
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
     locale: str = Depends(deps.get_locale),
@@ -228,6 +230,7 @@ def visits_list(
     visits, total = crud_visit.list_visits(
         db,
         visit_ids=visit_ids,
+        client_confirmed=confirmed,
         client_id=client_id,
         specialist_id=specialist_id,
         business_id=business_id,  
