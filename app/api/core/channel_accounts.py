@@ -201,8 +201,27 @@ def transport_of(row: BusinessChannelAccount, business_name: str) -> Notificatio
     return None
 
 
+def _business_transport(db: Session, business_id: int) -> NotificationTransport | None:
+    """C11: the salon's bot answering for the owner's account, once the owner accepted the connection."""
+    if settings.pilot_mode_enabled:
+        return None
+    from app.api.core import salon_telegram
+    row = salon_telegram.working_bot(db, business_id)
+    business = salon_telegram.business_of(row) if row else None
+    if row is None or not business or business.get("status") != "active" or not business.get("can_reply"):
+        return None
+    try:
+        token = credentials_of(row)["bot_token"]
+    except ChannelKeysUnavailable:
+        logger.error("Channel account %s of business %s can't be opened", row.id, business_id)
+        return None
+    return TelegramBotTransport(token, name="salon_tg_business", business_connection_id=business["connection_id"])
+
+
 def salon_transport(db: Session, business_id: int, channel: str) -> NotificationTransport | None:
     """The salon's verified account for this channel; None - the platform sends as before."""
+    if channel == "tg_business":
+        return _business_transport(db, business_id)
     if channel not in SALON_SENT_CHANNELS:
         return None
     # the pilot sends no SMS or WhatsApp at all, whoever's keys they would use

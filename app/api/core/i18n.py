@@ -2117,6 +2117,13 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Nie znaleziono notatki",
         "de": "Notiz nicht gefunden",
     },
+    "telegram_business_not_pending": {
+        "en": "There is no Telegram Business connection waiting for approval",
+        "ru": "Нет подключения Telegram Business, ожидающего подтверждения",
+        "cs": "Žádné připojení Telegram Business nečeká na schválení",
+        "pl": "Brak połączenia Telegram Business oczekującego na zatwierdzenie",
+        "de": "Keine Telegram-Business-Verbindung wartet auf Bestätigung",
+    },
     "whatsapp_templates_twilio_only": {
         "en": "WhatsApp templates are set on a WhatsApp account through Twilio",
         "ru": "Шаблоны WhatsApp задаются у подключения WhatsApp через Twilio",

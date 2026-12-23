@@ -21,7 +21,7 @@ from app.api.core.logger import mask_email, mask_phone
 
 logger = logging.getLogger(__name__)
 
-Channel = Literal["email", "sms", "whatsapp", "push", "telegram", "instagram"]
+Channel = Literal["email", "sms", "whatsapp", "push", "telegram", "instagram", "tg_business"]
 EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 TELEGRAM_API_URL = "https://api.telegram.org"
 # C12: Instagram API with Instagram Login (graph.instagram.com), one pinned version
@@ -107,6 +107,8 @@ CHANNEL_CAPABILITIES: dict[str, ChannelCapabilities] = {
     "telegram": ChannelCapabilities(False, None, False, 4096),
     # C12: only an answer, and only within a day of the client's last message; 1000 characters per message
     "instagram": ChannelCapabilities(False, 24, False, 1000),
+    # C11: the salon's bot answering for the owner's own account (Telegram Business), chats active in the last day
+    "tg_business": ChannelCapabilities(False, 24, False, 4096),
     "push": ChannelCapabilities(True, None, False, 178),
 }
 
@@ -364,13 +366,16 @@ class TelegramBotTransport:
 
     name = "telegram"
 
-    def __init__(self, token: str | None = None, name: str | None = None) -> None:
+    def __init__(self, token: str | None = None, name: str | None = None,
+                 business_connection_id: str | None = None) -> None:
         self._token = token
+        # C11: with a connection the bot writes as the owner's own account (Telegram Business)
+        self._business = business_connection_id
         if name:
             self.name = name
 
     def send(self, message: OutboundMessage) -> DeliveryResult:
-        if message.channel != "telegram":
+        if message.channel != ("tg_business" if self._business else "telegram"):
             return DeliveryResult("skipped", self.name, error="unsupported_channel")
         token = self._token or settings.telegram_bot_token.get_secret_value()
         if not token:
@@ -382,6 +387,8 @@ class TelegramBotTransport:
         try:
             # the token is part of the URL: never log the URL or the exception text
             outgoing: dict = {"chat_id": chat_id, "text": message.text}
+            if self._business:
+                outgoing["business_connection_id"] = self._business
             buttons = (message.data or {}).get("buttons")
             if buttons:
                 # a button either opens a link or comes back to the bot as a press

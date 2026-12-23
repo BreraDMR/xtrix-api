@@ -76,4 +76,4 @@ def test_a_started_visit_is_not_confirmed(client, db, live, salon):  # noqa: F81
 def test_the_bot_listens_to_button_presses(client, db, live, salon):  # noqa: F811
     _bot(client, salon)
     hook = [body for url, body in live if url.endswith("/setWebhook")][-1]
-    assert hook["allowed_updates"] == ["message", "callback_query"]
+    assert hook["allowed_updates"][:2] == ["message", "callback_query"]  # C11 adds the Telegram Business updates

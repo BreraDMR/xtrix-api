@@ -8,12 +8,26 @@ owner's personal chats: the AI administrator never takes them. Telegram is never
 """
 from datetime import timedelta
 
+import pytest
+import requests
+
 from app.db.models.business_feature import BusinessFeature
 from app.db.models.conversation import Conversation, ConversationMessage
 from tests.test_salon_telegram_bot import _ok, _verified_bot, salon, telegram  # noqa: F401
 
 OWNER_TG = 777000111
 CLIENT_TG = 555000222
+
+
+@pytest.fixture(autouse=True)
+def sent_message_ids(telegram, monkeypatch):  # noqa: F811
+    """Telegram answers sendMessage with the message it sent."""
+    def post(url, json=None, timeout=None, **kwargs):
+        response = telegram.post(url, json=json, timeout=timeout, **kwargs)
+        if url.endswith("/sendMessage"):
+            response.body = {"ok": True, "result": {"message_id": 42}}
+        return response
+    monkeypatch.setattr(requests, "post", post)
 
 
 def _update(client, account_id, secret, update):
