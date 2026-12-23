@@ -248,6 +248,11 @@ class QuestionnaireTokenOut(BaseModel):
     expires_at: UtcDatetime
 
 
+class QuestionnaireAvailabilityOut(BaseModel):
+    available: bool = Field(description="The visit's service has a published questionnaire, a link can be issued")
+    version: Optional[int] = Field(None, description="Version a link issued now would carry")
+
+
 class QuestionnaireAnswersIn(InputModel):
     model_config = ConfigDict(extra="forbid")
 
