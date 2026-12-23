@@ -175,12 +175,17 @@ def prepare_visit_export_data(visits: List[Any]) -> List[Dict[str, Any]]:
         export_data.append({
             'ID': data.get('id'),
             'Client ID': data.get('client_id'),
+            'Client Name': data.get('client_name'),
             'Specialist ID': data.get('specialist_id'),
+            'Specialist Name': data.get('specialist_name'),
             'Service ID': data.get('service_id'),
+            'Service Name': data.get('service_name'),
             'Date Start': data.get('date_start'),
             'Date End': data.get('date_end'),
             'Status': data.get('status'),
             'Price': data.get('price'),
+            # hidden with the price for those who don't see money
+            'Payment Method': data.get('payment_method'),
             'Notes': data.get('note') or data.get('notes'),
             'Created At': data.get('created_at'),
         })

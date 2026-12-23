@@ -381,6 +381,11 @@ def _build_breaks(start: Optional[str], end: Optional[str]):
     if start and end:
         return [( _parse_time(start), _parse_time(end))]
     return []
+def _export_rows(visits, include_financials: bool) -> list:
+    # through VisitOut either way: the names (client, master) live on the relations, not the visit's columns
+    return [_visit_response(VisitOut.model_validate(v), include_financials) for v in visits]
+
+
 def _export_visits(db, current_user, locale, *, client_id, specialist_id, date_from, date_to, **filters):
     # same rows as GET /visits/ with the same filters, just every page at once
     specialist_id, business_id = _visit_list_scope(db, current_user, specialist_id, client_id,
@@ -411,7 +416,7 @@ def export_visits_csv(
                             date_from=date_from, date_to=date_to, search=q, status=status,
                             sort_by=sort_by, sort_order=sort_order)
     include_financials = can_view_financials(current_user, db)
-    export_data = prepare_visit_export_data([_visit_response(v, include_financials) for v in visits])
+    export_data = prepare_visit_export_data(_export_rows(visits, include_financials))
     return export_to_csv(export_data, filename="visits_export.csv")
 @router.get("/export/excel", dependencies=[Depends(require_section("export"))])
 @limiter.limit(EXPORT_LIMIT)
@@ -434,7 +439,7 @@ def export_visits_excel(
                             date_from=date_from, date_to=date_to, search=q, status=status,
                             sort_by=sort_by, sort_order=sort_order)
     include_financials = can_view_financials(current_user, db)
-    export_data = prepare_visit_export_data([_visit_response(v, include_financials) for v in visits])
+    export_data = prepare_visit_export_data(_export_rows(visits, include_financials))
     return export_to_excel(export_data, filename="visits_export.xlsx", sheet_name="Visits")
 
 @router.get("/{visit_id}", response_model=VisitOut)
