@@ -25,7 +25,7 @@ def test_answers_without_consent_are_refused_and_not_stored(client, db, make_use
     for extra in ({}, {"health_consent": False}):
         response = client.post(URL, json={"answers": ANSWERS, **extra}, headers=guest)
         assert response.status_code == 422, response.text
-        assert response.json()["detail"]["code"] == "questionnaire_consent_required"
+        assert response.json()["error"]["detail"]["code"] == "questionnaire_consent_required"
 
     assert db.query(QuestionnaireResponse).filter_by(visit_id=salon["visit"]["id"]).count() == 0
     assert db.query(BusinessAuditEvent).filter(
