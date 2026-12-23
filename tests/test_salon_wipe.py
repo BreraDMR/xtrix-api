@@ -1,9 +1,9 @@
-"""R16: a salon its owner deleted (R12) loses its people's personal data when the 90 days are over.
+"""R16: a salon that left loses its people's personal data - since 23.12 only when its owner asks in writing.
 
-Decision 22.11: a salon that left is deleted after 90 days, finance is kept 10 years. So the job that marks
-the salon deleted also forgets its clients the way R15 does for one client (cards anonymised unless another
-salon serves them too), removes chats with leads, questionnaires and the files; visits and money stay.
-A salon deleted by an admin is not wiped by the job. The salon export carries the files too.
+Decision 23.12: after 90 days the salon is archived, not erased; nothing in the schedule destroys data. An erasure
+is run by hand (scripts/erase_salon.py) and forgets the clients the way R15 does for one client (cards anonymised
+unless another salon serves them too), removes chats with leads, questionnaires and the files; visits and money
+stay (finance is kept 10 years). The salon export carries the files too.
 """
 import io
 import zipfile
@@ -51,12 +51,32 @@ def test_the_salon_export_carries_the_files(client, world):
     assert archive.read(f"files/visit_photos/{a['visit']['id']}-after.jpg") == b"\xff\xd8\xff after"
 
 
-def test_the_job_forgets_the_salons_people_and_keeps_the_money(client, world, db):
-    a, b = world
-    bid, cid = a["business"]["id"], a["client"]["id"]
+def test_the_job_archives_the_salon_and_keeps_everything(client, world, db):
+    a, _ = world
+    bid = a["business"]["id"]
     assert client.post("/businesses/me/deletion", json={"confirm_name": "Wpa Salon"},
                        headers=a["headers"]).status_code == 200
     assert salon_exit.run(db, utcnow() + timedelta(days=91)) == 1
+    db.expire_all()
+    assert db.get(Business, bid).deleted_at is not None
+    assert db.get(Client, a["client"]["id"]).full_name == "Wpa Klientka"
+    assert db.query(ClientNote).filter_by(business_id=bid).count() == 1
+    assert db.query(VisitPhoto).filter_by(business_id=bid).count() == 1
+    assert db.query(Conversation).filter_by(business_id=bid).count() == 1
+    assert a["photo_path"].exists()
+
+
+@pytest.mark.parametrize("archived", [False, True])
+def test_an_erasure_on_request_forgets_the_people_and_keeps_the_money(client, world, db, archived):
+    a, b = world
+    bid, cid = a["business"]["id"], a["client"]["id"]
+    if archived:
+        client.post("/businesses/me/deletion", json={"confirm_name": "Wpa Salon"}, headers=a["headers"])
+        assert salon_exit.run(db, utcnow() + timedelta(days=91)) == 1
+    with pytest.raises(ValueError):
+        salon_exit.erase_now(db, bid, "Wpb Salon")
+    assert db.get(Client, cid).full_name == "Wpa Klientka"
+    assert salon_exit.erase_now(db, bid, "Wpa Salon") == 1
     db.expire_all()
     assert db.get(Business, bid).deleted_at is not None
     person = db.get(Client, cid)
