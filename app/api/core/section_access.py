@@ -24,6 +24,28 @@ def staff_allows(db: Session, user: User, section: str, level: str) -> bool:
     return roles.allows(roles.normalize(dict(role.sections or {})), section, level)
 
 
+def reports_business_id(db: Session, user: User) -> Optional[int]:
+    """The salon whose reports a staff member reads through their role (W54): "reports" at view or above.
+    None for anyone else - they keep their old scope (their own numbers)."""
+    staff = get_staff_record(db, user)
+    if staff is None or not getattr(staff, "role_ref", None):
+        return None
+    business_id = staff_business_id(db, staff)
+    role = roles.resolve(db, staff.role_ref, business_id)
+    if role is None or not roles.allows(roles.normalize(dict(role.sections or {})), "reports", "view"):
+        return None
+    return business_id
+
+
+def reports_reader(db: Session = Depends(deps.get_db), current_user: User = Depends(deps.get_current_user),
+                   locale: str = Depends(deps.get_locale)) -> User:
+    """A dependency for the salon-wide reports that were the owner's: owners and admins as before, or a staff
+    member whose role gives "reports" (W54). Everyone else - the old 403."""
+    if current_user.role in ("admin", "business_owner") or reports_business_id(db, current_user):
+        return current_user
+    raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+
+
 def require_section(section: str, level: str = "view", write_level: Optional[str] = None):
     """A dependency: the section at `level` for reads, at `write_level` (if given) for other methods."""
     def gate(request: Request, db: Session = Depends(deps.get_db),
