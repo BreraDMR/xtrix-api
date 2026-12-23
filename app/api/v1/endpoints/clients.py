@@ -104,8 +104,11 @@ def create_client(
         })
     if client.language is None:
         from app.api.core.client_language import default_client_language
+        phones = [c for c in client.contacts or [] if c.kind == "phone"]
+        phone = client.contact_phone or next(
+            (c.value for c in sorted(phones, key=lambda c: not c.is_primary)), None)
         client = client.model_copy(update={
-            "language": default_client_language(db, business_id, current_user, locale)})
+            "language": default_client_language(db, business_id, current_user, locale, phone=phone)})
     result = crud_client.create_client_for(
         db=db,
         client_in=client,
