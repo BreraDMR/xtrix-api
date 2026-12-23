@@ -25,7 +25,7 @@ from typing import Callable, Optional
 
 from app.api.core import delivery_alerts, expo_receipts, finance_tasks, import_service, notification_scheduler, notification_tasks
 from app.api.core import notification_templates, notification_worker, released_slot_queue
-from app.api.core import subscription_tasks, visitor_proof_mail
+from app.api.core import channel_chain, subscription_tasks, visitor_proof_mail
 from app.api.core.clock import utcnow
 from app.api.core.logger import logger
 from app.db.session import SessionLocal
@@ -53,6 +53,8 @@ FREQUENT: dict[str, Callable[[], object]] = {
     "delivery_alerts": delivery_alerts.run_scheduled,
     # W19: what Apple and Google did with the pushes Expo took
     "expo_receipts": expo_receipts.run_scheduled,
+    # C4: visit messages that reached nobody go on to the salon's next channel
+    "channel_chain": channel_chain.run_scheduled,
 }
 DAILY: dict[str, Callable[[], object]] = {
     "birthdays": lambda: notification_tasks.send_birthday_greetings(CHANNEL),

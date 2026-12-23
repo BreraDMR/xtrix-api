@@ -81,10 +81,13 @@ def _chain(client, salon, channels, enabled=True):
 
 
 def _visit(client, db, salon, email=None):
-    payload = {"full_name": "Jana Nová", "phone": PHONE, **({"contact_email": email} if email else {})}
+    # a new client each time: same phone would be the same card
+    phone = PHONE[:-1] + str(db.query(Visit).count())
+    payload = {"full_name": "Jana Nová", "contact_phone": phone, **({"contact_email": email} if email else {})}
     r = client.post("/clients/", json=payload, headers=salon["headers"])
     assert r.status_code in (200, 201), r.text
-    start = utcnow() + timedelta(days=3)
+    # one specialist, so every visit gets its own hour
+    start = utcnow() + timedelta(days=3, hours=db.query(Visit).count())
     visit = Visit(business_id=salon["business_id"], client_id=r.json()["id"], specialist_id=salon["owner"].id,
                   date_start=start, date_end=start + timedelta(hours=1), status="planned", price=500)
     db.add(visit)
@@ -126,7 +129,7 @@ def test_a_client_without_email_gets_the_first_channel_of_the_chain(client, db, 
     _chain(client, salon, ["whatsapp", "sms"])
     visit = _visit(client, db, salon)
     rows = _rows(db, visit)
-    assert list(rows) == [":chain:whatsapp"] and rows[":chain:whatsapp"].recipient == PHONE
+    assert list(rows) == [":chain:whatsapp"] and rows[":chain:whatsapp"].recipient == PHONE[:-1] + "0"
     reminders = _rows(db, visit, kind="booking_reminder")
     assert reminders and all(row.channel == "whatsapp" for row in reminders.values())
 
@@ -155,7 +158,7 @@ def test_a_failed_email_goes_on_and_a_silent_whatsapp_too(client, db, live, salo
     whatsapp.sent_at = utcnow() - timedelta(minutes=16)
     db.commit()
     assert _advance(db) == 1
-    assert _rows(db, visit)[":chain:sms"].recipient == PHONE
+    assert _rows(db, visit)[":chain:sms"].recipient == PHONE[:-1] + "0"
 
 
 def test_reached_or_cancelled_messages_stay_where_they_are(client, db, live, salon):

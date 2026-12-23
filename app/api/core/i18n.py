@@ -2117,6 +2117,13 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Nie znaleziono notatki",
         "de": "Notiz nicht gefunden",
     },
+    "channel_chain_account_missing": {
+        "en": "Connect and verify the salon's account for this channel first",
+        "ru": "Сначала подключите и проверьте аккаунт салона для этого канала",
+        "cs": "Nejdřív připojte a ověřte účet salonu pro tento kanál",
+        "pl": "Najpierw podłącz i zweryfikuj konto salonu dla tego kanału",
+        "de": "Verbinden und prüfen Sie zuerst das Konto des Salons für diesen Kanal",
+    },
     "whatsapp_templates_twilio_only": {
         "en": "WhatsApp templates are set on a WhatsApp account through Twilio",
         "ru": "Шаблоны WhatsApp задаются у подключения WhatsApp через Twilio",

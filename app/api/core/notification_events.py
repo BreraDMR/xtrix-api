@@ -26,6 +26,8 @@ KIND_REMINDER = "booking_reminder"
 PUSH_KEY_MARK = ":push:"
 # the copy of a visit message for the client's chat with the salon's bot (C2): the email key plus this
 TELEGRAM_KEY_SUFFIX = ":tg"
+# C4: a visit message handed on to the salon's WhatsApp / SMS - the message key plus this and the channel
+CHAIN_KEY_MARK = ":chain:"
 # messages about changes the staff made in the CRM carry this source and their own salon switch
 SOURCE_CRM = "crm"
 CRM_SWITCH = "crm_visit_messages_enabled"
@@ -103,6 +105,7 @@ def cancel_pending_reminders(
             NotificationOutbox.event_key != keep_key + TELEGRAM_KEY_SUFFIX,
             ~NotificationOutbox.event_key.startswith(keep_key + PUSH_KEY_MARK, autoescape=True),
             ~NotificationOutbox.event_key.startswith(keep_key + OFFSET_KEY_MARK, autoescape=True),
+            ~NotificationOutbox.event_key.startswith(keep_key + CHAIN_KEY_MARK, autoescape=True),
         )
     return query.update(
         {NotificationOutbox.status: "cancelled", NotificationOutbox.updated_at: utcnow()},
@@ -173,6 +176,12 @@ def _queue(
             payload=_payload(business, visit, client, source),
             scheduled_at=scheduled_at,
         )
+    if not email and chat_id is None:
+        # C4: neither e-mail nor the bot - the first channel of the salon's chain, if it has one
+        from app.api.core import channel_chain
+        channel_chain.start(db, business_id=business.id, visit_id=visit.id, client=client, kind=kind,
+                            event_key=event_key, payload=_payload(business, visit, client, source),
+                            scheduled_at=scheduled_at)
 
 
 def _telegram_chat(db: Session, business_id: int, client: Optional[Client]) -> Optional[int]:
@@ -184,7 +193,10 @@ def _telegram_chat(db: Session, business_id: int, client: Optional[Client]) -> O
 
 
 def _reachable(db: Session, business_id: int, client: Optional[Client]) -> bool:
-    return bool(_contact_email(client)) or _telegram_chat(db, business_id, client) is not None
+    if _contact_email(client) or _telegram_chat(db, business_id, client) is not None:
+        return True
+    from app.api.core import channel_chain
+    return channel_chain.can_reach(db, business_id, client)
 
 
 def ensure_reminder(
@@ -208,21 +220,25 @@ def _ensure_email_reminder(db: Session, business: Business, visit: Visit, client
     now = utcnow()
     slots = [(key, when) for key, when in reminder_slots(db, business, visit) if when is not None and when > now]
     if visit.status != "planned" or not _reachable(db, business.id, client) or not slots:
-        cancel_pending_reminders(db, visit.id, channel="email")
-        cancel_pending_reminders(db, visit.id, channel="telegram")
+        for channel in ("email", "telegram", "whatsapp", "sms"):
+            cancel_pending_reminders(db, visit.id, channel=channel)
         return False
-    wanted = {key for key, _when in slots} | {key + TELEGRAM_KEY_SUFFIX for key, _when in slots}
+    from app.api.core.channel_chain import CHANNELS as CHAIN_CHANNELS
+    wanted = ({key for key, _when in slots} | {key + TELEGRAM_KEY_SUFFIX for key, _when in slots}
+              | {key + CHAIN_KEY_MARK + channel for key, _when in slots for channel in CHAIN_CHANNELS})
     # R18: reminders of another setting (offsets changed or switched off) do not go out
     db.query(NotificationOutbox).filter(
         NotificationOutbox.visit_id == visit.id, NotificationOutbox.kind == KIND_REMINDER,
-        NotificationOutbox.status == "pending", NotificationOutbox.channel.in_(("email", "telegram")),
+        NotificationOutbox.status == "pending",
+        NotificationOutbox.channel.in_(("email", "telegram") + CHAIN_CHANNELS),
         NotificationOutbox.event_key.notin_(wanted),
     ).update({NotificationOutbox.status: "cancelled", NotificationOutbox.updated_at: now},
              synchronize_session=False)
     changed = False
     for key, when in slots:
         existing = db.query(NotificationOutbox).filter(
-            NotificationOutbox.event_key.in_((key, key + TELEGRAM_KEY_SUFFIX))).all()
+            NotificationOutbox.event_key.in_((key, key + TELEGRAM_KEY_SUFFIX)
+                                             + tuple(key + CHAIN_KEY_MARK + channel for channel in CHAIN_CHANNELS))).all()
         if existing:
             # a visit moved back to an earlier time gets its cancelled reminders back
             for row in existing:
