@@ -9,7 +9,8 @@ from app.api.core.pagination import MAX_OFFSET
 from app.api.crud import crud_business
 from app.db.models.user import User
 from app.api.private_routes import NoStoreRoute
-from app.schemas.business import BusinessCreate, BusinessOut, BusinessUpdate, OwnedSalonOut, SharedClientOut
+from app.schemas.business import (BusinessCreate, BusinessOut, BusinessUpdate, NOSHOW_RULE_FIELDS, OwnedSalonOut,
+                                  SharedClientOut)
 from app.schemas.limits import Currency
 router = APIRouter()
 legacy_router = APIRouter(route_class=NoStoreRoute)
@@ -328,6 +329,22 @@ def get_business(
     if current_user.role != "admin" and current_user.business_id != business_id:
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     return BusinessOut.model_validate(business)
+# what a staff member whose role gives "settings: edit" may change in their salon (W59): the "Booking rules" tab
+BOOKING_RULE_FIELDS = frozenset({"timezone", "booking_horizon_days", "booking_lead_time_minutes", "cancel_window_hours",
+                                 "late_cancel_window_hours", *NOSHOW_RULE_FIELDS})
+
+
+def _keeps_booking_rules(db: Session, staff, business_id: int, update: BusinessUpdate) -> bool:
+    from app.api.core import roles
+    from app.api.core.permissions import staff_business_id
+    if not getattr(staff, "role_ref", None) or not update.model_fields_set <= BOOKING_RULE_FIELDS:
+        return False
+    salon = staff_business_id(db, staff)
+    role = roles.resolve(db, staff.role_ref, salon)
+    return salon == business_id and role is not None and roles.allows(
+        roles.normalize(dict(role.sections or {})), "settings", "edit")
+
+
 @router.put("/{business_id}", response_model=BusinessOut, summary="Update business")
 def update_business(
     business_id: int,
@@ -344,9 +361,14 @@ def update_business(
         )
     if current_user.role != "admin":
         from app.api.core.permissions import get_staff_record
-        # the owner edits the business, staff of that business don't
+        # the owner edits the business, staff of that business don't - except the booking and no-show rules for a
+        # role with "settings: edit" (W59)
+        staff = get_staff_record(db, current_user)
         is_owner = current_user.business_id == business_id and current_user.role in ("business_owner", "specialist")
-        if not is_owner or get_staff_record(db, current_user):
+        if staff is not None:
+            if not _keeps_booking_rules(db, staff, business_id, business_update):
+                raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+        elif not is_owner:
             raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     updated_business = crud_business.update_business(
         db=db,
