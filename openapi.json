@@ -3296,7 +3296,8 @@
               "email",
               "sms",
               "whatsapp",
-              "telegram"
+              "telegram",
+              "instagram"
             ],
             "title": "Channel",
             "type": "string"
@@ -3313,7 +3314,8 @@
               "smtp",
               "twilio",
               "bulkgate",
-              "telegram_bot"
+              "telegram_bot",
+              "meta_instagram"
             ],
             "title": "Provider",
             "type": "string"
@@ -3384,6 +3386,17 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "webhook_verify_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Verify Token"
           },
           "whatsapp_templates": {
             "anyOf": [
