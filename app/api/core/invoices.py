@@ -128,9 +128,12 @@ def issue_bank_transfer(db: Session, user, plan) -> Invoice:
     if unpaid_bank_invoice(db, user.id) is not None:
         # one open invoice at a time, so asking again is not a way to keep the CRM open for free
         raise BankTransferError("bank_transfer_unpaid_invoice")
-    total = Decimal(str(plan.price)).quantize(CENT)
+    from app.api.core import subscription_prices
+    # R23: the payer's locked price (a told rise only once it is due), the plan's for a new payer
+    total = subscription_prices.price_for(db, user.id, plan)
     if plan.is_trial or total <= 0:
         raise BankTransferError("bank_transfer_plan")
+    subscription_prices.lock_price(db, user.id, plan, total)
     days = settings.invoice_transfer_days
     sub = Subscription(user_id=user.id, plan_id=plan.id, status="active", provider="bank_transfer",
                        current_period_end=utcnow() + timedelta(days=days))
