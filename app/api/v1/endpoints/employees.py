@@ -51,6 +51,22 @@ def _manager_owner_id(current_user: User, locale: str) -> Optional[int]:
     if not can_manage_employees(current_user):
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     return None if current_user.role == "admin" else get_business_owner_id(current_user)
+def _payroll_owner_id(db: Session, current_user: User, locale: str, level: str,
+                      employee_id: Optional[int] = None) -> Optional[int]:
+    """Whose staff the caller may see (view) or pay (edit): managers as before, or a staff member whose role
+    opens "payroll" at that level (W50/W51) - for their own employer. Nobody changes their own pay."""
+    if can_manage_employees(current_user):
+        return _manager_owner_id(current_user, locale)
+    from app.api.core import roles
+    from app.api.core.permissions import get_staff_record, staff_business_id
+    staff = get_staff_record(db, current_user)
+    if staff is not None and getattr(staff, "role_ref", None):
+        role = roles.resolve(db, staff.role_ref, staff_business_id(db, staff))
+        if role is not None and roles.allows(roles.normalize(dict(role.sections or {})), "payroll", level):
+            if level == "edit" and employee_id is not None and employee_id == staff.id:
+                raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+            return staff.business_owner_id
+    raise HTTPException(status_code=403, detail=_("not_allowed", locale))
 def _employee_for_viewer(db: Session, current_user: User, employee_id: int, locale: str):
     """The employee record, for the employee themself or for whoever manages them."""
     # staff made via create-with-user have role "specialist", not "employee" - so look at the
@@ -58,7 +74,7 @@ def _employee_for_viewer(db: Session, current_user: User, employee_id: int, loca
     own = crud_employee.get_employee_by_user_id(db, current_user.id)
     if own and own.id == employee_id:
         return own
-    owner_id = _manager_owner_id(current_user, locale)
+    owner_id = _payroll_owner_id(db, current_user, locale, "view")
     employee = crud_employee.get_employee(db=db, employee_id=employee_id, business_owner_id=owner_id)
     if not employee:
         raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
@@ -311,8 +327,8 @@ def list_employees(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    if not can_manage_employees(current_user):
-        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    # a payroll role (W51) lists its employer's staff to pay them; managers as before
+    payroll_owner = None if can_manage_employees(current_user) else _payroll_owner_id(db, current_user, locale, "view")
     business_owner_ids = None  
     if current_user.role == "admin":
         admin_business_id = current_user.business_id if hasattr(current_user, 'business_id') else None
@@ -336,7 +352,7 @@ def list_employees(
     else:
         owner_id = get_business_owner_id(current_user)
         if current_user.role != "admin":
-            owner_id = current_user.id
+            owner_id = payroll_owner or current_user.id
     pagination = PaginationParams(page=page, per_page=per_page)
     employees, total = crud_employee.list_employees(
         db=db,
@@ -435,8 +451,7 @@ def get_employee(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    if not can_manage_employees(current_user):
-        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    payroll_owner = None if can_manage_employees(current_user) else _payroll_owner_id(db, current_user, locale, "view")
     owner_id = None
     admin_business_id = None
     owner_ids = []
@@ -457,7 +472,7 @@ def get_employee(
     else:
         owner_id = get_business_owner_id(current_user)
         if current_user.role != "admin":
-            owner_id = current_user.id
+            owner_id = payroll_owner or current_user.id
     employee = crud_employee.get_employee(
         db=db,
         employee_id=employee_id,
@@ -848,7 +863,7 @@ def calculate_employee_salary(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    owner_id = _manager_owner_id(current_user, locale)
+    owner_id = _payroll_owner_id(db, current_user, locale, "edit", employee_id)
     employee = crud_employee.get_employee(
         db=db,
         employee_id=employee_id,
@@ -909,25 +924,8 @@ def get_employee_salary_history(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    from app.api.core.permissions import can_manage_employees
-    if current_user.role == "employee":
-        employee = crud_employee.get_employee_by_user_id(db, current_user.id)
-        if not employee or employee.id != employee_id:
-            raise HTTPException(status_code=403, detail=_("not_allowed", locale))
-        owner_id = None
-    elif can_manage_employees(current_user):
-        owner_id = get_business_owner_id(current_user)
-        if current_user.role == "admin":
-            owner_id = None
-        employee = crud_employee.get_employee(
-            db=db,
-            employee_id=employee_id,
-            business_owner_id=owner_id
-        )
-        if not employee:
-            raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
-    else:
-        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    # the employee themself, whoever manages them, or a payroll role (W51) - like the other salary reads
+    _employee_for_viewer(db, current_user, employee_id, locale)
     pagination = PaginationParams(page=page, per_page=per_page)
     salaries, total = crud_salary.list_salary_calculations(
         db=db,
@@ -970,7 +968,7 @@ def update_salary_calculation(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    owner_id = _manager_owner_id(current_user, locale)
+    owner_id = _payroll_owner_id(db, current_user, locale, "edit", employee_id)
     employee = crud_employee.get_employee(
         db=db,
         employee_id=employee_id,
@@ -993,7 +991,7 @@ def create_salary_adjustment(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    owner_id = _manager_owner_id(current_user, locale)
+    owner_id = _payroll_owner_id(db, current_user, locale, "edit", employee_id)
     employee = crud_employee.get_employee(db=db, employee_id=employee_id, business_owner_id=owner_id)
     if not employee:
         raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
@@ -1026,8 +1024,8 @@ def get_salary_adjustments(
         raise HTTPException(status_code=404, detail=_("salary_calculation_not_found", locale))
     adjustments = crud_salary.list_salary_adjustments(db, salary_id, adjustment_type)
     return adjustments
-def _managed_salary(db, current_user, employee_id, salary_id, locale):
-    owner_id = _manager_owner_id(current_user, locale)
+def _managed_salary(db, current_user, employee_id, salary_id, locale, level="edit"):
+    owner_id = _payroll_owner_id(db, current_user, locale, level, employee_id)
     employee = crud_employee.get_employee(db=db, employee_id=employee_id, business_owner_id=owner_id)
     if not employee:
         raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
@@ -1051,7 +1049,7 @@ def accrue_salary(employee_id: int, salary_id: int, db: Session = Depends(deps.g
 @_salary_operation
 def salary_discrepancies(employee_id: int, salary_id: int, db: Session = Depends(deps.get_db),
                          current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
-    salary = _managed_salary(db, current_user, employee_id, salary_id, locale)
+    salary = _managed_salary(db, current_user, employee_id, salary_id, locale, "view")
     return crud_salary.salary_discrepancies(db, salary.id)
 
 
@@ -1114,7 +1112,7 @@ def delete_salary_adjustment(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    owner_id = _manager_owner_id(current_user, locale)
+    owner_id = _payroll_owner_id(db, current_user, locale, "edit", employee_id)
     employee = crud_employee.get_employee(db=db, employee_id=employee_id, business_owner_id=owner_id)
     if not employee:
         raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
@@ -1135,7 +1133,7 @@ def create_salary_payment(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    owner_id = _manager_owner_id(current_user, locale)
+    owner_id = _payroll_owner_id(db, current_user, locale, "edit", employee_id)
     employee = crud_employee.get_employee(db=db, employee_id=employee_id, business_owner_id=owner_id)
     if not employee:
         raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
@@ -1183,7 +1181,7 @@ def update_salary_payment(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    owner_id = _manager_owner_id(current_user, locale)
+    owner_id = _payroll_owner_id(db, current_user, locale, "edit", employee_id)
     employee = crud_employee.get_employee(db=db, employee_id=employee_id, business_owner_id=owner_id)
     if not employee:
         raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
@@ -1205,7 +1203,7 @@ def delete_salary_payment(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    owner_id = _manager_owner_id(current_user, locale)
+    owner_id = _payroll_owner_id(db, current_user, locale, "edit", employee_id)
     employee = crud_employee.get_employee(db=db, employee_id=employee_id, business_owner_id=owner_id)
     if not employee:
         raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
