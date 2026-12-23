@@ -111,6 +111,9 @@ def _reached(row: NotificationOutbox, now: datetime) -> bool:
     """Reached the client, or may still: nothing to do for this message."""
     if row.status in ("pending", "processing", "captured"):
         return True
+    if row.last_error == "gmail_delivery_uncertain":
+        # Gmail may have taken it: the worker never resends such a message, and an SMS on top would be a double
+        return True
     if row.status != "sent":
         return False
     if row.delivery_status:
