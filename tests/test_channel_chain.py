@@ -171,9 +171,14 @@ def test_reached_or_cancelled_messages_stay_where_they_are(client, db, live, sal
     undelivered = _visit(client, db, salon, email="eva@seznam.cz")
     row = _rows(db, undelivered)[""]
     row.status, row.delivery_status = "sent", "undelivered"
+    # Gmail may have taken it after all; the worker never resends such a message, nor does the chain
+    uncertain = _visit(client, db, salon, email="iva@seznam.cz")
+    row = _rows(db, uncertain)[""]
+    row.status, row.last_error = "failed", "gmail_delivery_uncertain"
     db.commit()
     assert _advance(db) == 1
     assert ":chain:sms" in _rows(db, undelivered) and list(_rows(db, sent)) == [""] and list(_rows(db, cancelled)) == [""]
+    assert list(_rows(db, uncertain)) == [""]
 
 
 def test_a_chain_message_leaves_only_through_the_salons_account(client, db, live, salon):
