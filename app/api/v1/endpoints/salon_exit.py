@@ -1,4 +1,4 @@
-"""R12: the owner's own way out - export everything, ask to delete the salon, change one's mind."""
+"""R12: the owner's own way out - export everything, ask to close the salon, change one's mind."""
 import stripe
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -64,7 +64,7 @@ def export_salon(
                              headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
-@router.post("/deletion", response_model=BusinessOut, summary="Ask to delete the salon in 90 days")
+@router.post("/deletion", response_model=BusinessOut, summary="Ask to close the salon in 90 days")
 def request_salon_deletion(
     body: DeletionRequestIn,
     db: Session = Depends(deps.get_db),

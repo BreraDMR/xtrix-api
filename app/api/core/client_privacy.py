@@ -170,7 +170,7 @@ def erase(db: Session, business_id: int, client: Client, actor_id: Optional[int]
     return True, keys
 
 
-# salon-wide rows with people's data that go when a salon that left is wiped (R16), beyond its clients' rows
+# salon-wide rows with people's data that go when a salon is erased on request (R16), beyond its clients' rows
 SALON_ERASED_TABLES = (
     "conversations", "waitlist_entries", "questionnaire_responses", "visit_work_records", "visit_photos",
     "questionnaire_attachments", "client_notes", "visit_reviews", "marketing_consent_events",
@@ -179,7 +179,7 @@ SALON_ERASED_TABLES = (
 
 
 def wipe_salon(db: Session, business_id: int) -> list[str]:
-    """R16: forget everybody of a salon that left; returns file keys to remove after commit. The caller commits."""
+    """R16: forget everybody of a salon whose owner asked for it; returns file keys to remove after commit. The caller commits."""
     t = Base.metadata.tables
     relations = t["client_business_relations"]
     keys: list[str] = []

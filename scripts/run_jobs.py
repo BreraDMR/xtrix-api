@@ -52,7 +52,7 @@ DAILY = {
     "subscriptions": subscription_tasks.run_all_subscription_tasks,
     "low_stock": subscription_tasks.process_product_notifications,
     "finance_archive": finance_tasks.check_and_run_monthly_archive,
-    # salons whose owner asked to delete them 90 days ago (R12)
+    # salons whose owner asked to close them 90 days ago go to the archive, nothing is erased (R12)
     "salon_deletion": salon_exit.run_scheduled,
 }
 JOBS = {**FREQUENT, **DAILY}

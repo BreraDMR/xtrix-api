@@ -1,7 +1,8 @@
-"""R12: an owner leaves Xtrix without calling support - a full export and a delayed, cancellable deletion.
+"""R12: an owner leaves Xtrix without calling support - a full export and a delayed, cancellable closing.
 
-docs/resheniya.md (22.11.2026): a salon that left is deleted after 90 days. Until then the owner can download
-everything and change their mind; the booking link and the gift shop close the moment they ask.
+docs/resheniya.md (23.12.2026): a salon that left is archived after 90 days, not erased. Until then the owner can
+change their mind; the booking link and the gift shop close the moment they ask. The data is erased only at the
+owner's written request, by hand (scripts/erase_salon.py).
 """
 import csv
 import io
@@ -164,7 +165,7 @@ def cancel_deletion(db: Session, business: Business) -> Business:
 
 
 def run(db: Session, now: datetime | None = None) -> int:
-    """Delete the salons whose date has come, one transaction each."""
+    """Archive the salons whose date has come, one transaction each: closed for everybody, data untouched."""
     now = now or utcnow()
     due = db.execute(select(Business.id).where(Business.deleted_at.is_(None),
                                                Business.deletion_scheduled_for <= now)).scalars().all()
@@ -176,15 +177,28 @@ def run(db: Session, now: datetime | None = None) -> int:
             db.rollback()
             continue
         business.deleted_at = now
-        # R16: the 90 days are over - its people's data goes, the money stays (decision 22.11)
-        from app.api.core import client_privacy
-        keys = client_privacy.wipe_salon(db, business_id)
         db.commit()
-        removed = client_privacy.remove_files(keys)
-        logger.info(f"salon {business_id} deleted at the owner's request of {business.deletion_requested_at}; "
-                    f"personal data wiped, {removed} files removed")
+        logger.info(f"salon {business_id} archived at the owner's request of {business.deletion_requested_at}")
         done += 1
     return done
+
+
+def erase_now(db: Session, business_id: int, confirm_name: str) -> int:
+    """R16: forget the salon's people for good, archived or not; visits and money stay. Returns files removed."""
+    from app.api.core import client_privacy
+    business = db.get(Business, business_id, with_for_update=True)
+    if business is None or confirm_name.strip().casefold() != (business.name or "").strip().casefold():
+        db.rollback()
+        raise ValueError("no salon with this id and name")
+    if business.deleted_at is None:
+        if business.owner_user_id:
+            _end_plan(db, business, business.owner_user_id)
+        business.deleted_at = utcnow()
+    keys = client_privacy.wipe_salon(db, business_id)
+    db.commit()
+    removed = client_privacy.remove_files(keys)
+    logger.info(f"salon {business_id} erased on request; {removed} files removed")
+    return removed
 
 
 def run_scheduled() -> int:
