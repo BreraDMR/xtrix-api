@@ -122,3 +122,14 @@ def test_others_keep_their_own_schedule_only(client, salon, who):
     assert client.get("/employees/", headers=salon["kh"]).status_code == 403
     own = salon["keeper"]["employee_user_id"]
     assert set(_reads(client, salon, own)) == {200}
+
+
+def test_an_employee_account_with_the_section_keeps_them_too(client, db, salon):
+    """Staff on the old "employee" account (not "specialist") were turned away from every schedule screen."""
+    _custom(client, salon, settings="edit")
+    keeper = db.get(User, salon["keeper"]["employee_user_id"])
+    keeper.role = "employee"
+    db.commit()
+    assert set(_reads(client, salon, salon["master_id"])) == {200}
+    assert set(_writes(client, salon, salon["master_id"])) <= {200, 201}
+    assert set(_writes(client, salon, salon["stranger_id"])) == {403}
