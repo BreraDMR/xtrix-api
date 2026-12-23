@@ -24,6 +24,8 @@ class VisitorHistoryBusiness(_PublicHistoryModel):
     timezone: str | None
     # R5: online cancel and reschedule close this many hours before a visit; 0 - when it starts
     cancel_window_hours: int = 24
+    # W89: the salon's online booking address while booking is on - "book again" from history
+    booking_slug: str | None = None
 
 
 class VisitorHistoryItem(_PublicHistoryModel):
@@ -49,6 +51,9 @@ class VisitorHistoryVisit(_PublicHistoryModel):
     staff_name: str | None
     price: VisitorHistoryMoney | None
     items: tuple[VisitorHistoryItem, ...]
+    # W89: services to book again, in visit order - only those the salon still offers; null while
+    # its online booking is off. Public ids (the booking page lists them); raw line ids stay internal.
+    rebook_service_ids: tuple[int, ...] | None = None
 
 
 class VisitorHistoryCursor(_PublicHistoryModel):

@@ -31340,6 +31340,17 @@
             ],
             "title": "Address"
           },
+          "booking_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Booking Slug"
+          },
           "cancel_window_hours": {
             "default": 24,
             "title": "Cancel Window Hours",
@@ -31599,6 +31610,20 @@
                 "type": "null"
               }
             ]
+          },
+          "rebook_service_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rebook Service Ids"
           },
           "service_name": {
             "anyOf": [
