@@ -3,9 +3,11 @@
 A text with one character outside the alphabet goes as Unicode: 70 characters a part instead of 160, so a usual
 Czech reminder costs two parts. Czech, Slovak and Polish read fine without the diacritics the alphabet lacks
 (ä, ö, ü, ß, é and a few others are in it and stay); typographic quotes, dashes and the ellipsis become plain ones.
-Scripts with no Latin spelling here (Cyrillic, Greek beyond the alphabet) stay as they are and go as Unicode.
+Scripts with no Latin spelling here (Cyrillic, Greek beyond the alphabet) stay as they are and go as Unicode;
+in a text that is Latin otherwise, emoji and other symbols are left out.
 """
 import math
+import re
 import unicodedata
 
 # GSM 03.38: the basic table and the extension table (an extended character takes two places)
@@ -22,6 +24,10 @@ _SPELLED = {
     "«": '"', "»": '"', "‹": "'", "›": "'", "–": "-", "—": "-", "‒": "-", "−": "-", "‐": "-", "‑": "-",
     "•": "-", "\t": " ",
 }
+
+
+_SPACES = re.compile(r" {2,}")
+_SPACE_BEFORE = re.compile(r" ([!?.,:;])")
 
 
 def _gsm(char: str) -> bool:
@@ -44,7 +50,13 @@ def plain_latin(text: str) -> str:
             base = "".join(part for part in unicodedata.normalize("NFKD", char) if not unicodedata.combining(part))
             spelled = base if base and is_gsm7(base) else char
         out.append(spelled)
-    return "".join(out)
+    text = "".join(out)
+    left = [char for char in text if not _gsm(char)]
+    if left and not any(unicodedata.category(char)[0] in "LMN" for char in left):
+        # only symbols (an emoji) kept the text in Unicode - twice the parts; letters (Cyrillic) would keep it anyway
+        text = _SPACES.sub(" ", "".join(char for char in text if _gsm(char))).strip(" ")
+        text = _SPACE_BEFORE.sub(r"\1", text)
+    return text
 
 
 def sms_parts(text: str) -> tuple[str, int]:
