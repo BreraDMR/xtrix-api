@@ -19469,6 +19469,19 @@
             "title": "Deposit Value",
             "type": "number"
           },
+          "first_free_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First salon-local day in the next 14 days (within the booking horizon) when a guest could book some public service; null when the link would show no free time",
+            "title": "First Free Day"
+          },
           "has_bookable_service": {
             "title": "Has Bookable Service",
             "type": "boolean"

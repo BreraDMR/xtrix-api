@@ -58,3 +58,35 @@ def free_slots(db: Session, business, service, people, date_from: date, date_to:
         slots = slots_for(master_ids)
     timing = ChainTiming(service.duration_minutes, service.buffer_before_minutes or 0, service.buffer_after_minutes or 0)
     return first, last, without_busy_resources(db, [service], [timing], slots, first, last)
+
+
+READINESS_DAYS = 14  # the widest range the public slots answer in one call
+READINESS_SERVICES = 20  # the shortest services; a salon with none free among them is not ready in practice
+
+
+def first_free_day(db: Session, business, now=None) -> date | None:
+    """The first salon day in the next two weeks when a guest could book some public service.
+
+    The same rules as the public slots (horizon, lead time, buffers, schedules, exceptions,
+    blocks, visits, busy rooms), service by service from the shortest, so the link's readiness
+    means "a guest sees a free time", not only "a service and a schedule exist".
+    """
+    now = now or utcnow()
+    services = sorted(
+        crud_public_booking.list_public_services(db, business.id),
+        key=lambda service: (service.duration_minutes or 0, service.id),
+    )[:READINESS_SERVICES]
+    _first, _last, today = booking_window(date.min, date.max, business.timezone, 0, now=now)
+    best: date | None = None
+    for service in services:
+        people = crud_public_booking.list_public_staff(db, business.id, service)
+        if not people:
+            continue
+        last = today + timedelta(days=READINESS_DAYS - 1) if best is None else best - timedelta(days=1)
+        if last < today:
+            break
+        _f, _l, slots = free_slots(db, business, service, people, today, last, now=now)
+        if slots:
+            day = min(slot.day for slot in slots)
+            best = day if best is None else min(best, day)
+    return best

@@ -62,6 +62,11 @@ class PublicBookingSettingsOut(BaseModel):
     is_enabled: bool
     has_bookable_service: bool
     has_schedule: bool
+    first_free_day: Optional[date] = Field(
+        None,
+        description="First salon-local day in the next 14 days (within the booking horizon) when a guest "
+        "could book some public service; null when the link would show no free time",
+    )
     deposit_type: Literal["none", "fixed", "percentage"] = "none"
     deposit_value: float = 0
     deposit_hold_minutes: int = 30

@@ -35,7 +35,7 @@ from app.db.models.business import Business
 from app.db.models.public_booking import PublicBookingSettings
 from app.db.models.user import User
 from app.api.core import client_fields
-from app.api.core.booking_slots import free_slots, without_busy_resources
+from app.api.core.booking_slots import first_free_day, free_slots, without_busy_resources
 from app.schemas.client_field import PublicClientFieldOut
 from app.schemas.public_booking import (
     PublicBookingCreate,
@@ -68,7 +68,10 @@ def _resolve_published(db: Session, slug: str, locale: str) -> tuple[PublicBooki
 
 def _settings_out(db: Session, settings: PublicBookingSettings) -> PublicBookingSettingsOut:
     has_service, has_schedule = crud_public_booking.public_booking_readiness(db, settings.business_id)
+    business = settings.business
+    free_day = first_free_day(db, business) if has_service and has_schedule and business else None
     return PublicBookingSettingsOut(
+        first_free_day=free_day,
         slug=settings.slug,
         is_enabled=settings.is_enabled,
         has_bookable_service=has_service,
