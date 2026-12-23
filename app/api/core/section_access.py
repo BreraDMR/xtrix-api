@@ -82,3 +82,15 @@ def hides_contacts(endpoint):
             return strip_contacts(result)
         return result
     return wrapper
+
+
+def settings_owner_id(db: Session, user: User, level: str) -> Optional[int]:
+    """The owner whose salon's schedules a staff member keeps through their role (W56): "settings" at `level`.
+    None for anyone else - they keep their old rule (their own schedule)."""
+    staff = get_staff_record(db, user)
+    if staff is None or not getattr(staff, "role_ref", None):
+        return None
+    role = roles.resolve(db, staff.role_ref, staff_business_id(db, staff))
+    if role is None or not roles.allows(roles.normalize(dict(role.sections or {})), "settings", level):
+        return None
+    return staff.business_owner_id
