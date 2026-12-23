@@ -500,11 +500,11 @@ def create_public_booking(
     except booking_service.StaffUnavailable:
         raise HTTPException(status_code=404, detail=_("public_staff_unavailable", locale))
     except booking_service.RequestIdConflict:
-        raise HTTPException(status_code=409, detail=_("public_booking_request_conflict", locale))
+        raise HTTPException(status_code=409, detail={"code": "booking_request_conflict", "message": _("public_booking_request_conflict", locale)})
     except booking_service.SlotUnavailable:
-        raise HTTPException(status_code=409, detail=_("public_slot_unavailable", locale))
+        raise HTTPException(status_code=409, detail={"code": "slot_unavailable", "message": _("public_slot_unavailable", locale)})
     except booking_service.RequestInProgress:
-        raise HTTPException(status_code=409, detail=_("public_booking_in_progress", locale))
+        raise HTTPException(status_code=409, detail={"code": "booking_in_progress", "message": _("public_booking_in_progress", locale)})
     except booking_service.ClientBookingBlocked:
         raise HTTPException(status_code=403, detail={
             "code": "public_booking_client_blocked", "message": _("public_booking_client_blocked", locale)})
