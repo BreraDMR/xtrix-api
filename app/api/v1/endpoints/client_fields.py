@@ -1,7 +1,7 @@
 """The salon's own client fields (D1.1).
 
-The owner describes them (owner-level, like message templates); everyone in the salon reads the
-list; staff who may edit clients fill the values in the card of a client they can see.
+The owner describes them (owner-level, like message templates) - or a staff role with "settings: edit" (W65);
+everyone in the salon reads the list; staff who may edit clients fill the values in the card of a client they can see.
 """
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import func
@@ -11,8 +11,8 @@ from app.api import deps
 from app.api.core import client_fields as fields_core
 from app.api.core.clock import utcnow
 from app.api.core.i18n import _
-from app.api.core.notification_access import notification_business_id
 from app.api.core.permissions import can_edit_clients, check_client_access, require_business_id
+from app.api.core.role_section import role_section_business_id
 from app.api.crud import crud_client
 from app.db.models.client_field import ClientField, ClientFieldValue
 from app.db.models.user import User
@@ -65,7 +65,7 @@ def create_field(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = role_section_business_id(db, current_user, locale, "settings")
     _check_shape(payload.kind, payload.options, locale)
     _label_free(db, business_id, payload.label, locale)
     if _active(db, business_id).count() >= fields_core.MAX_FIELDS:
@@ -91,7 +91,7 @@ def update_field(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = role_section_business_id(db, current_user, locale, "settings")
     field = _own_field(db, business_id, field_id, locale)
     changes = payload.model_dump(exclude_unset=True)
     if changes.get("label") is not None:
@@ -113,7 +113,7 @@ def archive_field(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = role_section_business_id(db, current_user, locale, "settings")
     field = _own_field(db, business_id, field_id, locale)
     # values stay: a field archived by mistake comes back with them
     field.archived_at = utcnow()
