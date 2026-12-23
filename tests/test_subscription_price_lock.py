@@ -125,7 +125,7 @@ def test_a_card_subscription_gets_the_new_price_in_stripe_just_before_that_renew
     db.commit()
     assert _lock(db, owner.id, plan.id).price == old
     _set_price(client, _admin(make_user, headers_for), plan, float(old + 100))
-    lock = _lock(db, owner.id, plan.id)
+    start = _lock(db, owner.id, plan.id).next_price_from
     calls = []
 
     def modify(external_id, amount_minor, currency, interval):
@@ -135,14 +135,14 @@ def test_a_card_subscription_gets_the_new_price_in_stripe_just_before_that_renew
     assert subscription_prices.apply_due_card_prices(db, modify=modify)["changed"] == 0
     assert calls == []
     # the renewal that brings the new price is two days away
-    db.get(Subscription, sub.id).current_period_end = lock.next_price_from
+    db.get(Subscription, sub.id).current_period_end = start
     db.commit()
-    stats = subscription_prices.apply_due_card_prices(db, modify=modify, now=lock.next_price_from - timedelta(days=2))
+    stats = subscription_prices.apply_due_card_prices(db, modify=modify, now=start - timedelta(days=2))
     assert stats["changed"] == 1
     assert calls == [("sub_test", int((old + 100) * 100), (plan.currency or "eur").lower(), "month")]
     assert _lock(db, owner.id, plan.id).price == old + 100
     # done once
-    assert subscription_prices.apply_due_card_prices(db, modify=modify, now=lock.next_price_from - timedelta(days=1))["changed"] == 0
+    assert subscription_prices.apply_due_card_prices(db, modify=modify, now=start - timedelta(days=1))["changed"] == 0
 
 
 @pytest.mark.parametrize("language", ["en", "ru", "cs", "pl", "de"])
