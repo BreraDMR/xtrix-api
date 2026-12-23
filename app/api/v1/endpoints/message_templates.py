@@ -8,7 +8,7 @@ from app.api import deps
 from app.api.core import notification_templates as templates
 from app.api.core.clock import utcnow
 from app.api.core.config import settings
-from app.api.core.notification_access import notification_business_id
+from app.api.core.notification_access import section_business_id
 from app.db.models.business import Business
 from app.db.models.message_template import MessageTemplate
 from app.db.models.user import User
@@ -40,7 +40,7 @@ def list_templates(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "campaigns", "view")
     own = {(row.kind, row.language): row for row in
            db.query(MessageTemplate).filter(MessageTemplate.business_id == business_id)}
     items = []
@@ -62,7 +62,7 @@ def save_template(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "campaigns", "edit")
     kind, language = payload.kind, payload.language
     row = _row(db, business_id, kind, language)
     if row is None:
@@ -84,7 +84,7 @@ def reset_template(
     locale: str = Depends(deps.get_locale),
 ):
     """Back to the built-in text; nothing to reset is fine too."""
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "campaigns", "edit")
     row = _row(db, business_id, kind, language)
     if row is not None:
         db.delete(row)
@@ -100,7 +100,7 @@ def preview_template(
     locale: str = Depends(deps.get_locale),
 ):
     """The text as a client would get it, with sample values; nothing is saved or sent."""
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "campaigns", "view")
     business = db.get(Business, business_id)
     team = business.name if business else "Xtrix"
     name, service = _SAMPLE[payload.language]

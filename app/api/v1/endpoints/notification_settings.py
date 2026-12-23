@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core import notification_preferences, notification_scheduler
 from app.api.core.i18n import _
-from app.api.core.notification_access import notification_business_id
+from app.api.core.notification_access import section_business_id
 from app.api.core.notification_transport import CaptureNotificationTransport, OutboundMessage
 from app.api.core.logger import mask_email
 from app.db.models.business import Business
@@ -46,7 +46,7 @@ def get_notification_settings(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "settings", "view")
     row = notification_preferences.get_or_create_settings(db, business_id)
     return _out(row)
 
@@ -58,7 +58,7 @@ def update_notification_settings(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "settings", "edit")
     row = notification_preferences.get_or_create_settings(db, business_id)
     fields = payload.model_dump(exclude_unset=True)
 
@@ -106,7 +106,7 @@ def test_notification_settings(
     locale: str = Depends(deps.get_locale),
 ):
     """Always uses the capture transport, so the test can never reach a real inbox."""
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "settings", "edit")
     business = (
         db.query(Business)
         .filter(Business.id == business_id, Business.deleted_at.is_(None))
