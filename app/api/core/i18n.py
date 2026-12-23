@@ -2761,6 +2761,13 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Napisz treść wiadomości",
         "de": "Verfassen Sie den Nachrichtentext",
     },
+    "visitor_review_unavailable": {
+        "en": "This visit can no longer be rated",
+        "ru": "Этот визит уже нельзя оценить",
+        "cs": "Tuto návštěvu už nelze ohodnotit",
+        "pl": "Tej wizyty nie można już ocenić",
+        "de": "Dieser Besuch kann nicht mehr bewertet werden",
+    },
     "invalid_review_token": {
         "en": "This review link is invalid or has expired",
         "ru": "Ссылка на отзыв недействительна или устарела",

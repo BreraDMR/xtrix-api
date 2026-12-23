@@ -18,6 +18,7 @@ from app.api.v1.endpoints import (
     channel_accounts, message_templates, salon_telegram, inbox, bulkgate_reports, client_fields, resources, business_owners, salon_roles, money_accounts, stock, salon_plan, client_tags, client_segments, client_duplicates,
     twilio_webhooks, tasks, visit_work, salon_exit, leave_requests,
 )
+from app.api.v1.endpoints import visitor_review
 from app.api.core import error_handlers
 from app.api.core.features import require_feature
 from app.api.core.section_access import require_section
@@ -336,3 +337,4 @@ app.include_router(visitor_account.router, prefix="/visitor", tags=["visitor-acc
 app.include_router(visitor_history.router, prefix="/visitor", tags=["visitor-history"])
 app.include_router(visitor_push.router, prefix="/visitor", tags=["visitor-push"])
 app.include_router(visitor_wallet.router, prefix="/visitor", tags=["visitor-wallet"])
+app.include_router(visitor_review.router, prefix="/visitor", tags=["visitor-history"])
