@@ -55,20 +55,28 @@ def require_fresh(claims: VerifiedGoogleClaims) -> None:
         raise InvalidGoogleCredential(_INVALID)
 
 
-def verify_credential(credential: str, expected_nonce: str) -> VerifiedGoogleClaims:
+def app_client_ids() -> list[str]:
+    """The visitor app's native Google client ids (W55); empty - Google sign-in in the app is off."""
+    return [value.strip() for value in (settings.google_app_client_id_android, settings.google_app_client_id_ios)
+            if value and value.strip()]
+
+
+def verify_credential(credential: str, expected_nonce: str, *, app: bool = False) -> VerifiedGoogleClaims:
     """Reuse only signature verification; purpose, origin and replay stay with the caller.
 
     The caller must consume its visitor challenge in the same transaction as account,
     identity and session writes. This function never calls the CRM login service.
     """
-    audience = settings.google_client_id.strip()
-    if not audience:
+    # the web path takes only the web client id, the app path (W55) only the app's native ones
+    audiences = app_client_ids() if app else [settings.google_client_id.strip()]
+    if not any(audiences):
         raise GoogleVerificationUnavailable(_UNAVAILABLE)
     if (not isinstance(credential, str) or not 1 <= len(credential) <= 16384
             or not credential.isascii() or not _valid_nonce(expected_nonce)):
         raise InvalidGoogleCredential(_INVALID)
     try:
-        claims = google_identity.verify_credential(credential)
+        claims = (google_identity.verify_credential(credential, audiences) if app
+                  else google_identity.verify_credential(credential))
     except google_errors.TransportError:
         raise GoogleVerificationUnavailable(_UNAVAILABLE) from None
     except (ValueError, TypeError, KeyError, google_errors.GoogleAuthError, jwt.PyJWTError):
@@ -77,9 +85,9 @@ def verify_credential(credential: str, expected_nonce: str) -> VerifiedGoogleCla
         if not isinstance(claims, dict):
             raise ValueError()
         subject, nonce = claims.get("sub"), claims.get("nonce")
-        if (claims.get("iss") not in _ISSUERS or claims.get("aud") != audience
+        if (claims.get("iss") not in _ISSUERS or claims.get("aud") not in audiences
                 or not isinstance(claims.get("aud"), str)
-                or ("azp" in claims and claims["azp"] != audience)
+                or ("azp" in claims and claims["azp"] != claims["aud"])
                 or claims.get("email_verified") is not True
                 or not isinstance(subject, str) or not subject or subject != subject.strip()
                 or len(subject) > 255 or not isinstance(nonce, str) or not nonce.isascii()

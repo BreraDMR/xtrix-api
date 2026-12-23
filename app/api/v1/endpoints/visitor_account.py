@@ -21,7 +21,7 @@ from app.schemas.visitor_account import VisitorAccountOut, VisitorLoginIn, Visit
 from app.schemas.visitor_account import VisitorGoogleLoginIn, VisitorGoogleNonceIn
 from app.schemas.visitor_account import VisitorGoogleLinkIn, VisitorPasswordResetIn, VisitorManageClaimIn
 from app.schemas.visitor_account import VisitorRegistrationRequestIn, VisitorRegistrationRequestOut
-from app.schemas.google_identity import GoogleConfigOut, GoogleNonceOut
+from app.schemas.google_identity import GoogleAppConfigOut, GoogleConfigOut, GoogleNonceOut
 
 
 router = APIRouter(route_class=NoStoreRoute)
@@ -64,6 +64,54 @@ def google_login(request: Request, body: VisitorGoogleLoginIn,
     try:
         claims = visitor_google_credentials.verify_credential(body.credential.get_secret_value(), raw_nonce)
         result = visitor_google_login.login(db, raw_nonce, origin, claims)
+    except visitor_google_credentials.GoogleVerificationUnavailable:
+        db.rollback()
+        raise HTTPException(status_code=503, detail=_("visitor_google_unavailable", locale)) from None
+    except (visitor_google_credentials.InvalidGoogleCredential, visitor_google_login.InvalidGoogleLogin):
+        db.rollback()
+        raise HTTPException(status_code=401, detail=_("visitor_google_invalid", locale)) from None
+    except visitor_google_login.GoogleEmailCollision:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=_("visitor_google_link_required", locale)) from None
+    except visitor_google_login.GoogleLoginConflict:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=_("visitor_google_retry", locale)) from None
+    db.commit()
+    return VisitorLoginOut(session_token=result.raw_session_token, expires_at=result.expires_at)
+
+
+@router.get("/auth/google/app/config", response_model=GoogleAppConfigOut)
+def google_app_config() -> GoogleAppConfigOut:
+    """W55: Google sign-in in the visitor app - on when a native client id is configured."""
+    android = settings.google_app_client_id_android.strip() or None
+    ios = settings.google_app_client_id_ios.strip() or None
+    return GoogleAppConfigOut(enabled=bool(android or ios), android_client_id=android, ios_client_id=ios)
+
+
+@router.post("/auth/google/app/nonce", response_model=GoogleNonceOut)
+@limiter.limit(LOGIN_LIMIT)
+def google_app_nonce(request: Request, body: VisitorGoogleNonceIn,
+                     db: Session = Depends(deps.get_db),
+                     locale: str = Depends(deps.get_locale)) -> GoogleNonceOut:
+    # the app sends no Origin: the proof is bound to the app marker instead
+    if not visitor_google_credentials.app_client_ids():
+        raise HTTPException(status_code=503, detail=_("visitor_google_unavailable", locale))
+    proof = visitor_challenges.issue_challenge(db, "google_login", origin=visitor_google_login.APP_ORIGIN)
+    expires_in = int((proof.row.expires_at - proof.row.created_at).total_seconds())
+    db.commit()
+    return GoogleNonceOut(nonce=proof.raw_token, expires_in=expires_in)
+
+
+@router.post("/auth/google/app/login", response_model=VisitorLoginOut)
+@limiter.limit(LOGIN_LIMIT)
+def google_app_login(request: Request, body: VisitorGoogleLoginIn,
+                     db: Session = Depends(deps.get_db),
+                     locale: str = Depends(deps.get_locale)) -> VisitorLoginOut:
+    """The same login as the web one, with a token for the app's native client id and the app's nonce."""
+    raw_nonce = body.nonce.get_secret_value()
+    try:
+        claims = visitor_google_credentials.verify_credential(body.credential.get_secret_value(), raw_nonce, app=True)
+        result = visitor_google_login.login(db, raw_nonce, visitor_google_login.APP_ORIGIN, claims, app=True)
     except visitor_google_credentials.GoogleVerificationUnavailable:
         db.rollback()
         raise HTTPException(status_code=503, detail=_("visitor_google_unavailable", locale)) from None
