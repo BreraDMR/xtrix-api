@@ -71,10 +71,22 @@ def test_an_app_token_signs_in_once(client, db, signed, aud):
     assert db.query(VisitorSession).count() == 1
 
 
+def test_a_credential_manager_token_for_the_web_id_on_behalf_of_the_app_signs_in(client, db, signed):
+    raw = nonce(client)
+    request = {"nonce": raw, "credential": signed.encode({"nonce": raw, "aud": settings.google_client_id,
+                                                           "azp": ANDROID})}
+    assert set(private(client.post(APP + "/login", json=request), 200)) == {"session_token", "expires_at"}
+
+
 def test_a_web_token_or_a_foreign_audience_is_refused(client, db, signed):
     for aud in [settings.google_client_id, "someone-else.apps.googleusercontent.com"]:
         raw = nonce(client)
         private(client.post(APP + "/login", json=body(signed, raw, aud)), 401)
+    # the web id on behalf of a foreign app, or an app id on behalf of someone else
+    for aud, azp in [(settings.google_client_id, "someone-else.apps.googleusercontent.com"), (ANDROID, IOS)]:
+        raw = nonce(client)
+        private(client.post(APP + "/login", json={"nonce": raw, "credential": signed.encode(
+            {"nonce": raw, "aud": aud, "azp": azp})}), 401)
     assert db.query(VisitorSession).count() == db.query(VisitorAccount).count() == 0
 
 

@@ -67,10 +67,13 @@ def verify_credential(credential: str, expected_nonce: str, *, app: bool = False
     The caller must consume its visitor challenge in the same transaction as account,
     identity and session writes. This function never calls the CRM login service.
     """
-    # the web path takes only the web client id, the app path (W55) only the app's native ones
-    audiences = app_client_ids() if app else [settings.google_client_id.strip()]
-    if not any(audiences):
+    # the web path takes only the web client id; the app path (W55) a token of the app's native client id, or one
+    # Android's Credential Manager issues for the web client id on behalf of the app (azp = the app's id)
+    web = settings.google_client_id.strip()
+    native = app_client_ids() if app else []
+    if (app and not native) or (not app and not web):
         raise GoogleVerificationUnavailable(_UNAVAILABLE)
+    audiences = [*native, *([web] if web else [])] if app else [web]
     if (not isinstance(credential, str) or not 1 <= len(credential) <= 16384
             or not credential.isascii() or not _valid_nonce(expected_nonce)):
         raise InvalidGoogleCredential(_INVALID)
@@ -85,9 +88,12 @@ def verify_credential(credential: str, expected_nonce: str, *, app: bool = False
         if not isinstance(claims, dict):
             raise ValueError()
         subject, nonce = claims.get("sub"), claims.get("nonce")
-        if (claims.get("iss") not in _ISSUERS or claims.get("aud") not in audiences
-                or not isinstance(claims.get("aud"), str)
-                or ("azp" in claims and claims["azp"] != claims["aud"])
+        aud, azp = claims.get("aud"), claims.get("azp", claims.get("aud"))
+        if app:
+            party_ok = (aud in native and azp == aud) or (bool(web) and aud == web and azp in native)
+        else:
+            party_ok = aud == web and azp == web
+        if (claims.get("iss") not in _ISSUERS or not isinstance(aud, str) or not party_ok
                 or claims.get("email_verified") is not True
                 or not isinstance(subject, str) or not subject or subject != subject.strip()
                 or len(subject) > 255 or not isinstance(nonce, str) or not nonce.isascii()

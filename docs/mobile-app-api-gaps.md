@@ -43,7 +43,8 @@ acceptance is still separate from these checks.
 
 `/visitor/auth/google/app/config`, `/app/nonce`, `/app/login`: no `Origin`; the nonce is bound to a fixed
 app marker (`APP_ORIGIN`), so web and app proofs never mix; the token's `aud` must be one of
-`GOOGLE_APP_CLIENT_ID_ANDROID` / `GOOGLE_APP_CLIENT_ID_IOS` (both empty by default - the path answers `503`).
+`GOOGLE_APP_CLIENT_ID_ANDROID` / `GOOGLE_APP_CLIENT_ID_IOS` (both empty by default - the path answers `503`),
+or `GOOGLE_CLIENT_ID` with `azp` one of them (Android Credential Manager issues tokens for the web client id).
 Same login rules as the web one: an existing visitor e-mail still needs linking (`409`; linking stays on the
 web). The app shows the button on Android only - iOS waits for Sign in with Apple (2.3). Needed: Android (and
 later iOS) OAuth clients in Google Cloud (Damir's account) and the two settings on the server.
