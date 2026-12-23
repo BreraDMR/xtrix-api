@@ -1,8 +1,8 @@
 """W62: "reports" in a role shows a staff member the clients' ratings of their salon's visits.
 
 "view" and above list the ratings (and the "3 or less" filter). A role without "clients" gets them without the
-client's name. Staff without a role and roles without the section keep the old rule - 403; the review request
-settings stay the owner's.
+client's name. Staff without a role and roles without the section keep the old rule - 403; "reports" alone does
+not open the review request settings (they follow "settings" once W50 lands, the owner's before it).
 """
 from datetime import timedelta
 
@@ -79,9 +79,9 @@ def test_others_keep_the_old_rule(client, world, who):
     assert client.get("/businesses/me/reviews", headers=s["eh"]).status_code == 403
 
 
-def test_the_review_settings_stay_the_owners(client, world):
+def test_reports_do_not_open_the_review_settings(client, world):
     s = world
-    _role(client, s, "admin")
+    _custom(client, s, reports="view", clients="view")
     assert client.get("/businesses/me/notification-settings", headers=s["eh"]).status_code == 403
     r = client.put("/businesses/me/notification-settings", headers=s["eh"], json={"review_requests_enabled": False})
     assert r.status_code == 403
