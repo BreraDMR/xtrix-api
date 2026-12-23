@@ -75,6 +75,7 @@ def _bank_payment(visit: Visit) -> Optional[PublicBankPaymentOut]:
         return None
     return PublicBankPaymentOut(iban=payment.iban, amount=payment.amount, currency=payment.currency,
                                 variable_symbol=payment.variable_symbol, spd=payment.spd,
+                                qr_format=payment.qr_format,
                                 qr_png_base64=payment.qr_png_base64())
 
 
