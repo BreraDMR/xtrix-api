@@ -61,10 +61,10 @@ def test_off_by_default_and_only_free_intervals(client, make_user, headers_for, 
         refused = client.put(URL, json={"enabled": True, "interval_minutes": paid, "channel": "email"},
                              headers=a["headers"])
         assert refused.status_code == 409, refused.text
-        assert refused.json()["detail"]["code"] == "auto_export_paid_interval"
+        assert refused.json()["error"]["detail"]["code"] == "auto_export_paid_interval"
         assert "Выберите любой другой интервал" in client.put(
             URL, json={"enabled": True, "interval_minutes": paid, "channel": "email"},
-            headers={**a["headers"], "Accept-Language": "ru"}).json()["detail"]["message"]
+            headers={**a["headers"], "Accept-Language": "ru"}).json()["error"]["message"]
     assert client.get(URL, headers=a["headers"]).json()["interval_minutes"] == 360
     assert client.put(URL, json={"enabled": True, "interval_minutes": 100, "channel": "email"},
                       headers=a["headers"]).status_code == 422
