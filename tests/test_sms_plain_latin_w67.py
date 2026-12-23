@@ -100,3 +100,22 @@ def test_the_switch_off_sends_as_before(posts, monkeypatch):
     BulkGateTransport(BulkGateConfig("1", "t", "Linie")).send(
         OutboundMessage(channel="sms", recipient="+420777999888", text="Připomínka"))
     assert posts[0]["text"] == "Připomínka" and posts[0]["unicode"] is True
+
+
+def test_an_emoji_does_not_double_a_latin_sms():
+    # the birthday greeting starts with one: alone it sent the whole text as Unicode, two parts
+    assert sms_text.plain_latin("🎉 Jana, všechno nejlepší! ✨") == "Jana, vsechno nejlepsi!"
+    assert sms_text.plain_latin("Hi 👋 Jana") == "Hi Jana"
+    # a text that goes as Unicode anyway keeps its emoji
+    assert sms_text.plain_latin("🎉 Дорогая Jana") == "🎉 Дорогая Jana"
+
+
+@pytest.mark.parametrize("kind", ["reminder", "birthday", "followup", "loyalty", "verification"])
+@pytest.mark.parametrize("lang", ["en", "cs", "pl", "de"])
+def test_the_salons_sms_fit_one_part_in_latin_languages(kind, lang):
+    from datetime import datetime
+
+    from app.api.core import client_messages
+    short = client_messages.render(kind, lang, name="Kateřina Nováková", when=datetime(2026, 12, 24, 10, 0),
+                                   service="Manikúra gelová", business_name="Studio Linie").short
+    assert sms_text.sms_parts(sms_text.plain_latin(short)) == ("gsm7", 1), short
