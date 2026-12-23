@@ -35,6 +35,7 @@ from app.db.models.business import Business
 from app.db.models.public_booking import PublicBookingSettings
 from app.db.models.user import User
 from app.api.core import client_fields
+from app.api.core.web_analytics import public_analytics
 from app.api.core.booking_slots import free_slots, without_busy_resources
 from app.schemas.client_field import PublicClientFieldOut
 from app.schemas.public_booking import (
@@ -98,6 +99,7 @@ def _public_business(db: Session, settings: PublicBookingSettings, business: Bus
         deposit_value=float(settings.deposit_value or 0) if deposit_type != "none" else 0,
         deposit_hold_minutes=int(settings.deposit_hold_minutes or 30),
         fields=[PublicClientFieldOut.model_validate(field) for field in client_fields.booking_fields(db, business.id)],
+        analytics=public_analytics(db, business.id),
     )
 
 

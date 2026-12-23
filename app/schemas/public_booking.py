@@ -39,6 +39,12 @@ def _checked_slug(value: str) -> str:
 PublicSlug = Annotated[str, BeforeValidator(normalize_slug), AfterValidator(_checked_slug)]
 
 
+class PublicAnalyticsOut(BaseModel):
+    """I5: the salon's own trackers; the page loads them only after the visitor agrees."""
+    ga4_id: Optional[str] = None
+    meta_pixel_id: Optional[str] = None
+
+
 class PublicBusinessOut(BaseModel):
     """The salon card a guest sees. No business id, no staff contacts, no policy internals."""
     slug: str
@@ -55,6 +61,8 @@ class PublicBusinessOut(BaseModel):
     deposit_hold_minutes: int = 30
     # the salon's own fields the form asks (D1.4)
     fields: list[PublicClientFieldOut] = []
+    # I5: null - the salon tracks nothing on this page
+    analytics: Optional[PublicAnalyticsOut] = None
 
 
 class PublicBookingSettingsOut(BaseModel):
