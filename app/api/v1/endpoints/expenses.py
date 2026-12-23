@@ -14,6 +14,9 @@ from app.api.crud import crud_expense, crud_expense_category
 from app.api.core.logger import logger
 from app.api.core.clock import utcnow
 from app.api.core.permissions import can_view_financials, require_business_id
+from app.api.core.section_access import section_writer
+# the owner, or staff whose role gives "money" at edit and shows amounts (W53)
+money_writer = section_writer("money")
 router = APIRouter(route_class=NoStoreRoute)
 
 
@@ -49,7 +52,7 @@ def _check_category(db: Session, category_id, business_id: int, locale: str) -> 
 def create_expense_category(
     category: ExpenseCategoryCreate,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(money_writer),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = _finance_business_id(current_user, db, locale)
@@ -85,7 +88,7 @@ def update_expense_category(
     category_id: int,
     category: ExpenseCategoryUpdate,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(money_writer),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = _finance_business_id(current_user, db, locale)
@@ -102,7 +105,7 @@ def update_expense_category(
 def delete_expense_category(
     category_id: int,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(money_writer),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = _finance_business_id(current_user, db, locale)
@@ -183,7 +186,7 @@ def update_expense(
     expense_id: int,
     expense: ExpenseUpdate,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(money_writer),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = _finance_business_id(current_user, db, locale)
@@ -205,7 +208,7 @@ def update_expense(
 def delete_expense(
     expense_id: int,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(money_writer),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = _finance_business_id(current_user, db, locale)

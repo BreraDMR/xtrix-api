@@ -19,11 +19,17 @@ from app.schemas.money_account import (MoneyAccountCreate, MoneyAccountOut, Mone
 router = APIRouter()
 
 
-def _salon(db: Session, current_user: User, locale: str, *, lock: bool = False) -> Business:
-    # money accounts are the owners' (like expenses categories and gift offers)
-    if current_user.role != "business_owner" or not current_user.business_id:
-        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
-    query = db.query(Business).filter(Business.id == current_user.business_id)
+def _salon(db: Session, current_user: User, locale: str, *, lock: bool = False, level: Optional[str] = None) -> Business:
+    # money accounts are the owners' (like expenses categories and gift offers), and since W53 of staff whose
+    # role gives "money": view reads, edit changes (a write locks the salon row)
+    if current_user.role == "business_owner" and current_user.business_id:
+        business_id = current_user.business_id
+    else:
+        from app.api.core.section_access import money_business_id
+        business_id = money_business_id(db, current_user, level or ("edit" if lock else "view"))
+        if not business_id:
+            raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    query = db.query(Business).filter(Business.id == business_id)
     salon = (query.with_for_update() if lock else query).first()
     if salon is None:
         raise HTTPException(status_code=404, detail=_("business_not_found", locale))
@@ -151,7 +157,7 @@ async def import_statement(account_id: int, file: UploadFile = File(..., descrip
                            db: Session = Depends(deps.get_db), current_user: User = Depends(deps.get_current_user),
                            locale: str = Depends(deps.get_locale)):
     content = await file.read(bank_statements.MAX_BYTES + 1)
-    salon = _salon(db, current_user, locale, lock=apply)
+    salon = _salon(db, current_user, locale, lock=apply, level="edit")
     account = _account(db, salon, account_id, locale)
     try:
         kind, bank_lines = bank_statements.parse(content)
