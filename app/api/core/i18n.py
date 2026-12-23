@@ -624,6 +624,13 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Niektóre odpowiedzi są nieprawidłowe; sprawdź zaznaczone pola",
         "de": "Einige Antworten sind ungültig; prüfen Sie die markierten Felder",
     },
+    "questionnaire_consent_required": {
+        "en": "To send the questionnaire, tick the consent to process your answers, health data included",
+        "ru": "Чтобы отправить анкету, отметьте согласие на обработку ответов, включая данные о здоровье",
+        "cs": "Pro odeslání dotazníku zaškrtněte souhlas se zpracováním odpovědí včetně údajů o zdraví",
+        "pl": "Aby wysłać ankietę, zaznacz zgodę na przetwarzanie odpowiedzi, w tym danych o zdrowiu",
+        "de": "Um den Fragebogen zu senden, stimmen Sie der Verarbeitung Ihrer Antworten einschließlich Gesundheitsdaten zu",
+    },
     "questionnaire_already_submitted": {
         "en": "This questionnaire was already submitted with different answers",
         "ru": "Эта анкета уже отправлена с другими ответами",

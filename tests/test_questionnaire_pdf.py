@@ -21,7 +21,7 @@ def test_owner_downloads_the_filled_questionnaire_as_pdf(client, make_user, head
     monkeypatch.setattr(questionnaire_pdf, "COMPRESS", False)
     salon = _salon(client, make_user, headers_for, "Pdf")
     guest = _form(client, salon, FIELDS)
-    _ok(client.post(ANSWERS_URL, json={"answers": {
+    _ok(client.post(ANSWERS_URL, json={"health_consent": True, "answers": {
         "allergy": "ano", "skin": "dry", "agree": True, "signature": _data_url(_png(120, 40, noise=5)),
     }}, headers=guest), "answers")
 
@@ -42,7 +42,7 @@ def test_pdf_follows_the_answers_access(client, make_user, headers_for):
     # nothing answered yet
     assert client.get(url, headers=alpha["headers"]).status_code == 404
     guest = _form(client, alpha, FIELDS[:3])
-    _ok(client.post(ANSWERS_URL, json={"answers": {"agree": False}}, headers=guest), "answers")
+    _ok(client.post(ANSWERS_URL, json={"health_consent": True, "answers": {"agree": False}}, headers=guest), "answers")
     assert client.get(url, headers=alpha["headers"]).status_code == 200
     assert client.get(url, headers=beta["headers"]).status_code in (403, 404)
     assert client.get(url).status_code == 401

@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 
 from app.api.core import questionnaire_attachments as attachment_core
 from app.api.core.clock import utcnow
+from app.api.core.questionnaire_consent import QUESTIONNAIRE_CONSENT_VERSION
 from app.api.core.config import settings
 from app.db.models.business_audit_event import BusinessAuditEvent
 from app.db.models.questionnaire_access import QuestionnaireAccessToken
@@ -134,14 +135,14 @@ def test_guest_answers_are_replay_safe_and_owner_sees_them(client, db, make_user
 
     partial = client.post(
         "/public/questionnaires/answers",
-        json={"answers": {"mood": "good", "consent": True}},
+        json={"health_consent": True, "answers": {"mood": "good", "consent": True}},
         headers=guest,
     )
     assert partial.status_code == 422, partial.text
     assert partial.json()["error"]["detail"]["fields"]["symptoms"] == "required"
     assert client.get("/public/questionnaires", headers=guest).json()["submitted_at"] is None
 
-    first = client.post("/public/questionnaires/answers", json={"answers": ANSWERS}, headers=guest)
+    first = client.post("/public/questionnaires/answers", json={"health_consent": True, "answers": ANSWERS}, headers=guest)
     assert first.status_code == 200, first.text
     submitted_at = first.json()["submitted_at"]
     assert first.json()["version"] == 1
@@ -160,17 +161,20 @@ def test_guest_answers_are_replay_safe_and_owner_sees_them(client, db, make_user
     assert journal[0].entity_id == response_row.id
     assert journal[0].actor_role == "guest"
     assert journal[0].request_id
-    assert journal[0].changes == {"version": 1, "fields_count": 3, "answered_count": 3}
+    assert journal[0].changes == {
+        "version": 1, "fields_count": 3, "answered_count": 3,
+        "health_consent": True, "consent_version": QUESTIONNAIRE_CONSENT_VERSION,
+    }
     assert "headache" not in json.dumps(journal[0].changes)
     assert "good" not in json.dumps(journal[0].changes)
 
-    replay = client.post("/public/questionnaires/answers", json={"answers": ANSWERS}, headers=guest)
+    replay = client.post("/public/questionnaires/answers", json={"health_consent": True, "answers": ANSWERS}, headers=guest)
     assert replay.status_code == 200, replay.text
     assert replay.json()["submitted_at"] == submitted_at
 
     changed = client.post(
         "/public/questionnaires/answers",
-        json={"answers": {**ANSWERS, "mood": "bad"}},
+        json={"health_consent": True, "answers": {**ANSWERS, "mood": "bad"}},
         headers=guest,
     )
     assert changed.status_code == 409, changed.text
@@ -196,7 +200,7 @@ def test_expired_token_hides_questions_and_answers(client, make_user, headers_fo
     salon = _salon(client, make_user, headers_for, "Expiry")
     issued = _published_token(client, salon)
     guest = _guest(issued["token"])
-    submitted = client.post("/public/questionnaires/answers", json={"answers": ANSWERS}, headers=guest)
+    submitted = client.post("/public/questionnaires/answers", json={"health_consent": True, "answers": ANSWERS}, headers=guest)
     assert submitted.status_code == 200, submitted.text
 
     token = (
@@ -211,7 +215,7 @@ def test_expired_token_hides_questions_and_answers(client, make_user, headers_fo
 
     assert client.get("/public/questionnaires", headers=guest).status_code == 404
     assert (
-        client.post("/public/questionnaires/answers", json={"answers": ANSWERS}, headers=guest).status_code
+        client.post("/public/questionnaires/answers", json={"health_consent": True, "answers": ANSWERS}, headers=guest).status_code
         == 404
     )
     assert client.get("/public/questionnaires", headers=_guest("unknown-token")).status_code == 404

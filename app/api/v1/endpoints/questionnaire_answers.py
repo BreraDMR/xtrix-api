@@ -14,6 +14,7 @@ from app.api.core import audit_service, questionnaire_access
 from app.api.core.i18n import _
 from app.api.core.permissions import check_visit_access
 from app.api.core.questionnaire_answers import AnswersInvalid, answers_hash, normalize_answers
+from app.api.core.questionnaire_consent import QUESTIONNAIRE_CONSENT_VERSION
 from app.api.middleware.rate_limit import (
     PUBLIC_QUESTIONNAIRE_READ_LIMIT,
     PUBLIC_QUESTIONNAIRE_SUBMIT_LIMIT,
@@ -68,6 +69,7 @@ def get_questionnaire(
         fields=version.fields,
         expires_at=token.expires_at,
         submitted_at=response.created_at if response else None,
+        consent_version=QUESTIONNAIRE_CONSENT_VERSION,
     )
 
 
@@ -89,6 +91,14 @@ def submit_questionnaire(
             detail={
                 "message": _("questionnaire_answers_invalid", locale),
                 "fields": exc.fields,
+            },
+        )
+    if not payload.health_consent:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "questionnaire_consent_required",
+                "message": _("questionnaire_consent_required", locale),
             },
         )
     request_hash = answers_hash(answers)
@@ -121,6 +131,8 @@ def submit_questionnaire(
                 "version": version.version,
                 "fields_count": len(version.fields or []),
                 "answered_count": len(answers),
+                "health_consent": True,
+                "consent_version": QUESTIONNAIRE_CONSENT_VERSION,
             },
             actor_name="guest",
             actor_role="guest",

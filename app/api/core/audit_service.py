@@ -120,7 +120,8 @@ EVENT_CATALOG: dict[str, EventSpec] = {
         frozenset({"amount", "currency", "status", "refund_id", "provider"}),
     ),
     "questionnaire.submitted": EventSpec(
-        "questionnaire", frozenset({"version", "fields_count", "answered_count"})
+        "questionnaire",
+        frozenset({"version", "fields_count", "answered_count", "health_consent", "consent_version"}),
     ),
     "client.updated": EventSpec("client", frozenset(), CLIENT_NAME_KEYS),
     # R15: what was erased, never who
