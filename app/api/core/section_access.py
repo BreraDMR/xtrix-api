@@ -36,6 +36,22 @@ def require_section(section: str, level: str = "view", write_level: Optional[str
     return gate
 
 
+def section_writer(section: str):
+    """A dependency for writes that were the owner's: owners and admins as before, or a staff member whose role
+    gives `section` at "edit" (W52). Staff without a role, and roles below "edit", keep the old 403."""
+    def checker(db: Session = Depends(deps.get_db), current_user: User = Depends(deps.get_current_user),
+                locale: str = Depends(deps.get_locale)):
+        if current_user.role in ("admin", "business_owner"):
+            return current_user
+        staff = get_staff_record(db, current_user)
+        if staff is not None and getattr(staff, "role_ref", None):
+            role = roles.resolve(db, staff.role_ref, staff_business_id(db, staff))
+            if role is not None and roles.allows(roles.normalize(dict(role.sections or {})), section, "edit"):
+                return current_user
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    return checker
+
+
 def contacts_hidden(db: Session, user: User) -> bool:
     """The staff member's role hides the clients' phone and e-mail (I1)."""
     staff = get_staff_record(db, user)
