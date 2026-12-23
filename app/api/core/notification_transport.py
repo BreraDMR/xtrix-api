@@ -18,6 +18,7 @@ import requests
 
 from app.api.core.config import settings
 from app.api.core.logger import mask_email, mask_phone
+from app.api.core.sms_text import is_gsm7, plain_latin
 
 logger = logging.getLogger(__name__)
 
@@ -224,7 +225,7 @@ class TwilioTransport:
                 if not to.startswith("+"):
                     to = f"+{to}"
                 to = f"whatsapp:{to}"
-        content = {"Body": message.text}
+        content = {"Body": sms_body(message.text) if message.channel == "sms" else message.text}
         whatsapp = (message.data or {}).get("whatsapp") if message.channel == "whatsapp" else None
         if whatsapp and config.whatsapp_templates is not None and not whatsapp.get("window_open"):
             # outside WhatsApp's 24-hour window only an approved template goes (C6)
@@ -259,6 +260,11 @@ class TwilioTransport:
             return DeliveryResult("failed", self.name, error=f"twilio_error:{type(exc).__name__}")
 
 
+def sms_body(text: str) -> str:
+    """The SMS text as sent: in plain Latin unless SMS_PLAIN_LATIN is off (W67)."""
+    return plain_latin(text) if settings.sms_plain_latin else text
+
+
 @dataclass(frozen=True)
 class BulkGateConfig:
     application_id: str
@@ -285,13 +291,14 @@ class BulkGateTransport:
             return blocked
         sender = self._config.sender
         own_number = sender.startswith("+")
+        text = sms_body(message.text)
         body = {
             "application_id": self._config.application_id,
             "application_token": self._config.application_token,
             "number": message.recipient.lstrip("+"),
-            "text": message.text,
-            # 7-bit is cheaper; anything outside it (č, ř, Cyrillic) needs Unicode
-            "unicode": not message.text.isascii(),
+            "text": text,
+            # 7-bit is cheaper; anything left outside it (Cyrillic) needs Unicode
+            "unicode": not (is_gsm7(text) if settings.sms_plain_latin else text.isascii()),
             "sender_id": "gOwn" if own_number else "gText",
             "sender_id_value": sender.lstrip("+") if own_number else sender,
         }
