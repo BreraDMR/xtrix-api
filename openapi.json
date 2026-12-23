@@ -20300,6 +20300,12 @@
             },
             "title": "Answers",
             "type": "object"
+          },
+          "health_consent": {
+            "default": false,
+            "description": "The guest ticked the explicit consent to process these answers, health data included, for the service (W34); required to submit",
+            "title": "Health Consent",
+            "type": "boolean"
           }
         },
         "required": [
@@ -20545,6 +20551,11 @@
       },
       "QuestionnaireFormOut": {
         "properties": {
+          "consent_version": {
+            "description": "Version of the consent wording to show (W34)",
+            "title": "Consent Version",
+            "type": "string"
+          },
           "description": {
             "anyOf": [
               {
@@ -20624,7 +20635,8 @@
           "version",
           "name",
           "fields",
-          "expires_at"
+          "expires_at",
+          "consent_version"
         ],
         "title": "QuestionnaireFormOut",
         "type": "object"
