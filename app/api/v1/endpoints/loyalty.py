@@ -31,6 +31,11 @@ from app.api.core.logger import logger
 from app.api.core.loyalty_balance_view import balance_payload
 from app.api.core.permissions import require_business_id, can_view_financials
 from app.api.private_routes import NoStoreRoute
+from app.api.core.section_access import owner_or_section
+
+# the program, its levels and promotions: the owner's, or a role's "campaigns" at edit (W57) - on top of the
+# router's money gate below
+MARKETING = owner_or_section("campaigns", "edit")
 def _require_financial_access(
     db: Session = Depends(deps.get_db),
     user: User = Depends(deps.get_current_user),
@@ -65,7 +70,7 @@ def _check_services(db: Session, service_ids, business_id: int, locale: str) -> 
 def create_loyalty_program(
     program: LoyaltyProgramCreate,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(MARKETING),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = require_business_id(current_user, db, locale)
@@ -95,7 +100,7 @@ def get_loyalty_program(
 def update_loyalty_program(
     program_update: LoyaltyProgramUpdate,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(MARKETING),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = require_business_id(current_user, db, locale)
@@ -115,7 +120,7 @@ def update_loyalty_program(
 @router.delete("/program")
 def delete_loyalty_program(
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(MARKETING),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = require_business_id(current_user, db, locale)
@@ -133,7 +138,7 @@ def delete_loyalty_program(
 def create_loyalty_level(
     level: LoyaltyLevelCreate,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(MARKETING),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = require_business_id(current_user, db, locale)
@@ -166,7 +171,7 @@ def update_loyalty_level(
     level_id: int,
     level_update: LoyaltyLevelUpdate,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(MARKETING),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = require_business_id(current_user, db, locale)
@@ -186,7 +191,7 @@ def update_loyalty_level(
 def delete_loyalty_level(
     level_id: int,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(MARKETING),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = require_business_id(current_user, db, locale)
@@ -206,7 +211,7 @@ def delete_loyalty_level(
 def create_loyalty_promotion(
     promotion: LoyaltyPromotionCreate,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(MARKETING),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = require_business_id(current_user, db, locale)
@@ -245,7 +250,7 @@ def update_loyalty_promotion(
     promotion_id: int,
     promotion_update: LoyaltyPromotionUpdate,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(MARKETING),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = require_business_id(current_user, db, locale)
@@ -267,7 +272,7 @@ def update_loyalty_promotion(
 def delete_loyalty_promotion(
     promotion_id: int,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(MARKETING),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = require_business_id(current_user, db, locale)

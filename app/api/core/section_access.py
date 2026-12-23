@@ -82,3 +82,21 @@ def hides_contacts(endpoint):
             return strip_contacts(result)
         return result
     return wrapper
+
+
+def owner_or_section(section: str, level: str, *also: tuple[str, str]):
+    """A dependency for owner screens a role may open (W57): admins and owners as before; a staff member only when
+    their role gives `section` at `level` (and every `also` section at its level). Staff without a role keep the
+    old rule - 403."""
+    def gate(db: Session = Depends(deps.get_db), current_user: User = Depends(deps.get_current_user),
+             locale: str = Depends(deps.get_locale)) -> User:
+        if current_user.role in ("admin", "business_owner"):
+            return current_user
+        staff = get_staff_record(db, current_user)
+        role = roles.resolve(db, staff.role_ref, staff_business_id(db, staff)) if staff is not None and getattr(
+            staff, "role_ref", None) else None
+        sections = roles.normalize(dict(role.sections or {})) if role is not None else {}
+        if role is None or not all(roles.allows(sections, name, at) for name, at in ((section, level), *also)):
+            raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+        return current_user
+    return gate
