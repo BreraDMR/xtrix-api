@@ -130,6 +130,8 @@ EVENT_CATALOG: dict[str, EventSpec] = {
     "business.owner_added": EventSpec("business", frozenset({"owner_user_id"})),
     "business.owner_removed": EventSpec("business", frozenset({"owner_user_id"})),
     "business.super_owner_changed": EventSpec("business", frozenset({"owner_user_id", "previous_owner_user_id"})),
+    # D10: a scheduled export left for an owner - where to and how big, never the data
+    "business.auto_export_sent": EventSpec("business", frozenset({"channel", "size_bytes", "attached", "owner_user_id"})),
 }
 
 
