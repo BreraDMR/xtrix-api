@@ -1,22 +1,27 @@
-"""Salon promo codes (I6a): the owner makes and switches them, staff apply them to a visit at payment."""
+"""Salon promo codes (I6a): the owner (or a role with "campaigns", W57) makes and switches them, staff apply them
+to a visit at payment."""
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.api import deps
 from app.api.core import promo_codes
 from app.api.core.i18n import _
+from app.api.core.section_access import owner_or_section
 from app.api.core.permissions import check_client_access, check_visit_access, require_business_id
 from app.api.crud import crud_visit
 from app.db.models.user import User
 from app.schemas.promo_code import PromoCodeApplied, PromoCodeApply, PromoCodeCreate, PromoCodeOut, PromoCodeUpdate
 
 router = APIRouter()
-OWNER = deps.role_required("admin", "business_owner")
+# making and switching codes: the owner's, or a role's "campaigns" - "view" lists them (W57); like the rest of
+# loyalty (`loyalty.py`), only for roles that see the money
+OWNER = owner_or_section("campaigns", "edit", ("money", "view"))
+READER = owner_or_section("campaigns", "view", ("money", "view"))
 STAFF = deps.role_required("admin", "business_owner", "specialist", "employee")
 
 
 @router.get("", response_model=list[PromoCodeOut], summary="The salon's promo codes with their uses")
-def list_codes(db: Session = Depends(deps.get_db), current_user: User = Depends(OWNER),
+def list_codes(db: Session = Depends(deps.get_db), current_user: User = Depends(READER),
                locale: str = Depends(deps.get_locale)):
     return promo_codes.list_codes(db, require_business_id(current_user, db, locale))
 
