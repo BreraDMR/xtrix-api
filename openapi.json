@@ -33048,8 +33048,15 @@
             "type": "string"
           },
           "email": {
-            "title": "Email",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
           },
           "full_name": {
             "title": "Full Name",
@@ -33143,7 +33150,6 @@
         "required": [
           "id",
           "full_name",
-          "email",
           "language",
           "service_id",
           "service_name",
