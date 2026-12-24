@@ -224,7 +224,8 @@ def test_tenant_isolation_sweep(world, db, make_user, headers_for):
         before[url] = r.json()
 
     # reads first, so a broken write check can't hide a read leak
-    ordered = sorted(OPERATIONS, key=lambda op: op[0] != "GET")
+    # and "sign out everywhere" last: after it every call is a 401 and proves nothing
+    ordered = sorted(OPERATIONS, key=lambda op: (op == ("POST", "/users/logout-all"), op[0] != "GET"))
     for method, path in ordered:
         if (method, path) in NOT_TENANT_DATA:
             continue
