@@ -8,7 +8,10 @@ import pytest
 from app.api.core.roles import SECTIONS
 from app.db.models.user import User
 from app.main import app
-from tests.test_tenant_isolation import OPERATIONS, _call, _ids, world  # noqa: F401
+from tests import test_tenant_isolation as isolation
+from tests.test_tenant_isolation import OPERATIONS, _call, _ids
+
+world = isolation.world
 
 # not the salon's staff screens: guests, visitors, the service itself
 OUTSIDE = ("/public/", "/auth/", "/visitor/", "/app/", "/integrations/", "/metrics/", "/telegram/", "/users/",
