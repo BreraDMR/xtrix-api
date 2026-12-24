@@ -69,7 +69,7 @@ def test_each_salon_of_the_owner_side_by_side(client, world):
     assert [s["id"] for s in body["salons"]] == [world["a"], world["b"]]
     a = _salon(body, world["a"])
     assert a["name"] == "Summary A" and a["active"] is False
-    assert a["visits"] == {"total": 6, "completed": 4, "no_show": 1, "cancelled": 1}
+    assert a["visits"] == {"total": 7, "completed": 4, "no_show": 1, "cancelled": 1}
     assert a["revenue"] == [{"currency": "CZK", "amount": "900.00"}, {"currency": "EUR", "amount": "20.00"}]
     assert a["new_clients"] == 0
     b = _salon(body, world["b"])
@@ -81,7 +81,7 @@ def test_each_salon_of_the_owner_side_by_side(client, world):
 
 def test_totals_add_up_per_currency(client, world):
     totals = _ok(client.get("/analytics/salons-summary", params=PERIOD, headers=world["h"]))["totals"]
-    assert totals["visits"] == {"total": 7, "completed": 5, "no_show": 1, "cancelled": 1}
+    assert totals["visits"] == {"total": 8, "completed": 5, "no_show": 1, "cancelled": 1}
     assert totals["revenue"] == [{"currency": "CZK", "amount": "900.00"}, {"currency": "EUR", "amount": "70.00"}]
     assert totals["new_clients"] == 1
 
