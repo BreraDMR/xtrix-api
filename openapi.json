@@ -1873,6 +1873,17 @@
             "title": "Noshow Rule Threshold",
             "type": "integer"
           },
+          "payment_iban": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Iban"
+          },
           "phone": {
             "anyOf": [
               {
@@ -2250,6 +2261,19 @@
               }
             ],
             "title": "Noshow Rule Threshold"
+          },
+          "payment_iban": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "R21: IBAN for QR bank payments from guests; empty turns the QR off",
+            "title": "Payment Iban"
           },
           "phone": {
             "anyOf": [
@@ -18951,6 +18975,53 @@
         "title": "ProviderFeeOut",
         "type": "object"
       },
+      "PublicBankPaymentOut": {
+        "description": "R21: pay the salon by bank transfer - its IBAN, what is left to pay and the visit number as the variable symbol.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "iban": {
+            "title": "Iban",
+            "type": "string"
+          },
+          "qr_png_base64": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the QR code as a PNG; null when the server cannot draw it",
+            "title": "Qr Png Base64"
+          },
+          "spd": {
+            "description": "SPD 1.0 text the QR code carries",
+            "title": "Spd",
+            "type": "string"
+          },
+          "variable_symbol": {
+            "title": "Variable Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "iban",
+          "amount",
+          "currency",
+          "variable_symbol",
+          "spd"
+        ],
+        "title": "PublicBankPaymentOut",
+        "type": "object"
+      },
       "PublicBookingCreate": {
         "additionalProperties": false,
         "description": "Only what a guest may choose. Price, status, payment and tenant ids come from the server.",
@@ -19216,6 +19287,16 @@
       },
       "PublicBookingManageOut": {
         "properties": {
+          "bank_payment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicBankPaymentOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "booking_id": {
             "title": "Booking Id",
             "type": "integer"

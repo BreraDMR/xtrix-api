@@ -4,6 +4,7 @@ from app.schemas.limits import BusinessType, Currency, LongText, Phone, ShortTex
 from app.schemas.datetimes import UtcDatetime
 from app.schemas.base import InputModel
 from app.schemas.errors import invalid
+from app.api.core.spd_payment import clean_iban
 from app.db.models.specialist_type import SpecialistType, category_value
 
 AssistantGender = Literal["female", "male", "neuter"]
@@ -116,7 +117,18 @@ class BusinessUpdate(InputModel):
     billing_address: Optional[LongText] = Field(None, description="Address on invoices; empty = the salon address")
     ico: Optional[str] = Field(None, max_length=20, pattern=r"^[A-Za-z0-9-]*$", description="Company id (IČO)")
     dic: Optional[str] = Field(None, max_length=20, pattern=r"^[A-Za-z0-9-]*$", description="VAT id (DIČ)")
+    payment_iban: Optional[str] = Field(None, max_length=50, description="R21: IBAN for QR bank payments from guests; empty turns the QR off")
     model_config = ConfigDict(use_enum_values=True)
+
+    @field_validator("payment_iban")
+    @classmethod
+    def valid_iban(cls, v):
+        if v is None or not v.strip():
+            return None
+        iban = clean_iban(v)
+        if iban is None:
+            raise invalid("iban_invalid", "This is not a valid IBAN")
+        return iban
 
     @field_validator("timezone")
     @classmethod
@@ -157,6 +169,7 @@ class BusinessOut(BusinessBase):
     billing_address: Optional[str] = None
     ico: Optional[str] = None
     dic: Optional[str] = None
+    payment_iban: Optional[str] = None
     # R12: set while the owner's request to delete the salon waits; null otherwise
     deletion_scheduled_for: Optional[UtcDatetime] = None
     created_at: UtcDatetime
