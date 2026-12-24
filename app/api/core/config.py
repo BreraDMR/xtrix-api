@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     files_dir: str = Field("")
     # C4: visit messages falling back to the salon's WhatsApp / SMS write to real people at the salon's cost
     channel_chain_delivery_enabled: bool = Field(False, description="Let salons' channel chains send (C4)")
+    # internal task board at /board: its two logins; both empty = the board answers 404
+    board_damir_password: str = Field("")
+    board_alex_password: str = Field("")
     stripe_api_key: str = Field("")
     stripe_webhook_secret: str = Field("")
     # Environments that share one Stripe account tell their objects apart by metadata.env.
