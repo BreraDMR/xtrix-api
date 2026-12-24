@@ -6,12 +6,11 @@ from datetime import datetime
 def test_admin_and_ai_slot_search_respect_service_buffers(client,db,make_user,headers_for,monkeypatch,chain):
     from app.ai.executor import execute_plan
     from app.ai.plan import AssistantPlan
-    import app.api.core.slots as legacy
     import app.api.core.availability as availability
     import app.api.v1.endpoints.public_booking as endpoint
     import app.api.v1.endpoints.visits as visits_endpoint
     now=datetime(2026,10,26,9)
-    for module in (legacy,availability,endpoint,visits_endpoint):
+    for module in (availability,endpoint,visits_endpoint):
         monkeypatch.setattr(module,'utcnow',lambda:now)
     owner=make_user('business_owner')
     h=headers_for(owner)
