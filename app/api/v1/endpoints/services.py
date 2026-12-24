@@ -31,6 +31,10 @@ def _service_out(service: Service) -> dict:
     owner = getattr(service, 'specialist', None)
     data['specialist'] = {'id': owner.id, 'full_name': owner.full_name} if owner else None
     return data
+def _may_change(db: Session, user: User, service: Service) -> bool:
+    """The salon's own service and the right to manage services: seeing one is not enough to change its price."""
+    from app.api.core.permissions import can_manage_services, check_service_access
+    return check_service_access(db, user, service) and can_manage_services(user, db)
 def _check_specialists(db: Session, user: User, specialist_ids, locale: str) -> None:
     # owners used to be able to put any user on the platform down as the specialist
     from app.api.core.permissions import check_specialist_in_scope
@@ -164,6 +168,8 @@ def put_service_materials(
     locale: str = Depends(deps.get_locale),
 ):
     service = _service_for_norms(db, current_user, service_id, locale)
+    if not _may_change(db, current_user, service):
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     from app.api.core import material_norms
     if not material_norms.products_of(db, service.business_id, [row.product_id for row in payload.materials]):
         raise HTTPException(status_code=404, detail=_("product_not_found", locale))
@@ -183,8 +189,7 @@ def update_service(
     service = crud_service.get_service(db, service_id)
     if not service:
         raise HTTPException(status_code=404, detail=_("service_not_found", locale))
-    from app.api.core.permissions import check_service_access
-    if not check_service_access(db, current_user, service):
+    if not _may_change(db, current_user, service):
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     _check_specialists(db, current_user, [payload.specialist_id] + (payload.specialist_ids or []), locale)
     _check_seats(db, service.business_id, payload.capacity if payload.capacity != service.capacity else None, locale)
@@ -202,8 +207,7 @@ def delete_service(
     service = crud_service.get_service(db, service_id)
     if not service:
         raise HTTPException(status_code=404, detail=_("service_not_found", locale))
-    from app.api.core.permissions import check_service_access
-    if not check_service_access(db, current_user, service):
+    if not _may_change(db, current_user, service):
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     if hard_delete_flag and current_user.role == "admin":
         hard_delete(db, service)
@@ -221,8 +225,7 @@ def restore_service(
     service = crud_service.get_service(db, service_id, include_deleted=True)
     if not service:
         raise HTTPException(status_code=404, detail=_("service_not_found", locale))
-    from app.api.core.permissions import check_service_access
-    if not check_service_access(db, current_user, service):
+    if not _may_change(db, current_user, service):
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     restore_soft_deleted(db, service)
     return {"message": "Service restored successfully"}

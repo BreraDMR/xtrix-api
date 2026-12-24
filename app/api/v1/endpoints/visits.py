@@ -8,7 +8,7 @@ from app.api.core import visit_settlement_guard
 from datetime import datetime, timedelta, time
 from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Path
-from app.api.core.section_access import require_section
+from app.api.core.section_access import require_section, section_editor, staff_allows
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core import attendance, audit_service, client_contacts
@@ -346,7 +346,7 @@ def _due_visits(db, current_user):
         if v.date_start >= now and v.date_start <= horizon and v.status == "planned"
     ]
     return due
-@router.post("/reminders/send")
+@router.post("/reminders/send", dependencies=[Depends(section_editor("visits"))])
 def send_reminders(
     channel: str = "log",
     db: Session = Depends(deps.get_db),
@@ -481,6 +481,9 @@ def update_visit(
     from app.api.core.permissions import check_visit_access
     if not check_visit_access(db, current_user, visit):
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    # here and not on the route: the assistant calls this function directly
+    if not staff_allows(db, current_user, "visits", "edit"):
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     if payload.service_id:
         from app.api.core.permissions import check_service_access
         service = db.query(Service).filter(Service.id == payload.service_id).first()
@@ -577,7 +580,7 @@ def _audit_visit_lifecycle(db, visit, action, actor, request):
     )
 
 
-@router.delete("/{visit_id}")
+@router.delete("/{visit_id}", dependencies=[Depends(section_editor("visits"))])
 def delete_visit(
     visit_id: int,
     request: Request,
@@ -613,7 +616,7 @@ def delete_visit(
         business = db.get(Business, old_business_id) if old_business_id else None
         released_slots.match_quietly(db, business, released)
     return {"message": message}
-@router.post("/{visit_id}/restore")
+@router.post("/{visit_id}/restore", dependencies=[Depends(section_editor("visits"))])
 def restore_visit(
     visit_id: int,
     request: Request,

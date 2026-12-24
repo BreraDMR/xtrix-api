@@ -58,6 +58,11 @@ def require_section(section: str, level: str = "view", write_level: Optional[str
     return gate
 
 
+def section_editor(section: str):
+    """A dependency for writes staff always had: a role that leaves `section` below "edit" closes them."""
+    return require_section(section, "edit")
+
+
 def section_writer(section: str):
     """A dependency for writes that were the owner's: owners and admins as before, or a staff member whose role
     gives `section` at "edit" (W52). Staff without a role, and roles below "edit", keep the old 403."""

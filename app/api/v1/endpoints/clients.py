@@ -21,6 +21,8 @@ from app.api.private_routes import NoStoreRoute
 from app.api.core import visitor_client_invite_issue, visitor_invite_authorization
 from app.schemas.visitor_invitations import ClientInviteIssueIn, ClientInviteIssueOut
 router = APIRouter()
+# the client's own QR page: a code and a password, no staff sign-in
+guest_router = APIRouter()
 logger = get_logger("clients")
 @router.post(
     "/",
@@ -678,7 +680,7 @@ def generate_client_qr_code(
         access_password=access_password,
         qr_code_url=qr_code_url,
     )
-@router.post("/qr-code/access", response_model=ClientHistoryResponse)
+@guest_router.post("/qr-code/access", response_model=ClientHistoryResponse)
 @limiter.limit(SENSITIVE_LIMIT)
 def access_client_history_by_qr(
     request: Request,

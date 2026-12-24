@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core import referrals
 from app.api.core.i18n import _
+from app.api.core.section_access import section_editor
 from app.api.core.permissions import check_client_access, require_business_id
 from app.db.models.user import User
 from app.schemas.datetimes import UtcDatetime
@@ -47,7 +48,8 @@ def get_referrals(client_id: int, db: Session = Depends(deps.get_db), current_us
     return referrals.view(db, business_id, client_id)
 
 
-@router.put("/{client_id}", response_model=ReferralsOut, summary="Note who brought the client (null clears it)")
+@router.put("/{client_id}", response_model=ReferralsOut, summary="Note who brought the client (null clears it)",
+            dependencies=[Depends(section_editor("clients"))])
 def set_referrer(client_id: int, payload: ReferrerIn, db: Session = Depends(deps.get_db),
                  current_user: User = Depends(STAFF), locale: str = Depends(deps.get_locale)):
     business_id = require_business_id(current_user, db, locale)

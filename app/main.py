@@ -195,19 +195,22 @@ app.include_router(calendar_feed.router, prefix="/users/me/calendar-feed", tags=
 app.include_router(users.router, prefix="/users", tags=["users"])
 app.include_router(calendar_feed.public_router, prefix="/public/calendar", tags=["calendar"])
 app.include_router(password_reset.router, prefix="/auth", tags=["auth"])
-app.include_router(clients.router, prefix="/clients", tags=["clients"])
-app.include_router(client_fields.values_router, prefix="/clients", tags=["clients"])
-app.include_router(client_notes.router, prefix="/clients", tags=["clients"])
+app.include_router(clients.guest_router, prefix="/clients", tags=["clients"])
+# a role may close the clients or the visits altogether (I1); staff without a role see them as before
+clients_open, visits_open = [Depends(require_section("clients"))], [Depends(require_section("visits"))]
+app.include_router(clients.router, prefix="/clients", tags=["clients"], dependencies=clients_open)
+app.include_router(client_fields.values_router, prefix="/clients", tags=["clients"], dependencies=clients_open)
+app.include_router(client_notes.router, prefix="/clients", tags=["clients"], dependencies=clients_open)
 app.include_router(tasks.router, prefix="/tasks", tags=["tasks"])
 app.include_router(leave_requests.router, prefix="/leave-requests", tags=["leave-requests"])
-app.include_router(visit_work.router, prefix="/visits", tags=["visits"])
-app.include_router(visit_work.client_router, prefix="/clients", tags=["clients"])
-app.include_router(client_overview.router, prefix="/clients", tags=["clients"])
+app.include_router(visit_work.router, prefix="/visits", tags=["visits"], dependencies=visits_open)
+app.include_router(visit_work.client_router, prefix="/clients", tags=["clients"], dependencies=clients_open)
+app.include_router(client_overview.router, prefix="/clients", tags=["clients"], dependencies=clients_open)
 app.include_router(services.router, prefix="/services", tags=["services"])
 # before /visits/{visit_id}, which would take "series" for an id
 app.include_router(visit_series.router, prefix="/visits/series", tags=["visits"],
-                   dependencies=[Depends(require_feature("visit_series"))])
-app.include_router(visits.router, prefix="/visits", tags=["visits"])
+                   dependencies=[Depends(require_feature("visit_series")), *visits_open])
+app.include_router(visits.router, prefix="/visits", tags=["visits"], dependencies=visits_open)
 app.include_router(metrics.router, prefix="/metrics", tags=["metrics"])
 app.include_router(subscriptions.router, prefix="/subscriptions", tags=["subscriptions"])
 app.include_router(schedules.router, prefix="/schedules", tags=["schedules"])
@@ -238,7 +241,7 @@ app.include_router(expenses.router, prefix="/expenses", tags=["expenses"])
 app.include_router(promo_codes.router, prefix="/loyalty/promo-codes", tags=["loyalty"],
                    dependencies=[Depends(require_feature("loyalty"))])
 app.include_router(referrals.router, prefix="/loyalty/referrals", tags=["loyalty"],
-                   dependencies=[Depends(require_feature("loyalty"))])
+                   dependencies=[Depends(require_feature("loyalty")), *clients_open])
 app.include_router(loyalty.router, prefix="/loyalty", tags=["loyalty"], dependencies=[Depends(require_feature("loyalty"))])
 app.include_router(user_preferences.router, prefix="/user-preferences", tags=["user-preferences"])
 app.include_router(assistant.router, prefix="/assistant", tags=["assistant"], dependencies=[Depends(require_feature("assistant"))])
@@ -298,12 +301,14 @@ app.include_router(
 questionnaires_on = [Depends(require_feature("questionnaires"))]
 app.include_router(questionnaires.router, prefix="/businesses/me/questionnaires", tags=["questionnaires"],
                    dependencies=questionnaires_on)
-app.include_router(questionnaires.visit_router, prefix="/visits", tags=["questionnaires"], dependencies=questionnaires_on)
+app.include_router(questionnaires.visit_router, prefix="/visits", tags=["questionnaires"],
+                   dependencies=questionnaires_on + visits_open)
 app.include_router(questionnaire_answers.router, prefix="/public/questionnaires", tags=["public-questionnaires"])
-app.include_router(questionnaire_answers.staff_router, prefix="/visits", tags=["questionnaires"], dependencies=questionnaires_on)
+app.include_router(questionnaire_answers.staff_router, prefix="/visits", tags=["questionnaires"],
+                   dependencies=questionnaires_on + visits_open)
 app.include_router(questionnaire_attachments.router, prefix="/public/questionnaires", tags=["public-questionnaires"])
 app.include_router(questionnaire_attachments.staff_router, prefix="/visits", tags=["questionnaires"],
-                   dependencies=questionnaires_on)
+                   dependencies=questionnaires_on + visits_open)
 app.include_router(client_portal.router, prefix="/public/client-portal", tags=["client-portal"])
 app.include_router(waitlist.router, prefix="/public/waitlist", tags=["waitlist"])
 app.include_router(waitlist.staff_router, prefix="/waitlist", tags=["waitlist"], dependencies=[Depends(require_feature("waitlist"))])
