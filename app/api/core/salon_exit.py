@@ -96,12 +96,55 @@ def _cell(value) -> str:
     return str(value)
 
 
+README = """Xtrix - salon data export
+=========================
+
+One CSV file per table. tables.json lists every table with its columns, their types and the number of rows.
+
+- Encoding: UTF-8 with a BOM (Excel opens it with the right letters), comma-separated, first row = column names.
+- Dates and times: ISO 8601 (2026-12-23T09:30:00), times in UTC unless a column says otherwise; the salon's
+  own time zone is in businesses.csv (timezone).
+- Money and other decimals: a dot as the decimal separator, no thousands separator; the currency is in its own
+  column next to the amount (currency, currency_snapshot ...).
+- Lists and structured values (tags, settings): JSON inside the cell.
+- Empty cell = no value.
+- files/<table>/<visit>-<name>: work photos and questionnaire attachments, when the export includes them.
+- Left out on purpose: passwords, sign-in and one-time tokens, two-factor secrets, delivery queues and Xtrix's
+  own billing - they are not the salon's records.
+- Rows point to each other by id (visits.client_id -> clients.id and so on).
+
+Formát exportu (česky)
+----------------------
+
+Jeden soubor CSV na tabulku; tables.json popisuje tabulky, sloupce, jejich typy a počet řádků.
+Kódování UTF-8 s BOM, oddělovač čárka, první řádek jsou názvy sloupců. Data a časy ve formátu ISO 8601, časy v UTC
+(časové pásmo salonu je v businesses.csv). Desetinná tečka, měna ve vlastním sloupci. Seznamy a nastavení jako JSON
+v buňce. Prázdná buňka = bez hodnoty. Složka files/ obsahuje fotky prací a přílohy dotazníků, pokud jsou v exportu.
+Hesla, přihlašovací a jednorázové tokeny, tajemství dvoufázového ověření, fronty doručování a vlastní fakturace
+Xtrix v exportu záměrně nejsou.
+"""
+FORMAT_VERSION = 1
+
+
+def _column_type(column) -> str:
+    from sqlalchemy import JSON, Boolean, Date, DateTime, Float, Integer, Numeric, String, Text
+    kinds = ((Boolean, "boolean"), (DateTime, "datetime"), (Date, "date"), (Integer, "integer"),
+             (Numeric, "decimal"), (Float, "decimal"), (JSON, "json"), (Text, "text"), (String, "text"))
+    for kind, name in kinds:
+        if isinstance(column.type, kind):
+            return name
+    if type(column.type).__name__.upper() == "JSONB":
+        return "json"
+    return type(column.type).__name__.lower()
+
+
 def export_zip(db: Session, business_id: int, *, include_files: bool = True, skip: frozenset[str] = frozenset()):
     """A spooled zip with one CSV per table; the caller streams and closes it.
 
     `skip` leaves whole tables out, `include_files=False` the files themselves (D10 scheduled exports).
     """
     out = tempfile.SpooledTemporaryFile(max_size=32 * 1024 * 1024)
+    manifest: dict[str, dict] = {}
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, (table, condition) in sorted(_scopes(business_id).items()):
             if name in skip:
@@ -113,16 +156,25 @@ def export_zip(db: Session, business_id: int, *, include_files: bool = True, ski
             text = io.StringIO()
             writer = csv.writer(text)
             writer.writerow([c.name for c in columns])
+            rows = 0
             for row in db.execute(select(*columns).where(condition).order_by(*order)):
                 writer.writerow([_cell(v) for v in row])
+                rows += 1
             # BOM: Excel opens UTF-8 CSV with the right letters only with it
             archive.writestr(f"{name}.csv", "﻿" + text.getvalue())
+            manifest[name] = {"columns": [{"name": c.name, "type": _column_type(c)} for c in columns],
+                              "rows": rows}
         # R16: the files themselves, not only their rows
         if include_files:
             from app.api.core.client_privacy import FILE_TABLES, write_files
             tables = Base.metadata.tables
             write_files(db, archive, {name: (tables[name], tables[name].c.business_id == business_id)
                                       for name in FILE_TABLES})
+        # W43: what is inside and how to read it
+        archive.writestr("README.txt", README)
+        archive.writestr("tables.json", json.dumps(
+            {"format_version": FORMAT_VERSION, "business_id": business_id, "exported_at": utcnow().isoformat(),
+             "tables": manifest}, ensure_ascii=False, indent=2))
     out.seek(0)
     return out
 
