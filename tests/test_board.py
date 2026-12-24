@@ -54,6 +54,13 @@ def test_a_login_without_its_password_in_env_is_closed(client, board, monkeypatc
     assert client.post("/board/login", json={"username": "alex", "password": ""}).status_code == 401
 
 
+def test_a_new_password_signs_out_everybody_who_used_the_old_one(client, board, monkeypatch):
+    damir, alex = _login(client), _login(client, "alex", "alex-secret-password-5678")
+    monkeypatch.setattr(settings, "board_damir_password", "another-secret-password-1234")
+    assert client.get("/board/tasks", headers=damir).status_code == 401
+    assert client.get("/board/tasks", headers=alex).status_code == 200
+
+
 def test_tasks_need_a_board_token(client, board, auth_headers):
     assert client.get("/board/tasks").status_code == 401
     # a CRM token is not a board token
