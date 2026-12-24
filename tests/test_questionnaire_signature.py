@@ -60,7 +60,7 @@ def test_signature_answer_must_be_a_bounded_png(client, db, make_user, headers_f
         (_data_url(_png(400, 300, noise=1)), "signature_too_large"),
     ]
     for value, code in cases:
-        response = client.post(ANSWERS_URL, json={"answers": {"signature": value}}, headers=guest)
+        response = client.post(ANSWERS_URL, json={"health_consent": True, "answers": {"signature": value}}, headers=guest)
         assert response.status_code == 422, (code, response.text[:200])
         assert response.json()["error"]["detail"]["fields"]["signature"] == code, code
 
@@ -68,7 +68,7 @@ def test_signature_answer_must_be_a_bounded_png(client, db, make_user, headers_f
     big = _png(200, 120, noise=3)
     assert len(_data_url(big)) > 20_000
     answers = {"notes": "ok", "signature": _data_url(big)}
-    _ok(client.post(ANSWERS_URL, json={"answers": answers}, headers=guest), "answers")
+    _ok(client.post(ANSWERS_URL, json={"health_consent": True, "answers": answers}, headers=guest), "answers")
     db.expire_all()
     stored = db.query(QuestionnaireResponse).filter_by(visit_id=salon["visit"]["id"]).one()
     assert stored.answers["signature"] == _data_url(big)

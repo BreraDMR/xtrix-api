@@ -82,7 +82,7 @@ def test_published_version_and_answers_survive_draft_edits(client, db, make_user
     issued = _published_token(client, salon)
     template_id = issued["template"]["id"]
     visit_id = salon["visit"]["id"]
-    _ok(client.post("/public/questionnaires/answers", json={"answers": ANSWERS},
+    _ok(client.post("/public/questionnaires/answers", json={"health_consent": True, "answers": ANSWERS},
                     headers=_guest(issued["token"])), "answers")
 
     edited = _ok(client.patch(f"{TEMPLATES}{template_id}", json={
@@ -112,7 +112,7 @@ def test_published_version_and_answers_survive_draft_edits(client, db, make_user
     fresh = _ok(client.post(f"/visits/{visit_id}/questionnaire-token", headers=salon["headers"]), "v2 token")
     assert fresh["version"] == 2
     again = client.post("/public/questionnaires/answers",
-                        json={"answers": {"symptoms": "x", "consent": True}}, headers=_guest(fresh["token"]))
+                        json={"health_consent": True, "answers": {"symptoms": "x", "consent": True}}, headers=_guest(fresh["token"]))
     assert again.status_code == 409, again.text
     db.expire_all()
     assert db.query(QuestionnaireResponse).filter_by(visit_id=visit_id).count() == 1
@@ -206,12 +206,12 @@ def test_staff_reads_answers_only_for_visits_they_may_see(client, db, make_user,
     staff = headers_for(db.query(User).filter(User.id == salon["employee_id"]).one())
 
     issued = _ok(client.post(f"/visits/{own['id']}/questionnaire-token", headers=staff), "staff issues own")
-    _ok(client.post("/public/questionnaires/answers", json={"answers": ANSWERS},
+    _ok(client.post("/public/questionnaires/answers", json={"health_consent": True, "answers": ANSWERS},
                     headers=_guest(issued["token"])), "answers")
     assert _ok(client.get(f"/visits/{own['id']}/questionnaire", headers=staff), "own card")["version"] == 1
 
     owner_token = _ok(client.post(f"/visits/{foreign['id']}/questionnaire-token", headers=owner_headers), "owner")
-    _ok(client.post("/public/questionnaires/answers", json={"answers": ANSWERS},
+    _ok(client.post("/public/questionnaires/answers", json={"health_consent": True, "answers": ANSWERS},
                     headers=_guest(owner_token["token"])), "answers 2")
     # unrestricted staff see every client of the salon (the general client-access rule)
     assert client.get(f"/visits/{foreign['id']}/questionnaire", headers=staff).status_code == 200
@@ -240,13 +240,13 @@ def test_token_is_scoped_unlogged_and_cannot_be_redirected(client, db, make_user
     guest = _guest(raw)
 
     for extra in ({"visit_id": 1}, {"version": 2}, {"version_id": 1}, {"token": raw}):
-        response = client.post("/public/questionnaires/answers", json={"answers": ANSWERS, **extra}, headers=guest)
+        response = client.post("/public/questionnaires/answers", json={"health_consent": True, "answers": ANSWERS, **extra}, headers=guest)
         assert response.status_code == 422, f"{extra}: {response.text[:200]}"
     assert client.get("/public/questionnaires", headers=_guest(raw + "x")).status_code == 404
     assert client.get("/public/questionnaires", headers=_guest("a" * 129)).status_code == 404
     assert client.get("/public/questionnaires").status_code == 404
     assert client.get(f"/public/questionnaires?token={raw}").status_code == 404
-    _ok(client.post("/public/questionnaires/answers", json={"answers": ANSWERS}, headers=guest), "answers")
+    _ok(client.post("/public/questionnaires/answers", json={"health_consent": True, "answers": ANSWERS}, headers=guest), "answers")
 
     db.expire_all()
     row = db.query(QuestionnaireAccessToken).filter_by(visit_id=salon["visit"]["id"]).one()
@@ -260,7 +260,7 @@ def test_token_is_scoped_unlogged_and_cannot_be_redirected(client, db, make_user
     db.expire_all()
     assert db.query(Visit).filter_by(id=salon["visit"]["id"]).one().deleted_at is not None
     assert client.get("/public/questionnaires", headers=guest).status_code == 404
-    assert client.post("/public/questionnaires/answers", json={"answers": ANSWERS}, headers=guest).status_code == 404
+    assert client.post("/public/questionnaires/answers", json={"health_consent": True, "answers": ANSWERS}, headers=guest).status_code == 404
     assert client.post(f"/visits/{salon['visit']['id']}/questionnaire-token",
                        headers=salon["headers"]).status_code == 404
 
@@ -292,18 +292,18 @@ def test_server_validates_every_field_type(client, db, make_user, headers_for):
         "spare": ({"spare": "x"}, "unknown_field"),
     }
     for key, (patch, code) in cases.items():
-        response = client.post("/public/questionnaires/answers", json={"answers": {**good, **patch}}, headers=guest)
+        response = client.post("/public/questionnaires/answers", json={"health_consent": True, "answers": {**good, **patch}}, headers=guest)
         assert response.status_code == 422, f"{key}: {response.text[:200]}"
         assert response.json()["error"]["detail"]["fields"][key] == code, key
     for key, value, code in (("many", ["o1", "o1"], "duplicate_option"), ("many", "o1", "expected_list"),
                              ("short", "   ", "required"), ("agree", None, "required")):
-        response = client.post("/public/questionnaires/answers", json={"answers": {**good, key: value}}, headers=guest)
+        response = client.post("/public/questionnaires/answers", json={"health_consent": True, "answers": {**good, key: value}}, headers=guest)
         assert response.json()["error"]["detail"]["fields"][key] == code, (key, value)
     db.expire_all()
     assert db.query(QuestionnaireResponse).filter_by(visit_id=salon["visit"]["id"]).count() == 0
 
     def submit(_):
-        return client.post("/public/questionnaires/answers", json={"answers": good}, headers=guest)
+        return client.post("/public/questionnaires/answers", json={"health_consent": True, "answers": good}, headers=guest)
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(submit, range(4)))

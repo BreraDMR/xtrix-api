@@ -120,7 +120,8 @@ EVENT_CATALOG: dict[str, EventSpec] = {
         frozenset({"amount", "currency", "status", "refund_id", "provider"}),
     ),
     "questionnaire.submitted": EventSpec(
-        "questionnaire", frozenset({"version", "fields_count", "answered_count"})
+        "questionnaire",
+        frozenset({"version", "fields_count", "answered_count", "health_consent", "consent_version"}),
     ),
     "questionnaire.viewed": EventSpec("questionnaire", frozenset({"visit_id"})),
     "questionnaire.downloaded": EventSpec("questionnaire", frozenset({"visit_id", "file", "attachment_id"})),

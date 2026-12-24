@@ -254,6 +254,11 @@ class QuestionnaireAnswersIn(InputModel):
     answers: dict[Annotated[str, Field(max_length=64)], Any] = Field(
         ..., max_length=MAX_FIELDS
     )
+    health_consent: bool = Field(
+        False,
+        description="The guest ticked the explicit consent to process these answers, "
+        "health data included, for the service (W34); required to submit",
+    )
 
 
 class QuestionnaireFormOut(BaseModel):
@@ -263,6 +268,7 @@ class QuestionnaireFormOut(BaseModel):
     fields: QuestionnaireFieldList
     expires_at: UtcDatetime
     submitted_at: Optional[UtcDatetime] = None
+    consent_version: str = Field(..., description="Version of the consent wording to show (W34)")
 
 
 class QuestionnaireSubmittedOut(BaseModel):
