@@ -54,7 +54,8 @@ def test_the_skipped_history_comes_in_with_the_same_file(client, db, make_user, 
     preview, done = _run(client, h, again.json(), "update")
     # the row that is in already is not offered again
     assert (preview["create_count"], preview["update_count"], preview["skip_count"]) == (0, 2, 0)
-    assert done["status"] == "completed" and imported() == 3
+    assert done["status"] == "completed", client.get(f"/businesses/me/imports/{first['id']}/rows", headers=h).json()
+    assert imported() == 3
 
 
 def test_a_file_that_came_in_whole_is_still_refused(client, db, make_user, headers_for):

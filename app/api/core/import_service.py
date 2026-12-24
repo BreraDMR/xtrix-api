@@ -602,9 +602,16 @@ def create_batch(
         with _batch_lock(db, existing):
             expired = existing.source_blob is None or (
                 existing.source_expires_at is not None and existing.source_expires_at <= utcnow())
-            if expired and existing.status in ("uploaded", "mapped", "previewed") and existing.confirmed_at is None:
-                # Re-uploading the same source restores this unfinished batch, never duplicates CRM rows.
-                by_number = {row.row_number: row for row in existing.rows}
+            unfinished = existing.status in ("uploaded", "mapped", "previewed") and existing.confirmed_at is None
+            # a finished import that left rows out ("skip the row" also leaves out the visit in it) opens again for them
+            left_out = existing.status in ("completed", "completed_with_errors") and any(
+                row.status != "imported" for row in existing.rows)
+            if (expired and unfinished) or left_out:
+                # Re-uploading the same source restores this batch, never duplicates CRM rows.
+                by_number = {row.row_number: row for row in existing.rows if row.status != "imported"}
+                if left_out:
+                    parsed_rows = [parsed for parsed in parsed_rows if parsed.row_number in by_number]
+                    existing.confirmed_at = existing.finished_at = None
                 if set(by_number) != {row.row_number for row in parsed_rows}:
                     raise ImportFileError("import_preview_outdated", status_code=409)
                 for parsed in parsed_rows:
@@ -789,6 +796,8 @@ def _save_mapping_locked(db: Session, batch: ImportBatch, mapping: dict[str, str
     batch.status = "mapped"
     batch.previewed_at = None
     for row in batch.rows:
+        if row.status == "imported":
+            continue
         row.client_data = None
         row.visit_data = None
         row.action = None
@@ -1474,6 +1483,9 @@ def _build_preview_locked(
     # rows are replayed in the same order execution uses; new clients get negative stand-in ids
     simulated_client_id = 0
     for row in sorted(batch.rows, key=lambda item: item.row_number):
+        if row.status == "imported":
+            # in since an earlier round of the same file
+            continue
         row.client_data = None
         row.visit_data = None
         row.action = None
