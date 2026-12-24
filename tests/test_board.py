@@ -20,8 +20,8 @@ def _login(client, username="damir", password="damir-secret-password-1234"):
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
-def _add(client, h, title, status="todo", **extra):
-    r = client.post("/board/tasks", json={"title": title, "status": status, **extra}, headers=h)
+def _add(client, h, title, status="todo", topic="backend", **extra):
+    r = client.post("/board/tasks", json={"title": title, "status": status, "topic": topic, **extra}, headers=h)
     assert r.status_code == 201, r.text
     return r.json()
 
@@ -164,3 +164,14 @@ def test_comments_cannot_be_edited_deleted_or_left_blank(client, board):
     assert client.patch(f"{path}/{comment['id']}", json={"body": "x"}, headers=h).status_code in (404, 405)
     assert client.post("/board/tasks/999/comments", json={"body": "x"}, headers=h).status_code == 404
     assert client.get(path).status_code == 401
+
+
+def test_a_card_has_exactly_one_topic_from_the_fixed_list(client, board):
+    h = _login(client)
+    card = _add(client, h, "topic", topic="legal")
+    assert card["topic"] == "legal"
+    assert client.post("/board/tasks", json={"title": "x"}, headers=h).status_code == 422
+    assert client.post("/board/tasks", json={"title": "x", "topic": "music"}, headers=h).status_code == 422
+    r = client.patch(f"/board/tasks/{card['id']}", json={"topic": "infra"}, headers=h)
+    assert r.status_code == 200 and r.json()["topic"] == "infra"
+    assert client.patch(f"/board/tasks/{card['id']}", json={"topic": None}, headers=h).status_code == 422
