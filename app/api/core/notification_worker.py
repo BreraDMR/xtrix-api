@@ -12,7 +12,7 @@ from typing import Callable, Collection, Optional
 from sqlalchemy import and_, or_, text
 from sqlalchemy.orm import Session
 
-from app.api.core import notification_events, notification_preferences
+from app.api.core import channel_chain, notification_events, notification_preferences
 from app.api.core import campaign_service, notification_push
 from app.api.core.client_portal_email import KIND as CLIENT_PORTAL_KIND
 from app.api.core.clock import utcnow
@@ -257,8 +257,10 @@ def _run_once_locked(db, send, now, limit, max_attempts, locks, only_ids=None):
             )
             # the Telegram copy of a salon message follows the main switch, not the chosen channel
             salon_chat = row.channel == "telegram" and row.kind in _salon_kinds()
+            # C4: a visit message handed on to the salon's chain, while the chain is still on
+            chained = channel_chain.is_chain_row(row) and row.channel in channel_chain.active(db, row.business_id)
             blocked = ("notifications_disabled"
-                       if channel is None or (row.channel != channel and not salon_chat) else None)
+                       if channel is None or (row.channel != channel and not salon_chat and not chained) else None)
             if (blocked is None and (row.payload or {}).get("source") == notification_events.SOURCE_CRM
                     and not notification_events.crm_messages_on(db, row.business_id)):
                 # the salon switched CRM visit messages off after this one was queued

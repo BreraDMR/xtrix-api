@@ -442,6 +442,10 @@ def _transport_for(db: Session, row: NotificationOutbox):
     salon = channel_accounts.salon_transport(db, row.business_id, row.channel)
     if salon is not None:
         return salon
+    from app.api.core import channel_chain
+    if channel_chain.is_chain_row(row):
+        # C4: the chain goes through the salon's own accounts only, never a platform sender
+        return _Skip(transport.name, "salon_account_unavailable")
     if salon_chat:
         # a Telegram user id is the same for every bot: the Xtrix bot would reach the same person
         return _Skip(transport.name, "pilot_delivery_disabled" if settings.pilot_mode_enabled else "salon_bot_unavailable")
