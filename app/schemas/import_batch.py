@@ -31,6 +31,7 @@ RowStatus = Literal["pending", "valid", "error", "imported", "skipped", "failed"
 
 MAPPING_TARGETS = (
     "full_name",
+    "last_name",
     "phone",
     "email",
     # extra numbers of the same client, all optional
@@ -42,6 +43,7 @@ MAPPING_TARGETS = (
     "gender",
     "language",
     "client_note",
+    "client_tags",
     "visit_date",
     "visit_service",
     "visit_specialist",
@@ -63,6 +65,7 @@ class ImportRowClient(BaseModel):
     gender: Optional[str] = None
     language: Optional[str] = None
     note: Optional[str] = None
+    tags: list[str] = []
 
 
 class ImportRowVisitItem(BaseModel):
