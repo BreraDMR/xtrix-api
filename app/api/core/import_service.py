@@ -37,6 +37,7 @@ from app.api.core.clock import utcnow
 from app.api.core.logger import get_logger
 from app.api.core.permissions import get_staff_record
 from app.api.core import client_contacts
+from app.api.core import visit_chain
 from app.api.core.security import validate_email, validate_phone
 from app.db.models.business import Business
 from app.db.models.client import Client
@@ -123,6 +124,8 @@ _FIELD_ALIASES: dict[str, tuple[str, ...]] = {
         "способ оплаты",
         "platba",
     ),
+    "visit_duration": ("duration", "visit duration", "service duration", "length", "длительность",
+                       "продолжительность", "delka", "doba trvani", "trvani", "czas trwania", "dauer"),
 }
 _HEADER_SPACES = re.compile(r"\s+")
 _DAY_MONTH_ONLY = re.compile(r"\d{1,2}[-./]\d{1,2}[-./]?")
@@ -132,6 +135,12 @@ _GENDER_CODES = {"m": "male", "f": "female", "1": "male", "2": "female", "0": No
 _NON_DIGITS = re.compile(r"\D")
 # Altegio: several services of one appointment are joined by ## (prices sometimes by a single #)
 _ALTEGIO_SPLIT = re.compile(r"#{1,2}")
+# a visit takes no more services than one made by hand (VisitCreate.items)
+MAX_VISIT_SERVICES = 20
+MAX_DURATION_MINUTES = 24 * 60
+# a plain number above this is seconds (Altegio writes 3600 for an hour), below it minutes
+_DURATION_SECONDS_FROM = 480
+_DURATION_CLOCK = re.compile(r"(\d{1,2}):(\d{2})(?::(\d{2}))?")
 # Altegio appointment status, as a number or as text; "pending" and "confirmed" are both still planned
 _VISIT_STATUS_CODES = {
     "-1": "no_show", "no-show": "no_show", "no show": "no_show", "0": "planned", "pending": "planned",
@@ -858,6 +867,35 @@ def _parse_visit_price(text: Optional[str]) -> Optional[float]:
     return float(total)
 
 
+def _parse_duration(text: Optional[str]) -> Optional[int]:
+    """Minutes from "45" (minutes), "3600" (Altegio's seconds) or "1:30" / "01:30:00" (hours and minutes)."""
+    if not text:
+        return None
+    value = text.strip().replace(",", ".")
+    clock = _DURATION_CLOCK.fullmatch(value)
+    if clock:
+        minutes = int(clock.group(1)) * 60 + int(clock.group(2))
+    elif re.fullmatch(r"\d+(?:\.\d+)?", value):
+        number = Decimal(value)
+        minutes = int((number / 60 if number > _DURATION_SECONDS_FROM else number).to_integral_value())
+    else:
+        raise ImportRowError("invalid_duration", "visit_duration")
+    if minutes < 1 or minutes > MAX_DURATION_MINUTES:
+        raise ImportRowError("invalid_duration", "visit_duration")
+    return minutes
+
+
+def _split_parts(text: Optional[str]) -> list[str]:
+    return [part.strip() for part in _ALTEGIO_SPLIT.split(text or "") if part.strip()]
+
+
+def _split_minutes(total: int, weights: list[int]) -> list[int]:
+    """Share one duration between services in proportion to their usual durations (the last takes the rest)."""
+    whole = sum(weights)
+    shares = [max(1, total * weight // whole) for weight in weights[:-1]]
+    return [*shares, max(1, total - sum(shares))]
+
+
 def _parse_visit_status(text: Optional[str]) -> Optional[str]:
     if text and text.strip().lower() in _VISIT_STATUS_CODES:
         return _VISIT_STATUS_CODES[text.strip().lower()]
@@ -1195,7 +1233,8 @@ def parse_visit_values(
 ) -> Optional[dict[str, Any]]:
     has_any = any(
         _row_value(values, mapping, headers, target)
-        for target in ("visit_date", "visit_service", "visit_specialist", "visit_price", "visit_status", "visit_payment_method")
+        for target in ("visit_date", "visit_service", "visit_specialist", "visit_price", "visit_status",
+                       "visit_payment_method", "visit_duration")
     )
     if not has_any:
         return None
@@ -1203,36 +1242,121 @@ def parse_visit_values(
     specialist_id, specialist_name = resolve_specialist(
         lookups, _row_value(values, mapping, headers, "visit_specialist"), default_specialist_id
     )
-    service_name = _row_value(values, mapping, headers, "visit_service")
-    if service_name and "##" in service_name:
-        # one visit, several services: the first names the visit, the price below is the whole visit
-        service_name = next((part.strip() for part in service_name.split("##") if part.strip()), None)
-    if service_name and len(service_name) > 255:
+    service_text = _row_value(values, mapping, headers, "visit_service")
+    # Altegio: several services of one visit joined by ## (a single # can be part of a name)
+    names = [part.strip() for part in (service_text or "").split("##") if part.strip()]
+    if len(names) > MAX_VISIT_SERVICES:
+        raise ImportRowError("too_many_services", "visit_service")
+    if any(len(name) > 255 for name in names):
         raise ImportRowError("too_long", "visit_service")
-    service_id, creates_service = resolve_service(lookups, service_name)
-    price = _parse_visit_price(_row_value(values, mapping, headers, "visit_price"))
-    service = db.get(Service, service_id) if service_id else None
-    if price is None and service is not None:
-        price = service.price
+    price_text = _row_value(values, mapping, headers, "visit_price")
+    price = _parse_visit_price(price_text)
+    duration_text = _row_value(values, mapping, headers, "visit_duration")
+    durations = [_parse_duration(part) for part in _split_parts(duration_text)]
     status = _parse_visit_status(_row_value(values, mapping, headers, "visit_status")) or "completed"
     payment_method = _parse_choice(
         _row_value(values, mapping, headers, "visit_payment_method"),
         PAYMENT_METHODS,
         "visit_payment_method",
     )
-    duration = (service.duration_minutes if service and service.duration_minutes else None) or DEFAULT_DURATION_MINUTES
-    return {
+    data: dict[str, Any] = {
         "date_start": start.isoformat(),
-        "service_id": service_id,
-        "service_name": (service.name if service is not None else service_name),
         "specialist_id": specialist_id,
         "specialist_name": specialist_name,
-        "price": price,
         "status": status,
         "payment_method": payment_method,
-        "creates_service": creates_service,
-        "duration_minutes": duration,
+        "price_from_file": price is not None,
     }
+    if len(names) > 1:
+        prices = [_parse_price(part) for part in _split_parts(price_text)]
+        per_price = len(prices) == len(names)
+        per_duration = len(durations) == len(names)
+        items = []
+        for index, name in enumerate(names):
+            service_id, creates_service = resolve_service(lookups, name)
+            items.append({
+                "service_id": service_id,
+                "service_name": name,
+                "creates_service": creates_service,
+                "price": prices[index] if per_price else None,
+                "duration_minutes": durations[index] if per_duration else None,
+            })
+        total_minutes = sum(durations) if durations else None
+        if durations and not per_duration and len(durations) > 1:
+            raise ImportRowError("invalid_duration", "visit_duration")
+        if total_minutes is not None and total_minutes > MAX_DURATION_MINUTES:
+            raise ImportRowError("invalid_duration", "visit_duration")
+        services = [db.get(Service, item["service_id"]) if item["service_id"] else None for item in items]
+        lines = _item_lines(items, services, specialist_id, total_minutes, price is not None)
+        known = visit_chain.total_price(lines)
+        data.update({
+            "service_id": items[0]["service_id"],
+            "service_name": " + ".join(line.service_name for line in lines if line.service_name),
+            "price": price if price is not None else (float(known) if known is not None else None),
+            "creates_service": any(item["creates_service"] for item in items),
+            "items": items,
+            "file_minutes": total_minutes,
+            "duration_minutes": visit_chain.total_minutes(lines),
+        })
+        return data
+    if len(durations) > 1:
+        raise ImportRowError("invalid_duration", "visit_duration")
+    service_name = names[0] if names else None
+    service_id, creates_service = resolve_service(lookups, service_name)
+    service = db.get(Service, service_id) if service_id else None
+    if price is None and service is not None:
+        price = service.price
+    file_minutes = durations[0] if durations else None
+    duration = file_minutes or (service.duration_minutes if service and service.duration_minutes else None) \
+        or DEFAULT_DURATION_MINUTES
+    data.update({
+        "service_id": service_id,
+        "service_name": (service.name if service is not None else service_name),
+        "price": price,
+        "creates_service": creates_service,
+        "file_minutes": file_minutes,
+        "duration_minutes": duration,
+    })
+    return data
+
+
+def _item_lines(
+    items: list[dict[str, Any]],
+    services: list[Optional[Service]],
+    specialist_id: int,
+    file_minutes: Optional[int],
+    total_from_file: bool,
+) -> list[visit_chain.ChainLine]:
+    """The services of one imported visit, back to back, done by the visit's master.
+
+    Durations: each service's own from the file, else one total from the file shared in proportion to
+    the catalogue durations, else the catalogue. Prices: each service's own from the file; one total from
+    the file stays only on the visit (splitting it would invent prices); nothing in the file - the catalogue.
+    """
+    usual = [(service.duration_minutes if service is not None and service.duration_minutes else None)
+             or DEFAULT_DURATION_MINUTES for service in services]
+    if all(item.get("duration_minutes") for item in items):
+        minutes = [int(item["duration_minutes"]) for item in items]
+    elif file_minutes:
+        minutes = _split_minutes(int(file_minutes), usual)
+    else:
+        minutes = usual
+    lines = []
+    for item, service, length in zip(items, services, minutes):
+        if item.get("price") is not None:
+            price = item["price"]
+        elif total_from_file or service is None:
+            price = None
+        else:
+            price = service.price
+        lines.append(visit_chain.ChainLine(
+            service_id=service.id if service is not None else None,
+            specialist_id=specialist_id,
+            service_name=service.name if service is not None else item.get("service_name"),
+            price=visit_chain.money(price),
+            duration_minutes=length,
+        ))
+    return lines
 
 
 def build_preview(db: Session, batch: ImportBatch, scope: ImportScope, user: User, policy: str) -> ImportBatch:
@@ -1524,6 +1648,30 @@ def _resolve_service_for_row(
     return service, (_normalize_name(name), service.id)
 
 
+def _resolve_item_services(
+    db: Session,
+    lookups: Lookups,
+    items: list[dict[str, Any]],
+    scope: ImportScope,
+    user: User,
+) -> tuple[list[Optional[Service]], list[tuple[str, int]]]:
+    """The services of a several-service row; a new name is created once even if the row repeats it."""
+    services: list[Optional[Service]] = []
+    created: list[tuple[str, int]] = []
+    made_here: dict[str, Service] = {}
+    for item in items:
+        key = _normalize_name(item.get("service_name") or "")
+        if not item.get("service_id") and key in made_here:
+            services.append(made_here[key])
+            continue
+        service, new = _resolve_service_for_row(db, lookups, item, scope, user)
+        if new is not None and service is not None:
+            made_here[new[0]] = service
+            created.append(new)
+        services.append(service)
+    return services, created
+
+
 @dataclass
 class RowOutcome:
     action: str
@@ -1532,7 +1680,7 @@ class RowOutcome:
     old_email: Optional[str] = None
     new_phone: Optional[str] = None
     new_email: Optional[str] = None
-    created_service: Optional[tuple[str, int]] = None
+    created_services: list[tuple[str, int]] = field(default_factory=list)
     # all keys the card ends up with; None means "just the primary pair above"
     phone_keys: Optional[set[str]] = None
     email_keys: Optional[set[str]] = None
@@ -1565,8 +1713,7 @@ def apply_row_outcome(lookups: Lookups, outcome: RowOutcome) -> None:
         lookups.client_contacts[outcome.client_id] = (outcome.new_phone, outcome.new_email)
         if outcome.phone_keys is not None or outcome.email_keys is not None:
             _index_client(lookups, outcome.client_id, outcome.phone_keys or set(), outcome.email_keys or set())
-    if outcome.created_service is not None:
-        name, service_id = outcome.created_service
+    for name, service_id in outcome.created_services:
         lookups.service_ids_by_name.setdefault(name, []).append(service_id)
 
 
@@ -1629,11 +1776,32 @@ def _execute_row(
     visit_data = row.visit_data
     if visit_data and not row.visit_id:
         specialist_id = int(visit_data.get("specialist_id") or user.id)
-        service, created_service = _resolve_service_for_row(db, lookups, visit_data, scope, user)
         start = datetime.fromisoformat(visit_data["date_start"])
-        duration = int(visit_data.get("duration_minutes") or DEFAULT_DURATION_MINUTES)
-        if service is not None and service.duration_minutes:
-            duration = service.duration_minutes
+        items = visit_data.get("items") or []
+        if items:
+            services, outcome.created_services = _resolve_item_services(db, lookups, items, scope, user)
+            lines = _item_lines(items, services, specialist_id, visit_data.get("file_minutes"),
+                                bool(visit_data.get("price_from_file")))
+            service = services[0]
+            duration = visit_chain.total_minutes(lines)
+            if visit_data.get("price_from_file"):
+                price = visit_data.get("price")
+            else:
+                known = visit_chain.total_price(lines)
+                price = float(known) if known is not None else None
+            names = [line.service_name for line in lines if line.service_name]
+            service_name = " + ".join(names) if names else None
+        else:
+            service, created_service = _resolve_service_for_row(db, lookups, visit_data, scope, user)
+            services = [service] if service is not None else []
+            outcome.created_services = [created_service] if created_service else []
+            lines = []
+            duration = int(visit_data.get("duration_minutes") or DEFAULT_DURATION_MINUTES)
+            # the file's own duration wins; otherwise the service's (it may have come in a row above)
+            if not visit_data.get("file_minutes") and service is not None and service.duration_minutes:
+                duration = service.duration_minutes
+            price = visit_data.get("price")
+            service_name = service.name if service is not None else visit_data.get("service_name")
         from app.api.core.crm_metering import enforce_visit_quota
         from app.api.core import visit_currency
         enforce_visit_quota(db, scope.business_id, specialist_id, start, visit_data.get("status") or "completed")
@@ -1642,7 +1810,7 @@ def _execute_row(
         currency = visit_currency.currency_for_catalog(
             visit_currency.lock_business_currency(db, scope.business_id),
             scope.business_id,
-            [service] if service is not None else [],
+            [item for item in services if item is not None],
         )
         visit = Visit(
             client_id=client.id,
@@ -1653,16 +1821,17 @@ def _execute_row(
             source="import",
             date_start=start,
             date_end=start + timedelta(minutes=duration),
-            service_name=(service.name if service is not None else visit_data.get("service_name")),
-            price=visit_data.get("price"),
+            service_name=service_name,
+            price=price,
             status=visit_data.get("status") or "completed",
             payment_method=visit_data.get("payment_method"),
             created_at=utcnow(),
         )
+        # history: the items are laid out as the file says, without clash or room checks
+        visit.items = visit_chain.build_items(start, lines)
         db.add(visit)
         db.flush()
         row.visit_id = visit.id
-        outcome.created_service = created_service
 
     row.status = "imported"
     row.processed_at = utcnow()

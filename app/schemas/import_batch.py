@@ -47,6 +47,7 @@ MAPPING_TARGETS = (
     "visit_price",
     "visit_status",
     "visit_payment_method",
+    "visit_duration",
 )
 VISIT_TARGETS = tuple(target for target in MAPPING_TARGETS if target.startswith("visit_"))
 
@@ -61,6 +62,15 @@ class ImportRowClient(BaseModel):
     language: Optional[str] = None
 
 
+class ImportRowVisitItem(BaseModel):
+    """One service of a visit that the file lists as several (Altegio joins them with ##)."""
+    service_id: Optional[int] = None
+    service_name: Optional[str] = None
+    price: Optional[float] = None
+    duration_minutes: Optional[int] = None
+    creates_service: bool = False
+
+
 class ImportRowVisit(BaseModel):
     date_start: UtcDatetime
     service_id: Optional[int] = None
@@ -71,6 +81,8 @@ class ImportRowVisit(BaseModel):
     status: str
     payment_method: Optional[str] = None
     creates_service: bool = False
+    duration_minutes: Optional[int] = None
+    items: list[ImportRowVisitItem] = []
 
 
 class ImportRowOut(BaseModel):
@@ -168,6 +180,10 @@ def visit_preview_from_json(value: Optional[dict]) -> Optional[ImportRowVisit]:
         status=value.get("status") or "completed",
         payment_method=value.get("payment_method"),
         creates_service=bool(value.get("creates_service")),
+        duration_minutes=value.get("duration_minutes"),
+        items=[ImportRowVisitItem(**{key: item.get(key) for key in ImportRowVisitItem.model_fields
+                                     if item.get(key) is not None})
+               for item in value.get("items") or [] if isinstance(item, dict)],
     )
 
 
