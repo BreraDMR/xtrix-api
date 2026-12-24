@@ -16,6 +16,7 @@ from app.api.core.clock import utcnow
 from app.db.models.business import Business
 from app.db.models.client import Client
 from app.db.models.client_business_relation import ClientBusinessRelation
+from app.db.models.public_booking import PublicBookingSettings
 from app.db.models.service import Service
 from app.db.models.subscription import Subscription
 from app.db.models.subscription_plan import SubscriptionPlan
@@ -178,6 +179,8 @@ def test_deleted_service_keeps_history_and_answers_have_no_internal_fields(clien
     w = matrix
     assert _accept(client, w["anna_h"], _invite(client, w["a_crm"], w["anna_card"], SHARED)).status_code == 204
     db.execute(update(Service).where(Service.id == w["a_service"]).values(deleted_at=utcnow(), is_active=False))
+    # W89: with online booking on, a deleted service is still not proposed to book again
+    db.add(PublicBookingSettings(business_id=w["a"], slug="matrix-a", is_enabled=True))
     db.commit()
 
     page = client.get("/visitor/visits", headers=w["anna_h"])
@@ -190,6 +193,7 @@ def test_deleted_service_keeps_history_and_answers_have_no_internal_fields(clien
     assert body["service_name"] == "Matrix A Cut"
     assert [item["service_name"] for item in body["items"]] == ["Matrix A Cut"]
     assert body["price"]["currency"] == "CZK"
+    assert body["rebook_service_ids"] == [] and body["business"]["booking_slug"] == "matrix-a"
     for response in (page, detail):
         assert SECRET_NOTE not in response.text and SHARED not in response.text
         assert response.headers.get("cache-control") == "no-store"
