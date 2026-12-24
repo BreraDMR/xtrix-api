@@ -29,6 +29,7 @@ from app.api.core.visit_chain import (
     ChainError, apply_chain, group_key, layout, service_line, spans_for, total_minutes,
 )
 from app.api.crud import crud_public_booking
+from app.db.models.notification_outbox import NotificationOutbox
 from app.db.models.public_booking import PublicBookingRequest
 from app.db.models.business import Business
 from app.db.models.service import Service
@@ -526,4 +527,7 @@ def public_booking_out(db: Session, business, visit: Visit, manage_token: str) -
         ],
         payment=payments.payment_out(payments.latest_attempt(db, visit)),
         manage_token=manage_token,
+        confirmation_email=db.query(NotificationOutbox.id).filter(
+            NotificationOutbox.event_key == f"visit:{visit.id}:created", NotificationOutbox.channel == "email",
+        ).first() is not None,
     )
