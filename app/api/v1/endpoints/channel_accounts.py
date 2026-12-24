@@ -39,6 +39,7 @@ def _out(row: BusinessChannelAccount) -> ChannelAccountOut:
                              delivery_report_url=(bulkgate_reports.report_url(row) or twilio_webhooks.webhook_url(row)
                                                   or instagram_direct.webhook_url(row)),
                              webhook_verify_token=instagram_direct.verify_token(row),
+                             telegram_business=(salon_telegram.business_of(row) if row.channel == "telegram" else None),
                              whatsapp_templates=(row.options or {}).get("whatsapp_templates") if row.channel == "whatsapp" else None)
 
 
@@ -198,3 +199,36 @@ def save_whatsapp_templates(
     db.commit()
     db.refresh(row)
     return _out(row)
+
+
+@router.post("/accounts/{channel_account_id}/telegram-business/accept", response_model=ChannelAccountOut,
+             summary="Accept the Telegram Business connection of the owner's own account (C11)")
+def accept_telegram_business(
+    channel_account_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    business_id = _owned_business_id(db, current_user, locale)
+    row = _own_account(db, business_id, channel_account_id, locale)
+    if row.channel != "telegram" or not salon_telegram.accept_business(row):
+        raise HTTPException(status_code=409, detail={"code": "telegram_business_not_pending",
+                                                     "message": _("telegram_business_not_pending", locale)})
+    db.commit()
+    db.refresh(row)
+    return _out(row)
+
+
+@router.delete("/accounts/{channel_account_id}/telegram-business", status_code=204,
+               summary="Forget the Telegram Business connection (C11); it stays connected in Telegram until removed there")
+def forget_telegram_business(
+    channel_account_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    business_id = _owned_business_id(db, current_user, locale)
+    row = _own_account(db, business_id, channel_account_id, locale)
+    salon_telegram.forget_business(row)
+    db.commit()
+    return Response(status_code=204)
