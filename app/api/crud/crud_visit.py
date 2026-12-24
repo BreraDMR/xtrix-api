@@ -515,8 +515,12 @@ def list_visits(
     sort_order: str = "asc",
     calendar_overlap: bool = False,
     visit_ids: Optional[set[int]] = None,
+    client_confirmed: Optional[bool] = None,
 ) -> Tuple[list[Visit], int]:
-    """visit_ids narrows the list to these visits (the unpaid filter, R2); an empty set - nothing."""
+    """visit_ids narrows the list to these visits (the unpaid filter, R2); an empty set - nothing.
+
+    client_confirmed keeps only planned visits the client has (True) or has not (False) confirmed (W40).
+    """
     if visit_ids is not None and not visit_ids:
         return [], 0
     directory_sql, directory_params, directory_order = _directory_sql(search, status, sort_by, sort_order)
@@ -631,6 +635,11 @@ def list_visits(
         ))
     if visit_ids is not None:
         q = q.filter(Visit.id.in_(visit_ids))
+    if client_confirmed is not None:
+        # NULL status is a planned visit too
+        q = q.filter(or_(Visit.status.is_(None), Visit.status == "planned"))
+        q = q.filter(Visit.client_confirmed_at.isnot(None) if client_confirmed
+                     else Visit.client_confirmed_at.is_(None))
     if client_id:
         q = q.filter(Visit.client_id == client_id)
     if specialist_id:

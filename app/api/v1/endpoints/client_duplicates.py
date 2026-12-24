@@ -1,17 +1,46 @@
-"""Duplicate clients (D5): find them and preview a merge. Owner-level - a merge rewrites the salon's records."""
+"""Duplicate clients (D5): find them and preview a merge. Owner-level - a merge rewrites the salon's records -
+or a staff member whose role gives "clients: edit" over all the salon's clients (W63)."""
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.api import deps
-from app.api.core import client_merge
+from app.api.core import client_merge, roles
 from app.api.core.i18n import _
 from app.api.core.notification_access import notification_business_id
+from app.api.core.permissions import _staff_permissions, get_staff_record, staff_business_id
+from app.api.core.section_access import contacts_hidden
 from app.db.models.client import Client
 from app.db.models.user import User
 from app.db.models.client_merge import ClientMerge
-from app.schemas.client_merge import ClientMergeIn, ClientMergeOut, DuplicateGroupOut, MergePreviewOut
+from app.schemas.client_merge import (
+    ClientMergeIn,
+    ClientMergeOut,
+    DuplicateClientOut,
+    DuplicateGroupOut,
+    MergePreviewOut,
+)
 
 router = APIRouter()
+
+
+def _business_id(db: Session, user: User, locale: str) -> int:
+    staff = get_staff_record(db, user)
+    if staff is None:
+        return notification_business_id(db, user, locale)
+    # a merge touches every card of the salon: a staff member limited to assigned clients stays out
+    business_id = staff_business_id(db, staff)
+    role = roles.resolve(db, staff.role_ref, business_id) if getattr(staff, "role_ref", None) else None
+    if (role is None or not business_id or _staff_permissions(staff).assigned_client_ids
+            or not roles.allows(roles.normalize(dict(role.sections or {})), "clients", "edit")):
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    return business_id
+
+
+_NO_CONTACTS = {"contact_phone": None, "contact_email": None}  # a role that hides them (I1)
+
+
+def _card(client) -> DuplicateClientOut:
+    return DuplicateClientOut.model_validate(client).model_copy(update=_NO_CONTACTS)
 
 
 def salon_client(db: Session, business_id: int, client_id: int, locale: str) -> Client:
@@ -27,7 +56,10 @@ def list_duplicates(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    return client_merge.find_duplicates(db, notification_business_id(db, current_user, locale))
+    groups = client_merge.find_duplicates(db, _business_id(db, current_user, locale))
+    if contacts_hidden(db, current_user):
+        groups = [{**group, "clients": [_card(card) for card in group["clients"]]} for group in groups]
+    return groups
 
 
 @router.get("/preview", response_model=MergePreviewOut)
@@ -38,11 +70,14 @@ def preview_merge(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = _business_id(db, current_user, locale)
     if keep == merge:
         raise HTTPException(status_code=422, detail=_("client_merge_same", locale))
-    return client_merge.preview(db, business_id, salon_client(db, business_id, keep, locale),
-                                salon_client(db, business_id, merge, locale))
+    out = client_merge.preview(db, business_id, salon_client(db, business_id, keep, locale),
+                               salon_client(db, business_id, merge, locale))
+    if contacts_hidden(db, current_user):
+        out = {**out, "keep": _card(out["keep"]), "merge": _card(out["merge"]), "contacts_to_add": []}
+    return out
 
 
 def _merge_out(record: ClientMerge) -> ClientMergeOut:
@@ -64,7 +99,7 @@ def merge_clients(
     locale: str = Depends(deps.get_locale),
 ):
     """Move this salon's records of the duplicate to the kept card and take the duplicate out of the salon."""
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = _business_id(db, current_user, locale)
     if payload.keep == payload.merge:
         raise HTTPException(status_code=422, detail=_("client_merge_same", locale))
     keep = salon_client(db, business_id, payload.keep, locale)
@@ -81,7 +116,7 @@ def list_merges(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = _business_id(db, current_user, locale)
     rows = (db.query(ClientMerge).filter(ClientMerge.business_id == business_id)
             .order_by(ClientMerge.created_at.desc(), ClientMerge.id.desc()).limit(100).all())
     return [_merge_out(row) for row in rows]
@@ -94,7 +129,7 @@ def undo_merge(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = _business_id(db, current_user, locale)
     record = (db.query(ClientMerge).filter(ClientMerge.id == merge_record_id, ClientMerge.business_id == business_id)
               .with_for_update().first())
     if record is None:

@@ -28,7 +28,7 @@ def test_sales_share_rolls_back_and_forth(db, client, shop):  # noqa: F811
         with pytest.raises(Exception, match="credited to masters"):
             command.downgrade(config, "0148_referrals")
         with db.get_bind().connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0162_booking_funnel"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0165_subscription_price_locks"
     finally:
         db.rollback()
         command.upgrade(config, "head")

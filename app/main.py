@@ -15,9 +15,10 @@ from app.api.v1.endpoints import (
     questionnaire_answers, questionnaire_attachments, public_booking_manage, service_payments,
     notification_settings, notification_deliveries, business_features, payroll_settings, payroll_rules, password_reset, client_portal, waitlist, gifts,
     campaigns, reviews, visit_series, calendar_feed, promo_codes, referrals, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push, visitor_wallet, telegram, platform, payment_connect,
-    channel_accounts, message_templates, salon_telegram, inbox, bulkgate_reports, client_fields, resources, business_owners, salon_roles, money_accounts, stock, salon_plan, client_tags, client_segments, client_duplicates,
-    twilio_webhooks, tasks, visit_work, salon_exit, leave_requests,
+    channel_accounts, message_templates, salon_telegram, inbox, bulkgate_reports, client_fields, resources, business_owners, salon_roles, money_accounts, stock, salon_plan, client_tags, salon_api, client_segments, client_duplicates,
+    twilio_webhooks, tasks, visit_work, salon_exit, leave_requests, auto_export, web_analytics, instagram_webhooks, channel_chain, visitor_questionnaire,
 )
+from app.api.v1.endpoints import visitor_review
 from app.api.core import error_handlers
 from app.api.core.features import require_feature
 from app.api.core.section_access import require_section
@@ -194,19 +195,22 @@ app.include_router(calendar_feed.router, prefix="/users/me/calendar-feed", tags=
 app.include_router(users.router, prefix="/users", tags=["users"])
 app.include_router(calendar_feed.public_router, prefix="/public/calendar", tags=["calendar"])
 app.include_router(password_reset.router, prefix="/auth", tags=["auth"])
-app.include_router(clients.router, prefix="/clients", tags=["clients"])
-app.include_router(client_fields.values_router, prefix="/clients", tags=["clients"])
-app.include_router(client_notes.router, prefix="/clients", tags=["clients"])
+app.include_router(clients.guest_router, prefix="/clients", tags=["clients"])
+# a role may close the clients or the visits altogether (I1); staff without a role see them as before
+clients_open, visits_open = [Depends(require_section("clients"))], [Depends(require_section("visits"))]
+app.include_router(clients.router, prefix="/clients", tags=["clients"], dependencies=clients_open)
+app.include_router(client_fields.values_router, prefix="/clients", tags=["clients"], dependencies=clients_open)
+app.include_router(client_notes.router, prefix="/clients", tags=["clients"], dependencies=clients_open)
 app.include_router(tasks.router, prefix="/tasks", tags=["tasks"])
 app.include_router(leave_requests.router, prefix="/leave-requests", tags=["leave-requests"])
-app.include_router(visit_work.router, prefix="/visits", tags=["visits"])
-app.include_router(visit_work.client_router, prefix="/clients", tags=["clients"])
-app.include_router(client_overview.router, prefix="/clients", tags=["clients"])
+app.include_router(visit_work.router, prefix="/visits", tags=["visits"], dependencies=visits_open)
+app.include_router(visit_work.client_router, prefix="/clients", tags=["clients"], dependencies=clients_open)
+app.include_router(client_overview.router, prefix="/clients", tags=["clients"], dependencies=clients_open)
 app.include_router(services.router, prefix="/services", tags=["services"])
 # before /visits/{visit_id}, which would take "series" for an id
 app.include_router(visit_series.router, prefix="/visits/series", tags=["visits"],
-                   dependencies=[Depends(require_feature("visit_series"))])
-app.include_router(visits.router, prefix="/visits", tags=["visits"])
+                   dependencies=[Depends(require_feature("visit_series")), *visits_open])
+app.include_router(visits.router, prefix="/visits", tags=["visits"], dependencies=visits_open)
 app.include_router(metrics.router, prefix="/metrics", tags=["metrics"])
 app.include_router(subscriptions.router, prefix="/subscriptions", tags=["subscriptions"])
 app.include_router(schedules.router, prefix="/schedules", tags=["schedules"])
@@ -218,6 +222,7 @@ app.include_router(salon_telegram.router, prefix="/public/telegram", tags=["chan
 app.include_router(inbox.router, prefix="/inbox", tags=["inbox"])
 app.include_router(bulkgate_reports.router, prefix="/public/bulkgate", tags=["channels"])
 app.include_router(twilio_webhooks.router, prefix="/public/twilio", tags=["channels"])
+app.include_router(instagram_webhooks.router, prefix="/public/instagram", tags=["channels"])
 app.include_router(salon_plan.router, prefix="/analytics/plan", tags=["analytics"],
                    dependencies=[Depends(require_section("reports"))])
 app.include_router(analytics.router, prefix="/analytics", tags=["analytics"],
@@ -236,7 +241,7 @@ app.include_router(expenses.router, prefix="/expenses", tags=["expenses"])
 app.include_router(promo_codes.router, prefix="/loyalty/promo-codes", tags=["loyalty"],
                    dependencies=[Depends(require_feature("loyalty"))])
 app.include_router(referrals.router, prefix="/loyalty/referrals", tags=["loyalty"],
-                   dependencies=[Depends(require_feature("loyalty"))])
+                   dependencies=[Depends(require_feature("loyalty")), *clients_open])
 app.include_router(loyalty.router, prefix="/loyalty", tags=["loyalty"], dependencies=[Depends(require_feature("loyalty"))])
 app.include_router(user_preferences.router, prefix="/user-preferences", tags=["user-preferences"])
 app.include_router(assistant.router, prefix="/assistant", tags=["assistant"], dependencies=[Depends(require_feature("assistant"))])
@@ -282,6 +287,8 @@ app.include_router(client_fields.router, prefix="/businesses/me/client-fields", 
 app.include_router(resources.router, prefix="/businesses/me/resources", tags=["businesses"],
                    dependencies=[Depends(require_feature("resources"))])
 app.include_router(client_tags.router, prefix="/businesses/me/client-tags", tags=["businesses"])
+app.include_router(salon_api.router, prefix="/businesses/me", tags=["integrations"])
+app.include_router(salon_api.integrations, prefix="/integrations/v1", tags=["integrations"])
 app.include_router(client_segments.router, prefix="/businesses/me/client-segments", tags=["businesses"],
                    dependencies=[Depends(require_feature("client_segments"))])
 app.include_router(client_duplicates.router, prefix="/businesses/me/client-duplicates", tags=["businesses"])
@@ -294,12 +301,14 @@ app.include_router(
 questionnaires_on = [Depends(require_feature("questionnaires"))]
 app.include_router(questionnaires.router, prefix="/businesses/me/questionnaires", tags=["questionnaires"],
                    dependencies=questionnaires_on)
-app.include_router(questionnaires.visit_router, prefix="/visits", tags=["questionnaires"], dependencies=questionnaires_on)
+app.include_router(questionnaires.visit_router, prefix="/visits", tags=["questionnaires"],
+                   dependencies=questionnaires_on + visits_open)
 app.include_router(questionnaire_answers.router, prefix="/public/questionnaires", tags=["public-questionnaires"])
-app.include_router(questionnaire_answers.staff_router, prefix="/visits", tags=["questionnaires"], dependencies=questionnaires_on)
+app.include_router(questionnaire_answers.staff_router, prefix="/visits", tags=["questionnaires"],
+                   dependencies=questionnaires_on + visits_open)
 app.include_router(questionnaire_attachments.router, prefix="/public/questionnaires", tags=["public-questionnaires"])
 app.include_router(questionnaire_attachments.staff_router, prefix="/visits", tags=["questionnaires"],
-                   dependencies=questionnaires_on)
+                   dependencies=questionnaires_on + visits_open)
 app.include_router(client_portal.router, prefix="/public/client-portal", tags=["client-portal"])
 app.include_router(waitlist.router, prefix="/public/waitlist", tags=["waitlist"])
 app.include_router(waitlist.staff_router, prefix="/waitlist", tags=["waitlist"], dependencies=[Depends(require_feature("waitlist"))])
@@ -331,8 +340,13 @@ app.include_router(
     tags=["imports"],
 )
 app.include_router(salon_exit.router, prefix="/businesses/me", tags=["businesses"])
+app.include_router(auto_export.router, prefix="/businesses/me/auto-export", tags=["businesses"])
+app.include_router(web_analytics.router, prefix="/businesses/me/web-analytics", tags=["businesses"])
+app.include_router(channel_chain.router, prefix="/businesses/me", tags=["channels"])
 app.include_router(google_login.router, prefix="/auth/google", tags=["google-login"])
 app.include_router(visitor_account.router, prefix="/visitor", tags=["visitor-account"])
 app.include_router(visitor_history.router, prefix="/visitor", tags=["visitor-history"])
+app.include_router(visitor_questionnaire.router, prefix="/visitor", tags=["visitor-history"])
 app.include_router(visitor_push.router, prefix="/visitor", tags=["visitor-push"])
 app.include_router(visitor_wallet.router, prefix="/visitor", tags=["visitor-wallet"])
+app.include_router(visitor_review.router, prefix="/visitor", tags=["visitor-history"])

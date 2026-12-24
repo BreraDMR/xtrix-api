@@ -88,7 +88,14 @@ def update_plan(
     plan = crud_subscription.get_plan(db, plan_id)
     if not plan:
         raise HTTPException(status_code=404, detail=_("plan_not_found", locale))
+    old_price = Decimal(str(plan.price))
     result = crud_subscription.update_plan(db, plan, payload)
+    if payload.price is not None and Decimal(str(payload.price)) != old_price:
+        # R23: new salons pay the new price now; paying ones are told and keep theirs for 60 days and more
+        from app.api.core import subscription_prices
+        subscription_prices.announce(db, plan, payload.price)
+        db.commit()
+        db.refresh(plan)
     return result.model_dump() if hasattr(result, 'model_dump') else result
 @router.post("/", response_model=SubscriptionOut)
 def create_subscription(
@@ -156,7 +163,9 @@ def create_checkout_session(
         plan = crud_subscription.get_plan(db, plan_id)
         if not plan or not plan.is_active:
             raise HTTPException(status_code=404, detail=_("plan_not_found", locale))
-        amount = Decimal(str(plan.price))
+        from app.api.core import subscription_prices
+        # R23: a payer who comes back pays their locked price, a new one the plan's
+        amount = subscription_prices.price_for(db, current_user.id, plan)
         if plan.is_trial or not amount.is_finite() or amount < Decimal("0.01"):
             raise HTTPException(status_code=400, detail="Choose a paid plan for checkout")
 

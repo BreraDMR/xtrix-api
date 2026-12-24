@@ -21,6 +21,8 @@ from app.api.private_routes import NoStoreRoute
 from app.api.core import visitor_client_invite_issue, visitor_invite_authorization
 from app.schemas.visitor_invitations import ClientInviteIssueIn, ClientInviteIssueOut
 router = APIRouter()
+# the client's own QR page: a code and a password, no staff sign-in
+guest_router = APIRouter()
 logger = get_logger("clients")
 @router.post(
     "/",
@@ -104,8 +106,11 @@ def create_client(
         })
     if client.language is None:
         from app.api.core.client_language import default_client_language
+        phones = [c for c in client.contacts or [] if c.kind == "phone"]
+        phone = client.contact_phone or next(
+            (c.value for c in sorted(phones, key=lambda c: not c.is_primary)), None)
         client = client.model_copy(update={
-            "language": default_client_language(db, business_id, current_user, locale)})
+            "language": default_client_language(db, business_id, current_user, locale, phone=phone)})
     result = crud_client.create_client_for(
         db=db,
         client_in=client,
@@ -144,7 +149,8 @@ def create_client(
             db.commit()
     logger.info(f"Client created: id={result.id}")
     return result.model_dump() if hasattr(result, 'model_dump') else result
-ClientSortField = Literal["id", "full_name", "contact_phone", "contact_email", "gender", "birth_date", "created_at"]
+ClientSortField = Literal["id", "full_name", "contact_phone", "contact_email", "gender", "birth_date", "created_at",
+                          "last_visit_at", "visits_count"]
 
 
 def _with_attendance(db: Session, current_user: User, clients) -> list[ClientOut]:
@@ -352,6 +358,7 @@ def list_clients(
         sort_by=sort_by,
         sort_order=sort_order,
         search_contacts=search_contacts,
+        visit_scope=_visit_scope(db, current_user),
         pagination=pagination,
         include_deleted=include_deleted,
         include_archived=include_archived,
@@ -365,6 +372,10 @@ def list_clients(
         summaries = list_summaries(db, [item["id"] for item in items], business_id)
         for item in items:
             item["loyalty"] = summaries[item["id"]]
+    from app.api.core import client_visit_stats
+    came = client_visit_stats.for_clients(db, [item["id"] for item in items], *_visit_scope(db, current_user))
+    for item in items:
+        item["last_visit_at"], item["visits_count"] = came.get(item["id"], (None, 0))
     return PaginatedResponse.create(
         items=items,
         total=total,
@@ -532,6 +543,11 @@ def update_client(
     if not check_client_access(db, current_user, client_id):
         logger.warning(f"Client update denied: user_id={current_user.id}, client_id={client_id}")
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    if contacts_hidden(db, current_user):
+        # the role got the card without phone and e-mail (I1); an edit form sends that empty list back,
+        # so whatever contacts come from this role are not theirs to change - keep the client's ones
+        payload = ClientUpdate.model_validate(
+            payload.model_dump(exclude_unset=True, exclude={"contacts", "contact_phone", "contact_email"}))
     from app.api.core.permissions import get_user_business_id
 
     business_id = get_user_business_id(current_user, db)
@@ -546,6 +562,13 @@ def update_client(
     )
     logger.info(f"Client updated successfully: id={result.id}")
     return result.model_dump() if hasattr(result, 'model_dump') else result
+def _visit_scope(db: Session, current_user: User) -> tuple[Optional[int], Optional[int]]:
+    """Whose completed visits the list counts (W42): the salon's, or a solo specialist's own."""
+    from app.api.core.permissions import get_user_business_id
+    business_id = get_user_business_id(current_user, db)
+    return (business_id, None) if business_id else (None, current_user.id)
+
+
 _CONTACT_SORTS = {"contact_phone", "contact_email"}
 
 
@@ -570,6 +593,7 @@ def _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_orde
     clients, _total = crud_client.list_clients(
         db, **scope, phone=phone, name=name, search=q,
         gender=gender, sort_by=sort_by, sort_order=sort_order, search_contacts=search_contacts,
+        visit_scope=_visit_scope(db, current_user),
     )
     return clients
 @router.get("/export/csv", dependencies=[Depends(require_section("export"))])
@@ -656,7 +680,7 @@ def generate_client_qr_code(
         access_password=access_password,
         qr_code_url=qr_code_url,
     )
-@router.post("/qr-code/access", response_model=ClientHistoryResponse)
+@guest_router.post("/qr-code/access", response_model=ClientHistoryResponse)
 @limiter.limit(SENSITIVE_LIMIT)
 def access_client_history_by_qr(
     request: Request,

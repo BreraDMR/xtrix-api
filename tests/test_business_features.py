@@ -44,8 +44,12 @@ def test_existing_salons_keep_every_feature_on(client, ab):
     # switching the registry on must not take anything away from a salon that never touched it
     a, _ = ab
     states = _states(client, a["headers"]).values()
-    # group classes are the one exception: off for everyone by decision 09.12, existing group services stay
-    assert {item["key"] for item in states if not item["paid"] and not item["enabled"]} == {"group_classes"}
+    # group classes: off for everyone by decision 09.12, existing group services stay;
+    # auto_export (D10) is new and sends the salon's data out, so it waits for the owner;
+    # web_analytics (I5) is new and loads third-party trackers, so it waits too;
+    # channel_chain (C4) and the questionnaire link in reminders (W69) change what clients receive
+    assert {item["key"] for item in states if not item["paid"] and not item["enabled"]} == {
+        "group_classes", "auto_export", "web_analytics", "channel_chain", "questionnaire_reminder"}
     # a paid feature (C10 ai_admin) is new, off until the salon buys it - nothing was taken away
     assert not any(item["enabled"] for item in states if item["paid"])
     assert client.get("/loyalty/program", headers=a["headers"]).status_code != 403
@@ -179,7 +183,7 @@ def test_downgrade_refuses_while_a_salon_switched_something(db, client, ab):
         with pytest.raises(DBAPIError):
             command.downgrade(config, "0097_contacts_client_contacts")
         with db.get_bind().connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0162_booking_funnel"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0165_subscription_price_locks"
     finally:
         db.rollback()
         command.upgrade(config, "head")

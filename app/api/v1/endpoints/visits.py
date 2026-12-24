@@ -8,7 +8,7 @@ from app.api.core import visit_settlement_guard
 from datetime import datetime, timedelta, time
 from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Path
-from app.api.core.section_access import require_section
+from app.api.core.section_access import require_section, section_editor, staff_allows
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core import attendance, audit_service, client_contacts
@@ -206,6 +206,8 @@ def visits_list(
     include_archived: bool = Query(False, description="Include archived visits"),
     unpaid: bool = Query(False, description="Only completed visits that are not fully paid (R2); "
                                             "needs the right to see money"),
+    confirmed: Optional[bool] = Query(None, description="Only planned visits the client has (true) or has not "
+                                                        "(false) confirmed by link or button - who to call (W40)"),
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
     locale: str = Depends(deps.get_locale),
@@ -228,6 +230,7 @@ def visits_list(
     visits, total = crud_visit.list_visits(
         db,
         visit_ids=visit_ids,
+        client_confirmed=confirmed,
         client_id=client_id,
         specialist_id=specialist_id,
         business_id=business_id,  
@@ -343,7 +346,7 @@ def _due_visits(db, current_user):
         if v.date_start >= now and v.date_start <= horizon and v.status == "planned"
     ]
     return due
-@router.post("/reminders/send")
+@router.post("/reminders/send", dependencies=[Depends(section_editor("visits"))])
 def send_reminders(
     channel: str = "log",
     db: Session = Depends(deps.get_db),
@@ -381,6 +384,11 @@ def _build_breaks(start: Optional[str], end: Optional[str]):
     if start and end:
         return [( _parse_time(start), _parse_time(end))]
     return []
+def _export_rows(visits, include_financials: bool) -> list:
+    # through VisitOut either way: the names (client, master) live on the relations, not the visit's columns
+    return [_visit_response(VisitOut.model_validate(v), include_financials) for v in visits]
+
+
 def _export_visits(db, current_user, locale, *, client_id, specialist_id, date_from, date_to, **filters):
     # same rows as GET /visits/ with the same filters, just every page at once
     specialist_id, business_id = _visit_list_scope(db, current_user, specialist_id, client_id,
@@ -411,7 +419,7 @@ def export_visits_csv(
                             date_from=date_from, date_to=date_to, search=q, status=status,
                             sort_by=sort_by, sort_order=sort_order)
     include_financials = can_view_financials(current_user, db)
-    export_data = prepare_visit_export_data([_visit_response(v, include_financials) for v in visits])
+    export_data = prepare_visit_export_data(_export_rows(visits, include_financials))
     return export_to_csv(export_data, filename="visits_export.csv")
 @router.get("/export/excel", dependencies=[Depends(require_section("export"))])
 @limiter.limit(EXPORT_LIMIT)
@@ -434,7 +442,7 @@ def export_visits_excel(
                             date_from=date_from, date_to=date_to, search=q, status=status,
                             sort_by=sort_by, sort_order=sort_order)
     include_financials = can_view_financials(current_user, db)
-    export_data = prepare_visit_export_data([_visit_response(v, include_financials) for v in visits])
+    export_data = prepare_visit_export_data(_export_rows(visits, include_financials))
     return export_to_excel(export_data, filename="visits_export.xlsx", sheet_name="Visits")
 
 @router.get("/{visit_id}", response_model=VisitOut)
@@ -472,6 +480,9 @@ def update_visit(
         raise HTTPException(status_code=404, detail=_("visit_not_found", locale))
     from app.api.core.permissions import check_visit_access
     if not check_visit_access(db, current_user, visit):
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    # here and not on the route: the assistant calls this function directly
+    if not staff_allows(db, current_user, "visits", "edit"):
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     if payload.service_id:
         from app.api.core.permissions import check_service_access
@@ -569,7 +580,7 @@ def _audit_visit_lifecycle(db, visit, action, actor, request):
     )
 
 
-@router.delete("/{visit_id}")
+@router.delete("/{visit_id}", dependencies=[Depends(section_editor("visits"))])
 def delete_visit(
     visit_id: int,
     request: Request,
@@ -605,7 +616,7 @@ def delete_visit(
         business = db.get(Business, old_business_id) if old_business_id else None
         released_slots.match_quietly(db, business, released)
     return {"message": message}
-@router.post("/{visit_id}/restore")
+@router.post("/{visit_id}/restore", dependencies=[Depends(section_editor("visits"))])
 def restore_visit(
     visit_id: int,
     request: Request,

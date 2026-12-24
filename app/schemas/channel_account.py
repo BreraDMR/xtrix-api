@@ -4,8 +4,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.api.core import channel_accounts
 
-ChannelName = Literal["email", "sms", "whatsapp", "telegram"]
-ProviderName = Literal["smtp", "twilio", "bulkgate", "telegram_bot"]
+ChannelName = Literal["email", "sms", "whatsapp", "telegram", "instagram"]
+ProviderName = Literal["smtp", "twilio", "bulkgate", "telegram_bot", "meta_instagram"]
 
 
 class ChannelAccountIn(BaseModel):
@@ -41,10 +41,23 @@ class ChannelAccountOut(BaseModel):
     credential_fields: list[str]
     last_error: str | None = None
     # the address to paste into the provider: BulkGate's delivery reports (C7), Twilio's webhook for incoming
-    # messages and statuses (C6); null without PUBLIC_API_URL
+    # messages and statuses (C6), Meta's webhook for Instagram Direct (C12); null without PUBLIC_API_URL
     delivery_report_url: str | None = None
+    # C12: the verify token Meta asks for next to the webhook address (Instagram only)
+    webhook_verify_token: str | None = None
+    # C11: the salon's bot connected to the owner's own Telegram account (Telegram Business); telegram only
+    telegram_business: "TelegramBusinessOut | None" = None
     # C6: WhatsApp through Twilio - the salon's approved templates per notification kind
     whatsapp_templates: dict[str, "WhatsAppTemplate"] | None = None
+
+
+class TelegramBusinessOut(BaseModel):
+    # pending - connected in Telegram, waiting for the owner here; active - messages land in the inbox
+    status: Literal["pending", "active"]
+    name: str
+    username: str | None = None
+    # the owner let the bot answer in Telegram's settings
+    can_reply: bool
 
 
 class ChannelAccountsOut(BaseModel):

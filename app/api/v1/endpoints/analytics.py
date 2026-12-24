@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from app.api.core.section_access import require_section
+from app.api.core.section_access import reports_business_id, reports_reader, require_section
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.private_routes import NoStoreRoute
@@ -77,6 +77,13 @@ def _scope(current_user: User, db: Session, requested_specialist_id: Optional[in
                 raise HTTPException(status_code=403, detail=_("not_allowed"))
             return requested_specialist_id, business_id
         return None, business_id
+    # W54: a role with "reports" reads the whole salon, or one of its people
+    salon_id = reports_business_id(db, current_user)
+    if salon_id:
+        from app.api.core.permissions import check_specialist_in_scope
+        if requested_specialist_id and not check_specialist_in_scope(db, current_user, requested_specialist_id):
+            raise HTTPException(status_code=403, detail=_("not_allowed"))
+        return requested_specialist_id, salon_id
     return current_user.id, business_id
 @router.get("/visits/statistics", response_model=VisitStatisticsResponse)
 def get_visits_statistics(
@@ -122,7 +129,7 @@ def get_staff_load(
     from app.api.core.permissions import can_manage_employees, require_business_id
     from app.api.core.staff_load import staff_load
     from app.db.models.business import Business
-    if not can_manage_employees(current_user):
+    if not can_manage_employees(current_user) and not reports_business_id(db, current_user):
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     if date_to < date_from or (date_to - date_from).days > 92:
         raise HTTPException(status_code=422, detail=_("staff_load_period", locale))
@@ -395,7 +402,7 @@ def get_cohorts_endpoint(
     date_from: Optional[UtcDatetime] = Query(None),
     date_to: Optional[UtcDatetime] = Query(None),
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(reports_reader),
     locale: str = Depends(deps.get_locale),
 ):
     specialist_id, business_id = _scope(current_user, db)
@@ -419,7 +426,7 @@ def get_forecast_endpoint(
     forecast_type: str = Query("revenue", pattern="^(revenue|visits)$"),
     periods: int = Query(1, ge=1, le=12),
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(reports_reader),
     locale: str = Depends(deps.get_locale),
 ):
     if forecast_type == 'revenue':
@@ -432,7 +439,7 @@ def get_service_and_specialist_analytics_endpoint(
     date_from: Optional[UtcDatetime] = Query(None),
     date_to: Optional[UtcDatetime] = Query(None),
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(reports_reader),
     locale: str = Depends(deps.get_locale),
 ):
     _require_financials(current_user, db, locale)
@@ -443,7 +450,7 @@ def get_service_and_specialist_analytics_endpoint(
 @router.get("/insights", response_model=SmartInsightsResponse)
 def get_insights_endpoint(
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(reports_reader),
     locale: str = Depends(deps.get_locale),
 ):
     _require_financials(current_user, db, locale)
@@ -455,7 +462,7 @@ def get_benchmarks_endpoint(
     business_type: Optional[str] = Query(None, description="Filter by business type"),
     min_businesses: int = Query(10, ge=5, le=50),
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(reports_reader),
     locale: str = Depends(deps.get_locale),
 ):
     _require_financials(current_user, db, locale)

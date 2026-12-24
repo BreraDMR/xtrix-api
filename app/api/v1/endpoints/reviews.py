@@ -1,10 +1,12 @@
-"""Review requests after a visit (D9): the client's page behind the email link, the owner's list."""
-from fastapi import APIRouter, Depends, Query, Request
+"""Review requests after a visit (D9): the client's page behind the email link, the salon's list."""
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from app.api import deps
-from app.api.core import visit_reviews
+from app.api.core import roles, visit_reviews
+from app.api.core.i18n import _
 from app.api.core.notification_access import notification_business_id
+from app.api.core.permissions import get_staff_record, staff_business_id
 from app.api.middleware.rate_limit import PUBLIC_BOOKING_MANAGE_ACTION_LIMIT, PUBLIC_BOOKING_MANAGE_LIMIT, limiter
 from app.db.models.user import User
 from app.schemas.visit_review import PublicReviewIn, PublicReviewOut, SalonReviewOut
@@ -44,6 +46,17 @@ def salon_reviews(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    # the owner's, like the notification settings that turn the requests on
-    business_id = notification_business_id(db, current_user, locale)
-    return visit_reviews.salon_list(db, business_id, low=low)
+    staff = get_staff_record(db, current_user)
+    if staff is None:
+        # the owner's, like the notification settings that turn the requests on
+        return visit_reviews.salon_list(db, notification_business_id(db, current_user, locale), low=low)
+    # a staff member reads them through a role whose "reports" section is at least view (W62)
+    role = roles.resolve(db, staff.role_ref, staff_business_id(db, staff)) if getattr(staff, "role_ref", None) else None
+    sections = roles.normalize(dict(role.sections or {})) if role is not None else {}
+    business_id = staff_business_id(db, staff)
+    if not roles.allows(sections, "reports", "view") or not business_id:
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    items = visit_reviews.salon_list(db, business_id, low=low)
+    if not roles.allows(sections, "clients", "view"):
+        items = [{**item, "client_name": None} for item in items]
+    return items

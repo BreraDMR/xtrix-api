@@ -10,10 +10,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api import deps
-from app.api.core import audit_service, questionnaire_access
+from app.api.core import audit_service, questionnaire_access, questionnaire_access_log
 from app.api.core.i18n import _
 from app.api.core.permissions import check_visit_access
 from app.api.core.questionnaire_answers import AnswersInvalid, answers_hash, normalize_answers
+from app.api.core.questionnaire_consent import QUESTIONNAIRE_CONSENT_VERSION
 from app.api.middleware.rate_limit import (
     PUBLIC_QUESTIONNAIRE_READ_LIMIT,
     PUBLIC_QUESTIONNAIRE_SUBMIT_LIMIT,
@@ -68,6 +69,7 @@ def get_questionnaire(
         fields=version.fields,
         expires_at=token.expires_at,
         submitted_at=response.created_at if response else None,
+        consent_version=QUESTIONNAIRE_CONSENT_VERSION,
     )
 
 
@@ -89,6 +91,14 @@ def submit_questionnaire(
             detail={
                 "message": _("questionnaire_answers_invalid", locale),
                 "fields": exc.fields,
+            },
+        )
+    if not payload.health_consent:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "questionnaire_consent_required",
+                "message": _("questionnaire_consent_required", locale),
             },
         )
     request_hash = answers_hash(answers)
@@ -121,6 +131,8 @@ def submit_questionnaire(
                 "version": version.version,
                 "fields_count": len(version.fields or []),
                 "answered_count": len(answers),
+                "health_consent": True,
+                "consent_version": QUESTIONNAIRE_CONSENT_VERSION,
             },
             actor_name="guest",
             actor_role="guest",
@@ -176,6 +188,7 @@ def _visit_answers(db: Session, current_user: User, visit_id: int, locale: str):
     summary="Read a visit's questionnaire answers; null - not filled in yet",
 )
 def get_visit_questionnaire(
+    request: Request,
     visit_id: int,
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(
@@ -186,8 +199,8 @@ def get_visit_questionnaire(
     found = _visit_answers(db, current_user, visit_id, locale)
     if found is None:
         return None
-    _visit, response, version = found
-    return QuestionnaireAnswersOut(
+    visit, response, version = found
+    out = QuestionnaireAnswersOut(
         version=version.version,
         name=version.name,
         description=version.description,
@@ -195,6 +208,10 @@ def get_visit_questionnaire(
         answers=response.answers,
         submitted_at=response.created_at,
     )
+    questionnaire_access_log.record_access(
+        db, action="questionnaire.viewed", visit=visit, actor=current_user, request=request, response=response
+    )
+    return out
 
 
 @staff_router.get(
@@ -204,6 +221,7 @@ def get_visit_questionnaire(
     summary="A visit's filled questionnaire as a PDF, with the drawn signature",
 )
 def get_visit_questionnaire_pdf(
+    request: Request,
     visit_id: int,
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(
@@ -234,6 +252,10 @@ def get_visit_questionnaire_pdf(
         submitted_at=response.created_at,
         timezone=getattr(business, "timezone", None),
         locale=locale,
+    )
+    questionnaire_access_log.record_access(
+        db, action="questionnaire.downloaded", visit=visit, actor=current_user, request=request,
+        response=response, file="pdf",
     )
     filename = f"questionnaire-visit-{visit.id}.pdf"
     return Response(

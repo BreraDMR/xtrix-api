@@ -21,6 +21,8 @@ CARD_KEYS = {
     "currency", "timezone", "deposit_type", "deposit_value", "deposit_hold_minutes",
     # the salon's booking fields: label, kind, choices, required - nothing about the salon itself (D1.4)
     "fields",
+    # I5: the salon's own GA4 / Meta Pixel ids, null unless the salon switched them on
+    "analytics",
 }
 
 

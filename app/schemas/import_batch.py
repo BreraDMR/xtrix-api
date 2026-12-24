@@ -31,6 +31,7 @@ RowStatus = Literal["pending", "valid", "error", "imported", "skipped", "failed"
 
 MAPPING_TARGETS = (
     "full_name",
+    "last_name",
     "phone",
     "email",
     # extra numbers of the same client, all optional
@@ -41,12 +42,16 @@ MAPPING_TARGETS = (
     "birth_date",
     "gender",
     "language",
+    "client_note",
+    "client_tags",
     "visit_date",
     "visit_service",
     "visit_specialist",
     "visit_price",
     "visit_status",
     "visit_payment_method",
+    "visit_duration",
+    "visit_note",
 )
 VISIT_TARGETS = tuple(target for target in MAPPING_TARGETS if target.startswith("visit_"))
 
@@ -59,6 +64,17 @@ class ImportRowClient(BaseModel):
     birth_date: Optional[date] = None
     gender: Optional[str] = None
     language: Optional[str] = None
+    note: Optional[str] = None
+    tags: list[str] = []
+
+
+class ImportRowVisitItem(BaseModel):
+    """One service of a visit that the file lists as several (Altegio joins them with ##)."""
+    service_id: Optional[int] = None
+    service_name: Optional[str] = None
+    price: Optional[float] = None
+    duration_minutes: Optional[int] = None
+    creates_service: bool = False
 
 
 class ImportRowVisit(BaseModel):
@@ -71,6 +87,11 @@ class ImportRowVisit(BaseModel):
     status: str
     payment_method: Optional[str] = None
     creates_service: bool = False
+    duration_minutes: Optional[int] = None
+    items: list[ImportRowVisitItem] = []
+    note: Optional[str] = None
+    # the client already has a visit with this start (in the CRM or a row above): none is created
+    exists: bool = False
 
 
 class ImportRowOut(BaseModel):
@@ -168,6 +189,12 @@ def visit_preview_from_json(value: Optional[dict]) -> Optional[ImportRowVisit]:
         status=value.get("status") or "completed",
         payment_method=value.get("payment_method"),
         creates_service=bool(value.get("creates_service")),
+        duration_minutes=value.get("duration_minutes"),
+        note=value.get("note"),
+        exists=bool(value.get("exists")),
+        items=[ImportRowVisitItem(**{key: item.get(key) for key in ImportRowVisitItem.model_fields
+                                     if item.get(key) is not None})
+               for item in value.get("items") or [] if isinstance(item, dict)],
     )
 
 

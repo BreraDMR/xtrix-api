@@ -57,6 +57,8 @@ class Settings(BaseSettings):
     )
     # questionnaire files; a Docker volume in production, part of the backup. Empty = uploads off
     files_dir: str = Field("")
+    # C4: visit messages falling back to the salon's WhatsApp / SMS write to real people at the salon's cost
+    channel_chain_delivery_enabled: bool = Field(False, description="Let salons' channel chains send (C4)")
     stripe_api_key: str = Field("")
     stripe_webhook_secret: str = Field("")
     # Environments that share one Stripe account tell their objects apart by metadata.env.
@@ -87,6 +89,9 @@ class Settings(BaseSettings):
     apple_webhook_token: str = Field("")
     google_service_account_json: str = Field("")
     google_client_id: str = Field("", description="Google Identity Services web client ID; empty disables Google login")
+    # W55: native OAuth client ids of the visitor app; both empty keep Google sign-in in the app off
+    google_app_client_id_android: str = Field("", description="Google OAuth client ID of the visitor app on Android")
+    google_app_client_id_ios: str = Field("", description="Google OAuth client ID of the visitor app on iOS")
     google_webhook_token: str = Field("")
     erl_webhook_token: str = Field("")
     smtp_host: str = Field("")
@@ -104,6 +109,8 @@ class Settings(BaseSettings):
     # staging: real mail only to these, whatever the provider ("a@x.cz,@team.cz"; empty = everyone)
     email_allowed_recipients: str = ""
     pilot_email_delivery_enabled: bool = False
+    # D10: scheduled salon exports really leave only with this on; the salon's own switch alone sends nothing
+    auto_export_delivery_enabled: bool = False
     # live = encrypted durable jobs delivered through the notification transport (any environment)
     visitor_auth_mail_mode: Literal["disabled", "capture", "live"] = "disabled"
     # "key_id:base64url-32-bytes[,older_id:key...]" - the first one encrypts, all of them decrypt
@@ -164,6 +171,8 @@ class Settings(BaseSettings):
     twilio_token: str = Field("")
     twilio_from: str = Field("")
     twilio_whatsapp_from: str = Field("", description="Twilio WhatsApp sender (format: whatsapp:+1234567890)")
+    sms_plain_latin: bool = Field(
+        True, description="SMS without the diacritics the GSM alphabet lacks: 160 characters a part instead of 70 (W67)")
     sendpulse_client_id: str = Field("", description="SendPulse API Client ID")
     sendpulse_client_secret: str = Field("", description="SendPulse API Client Secret")
     sendpulse_address_book_id: int = Field(0, description="SendPulse Address Book ID for contacts")

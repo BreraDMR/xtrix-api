@@ -12,8 +12,9 @@ from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core import campaign_service
 from app.api.core.i18n import _
-from app.api.core.notification_access import notification_business_id
+from app.api.core.notification_access import section_business_id
 from app.api.core.pagination import MAX_PAGE, PaginatedResponse, PaginationParams
+from app.api.core.section_access import contacts_hidden
 from app.db.models.campaign import Campaign
 from app.db.models.client import Client
 from app.db.models.client_business_relation import ClientBusinessRelation
@@ -123,7 +124,7 @@ def list_campaigns(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "campaigns", "view")
     pagination = PaginationParams(page=page, per_page=per_page)
     query = db.query(Campaign).filter(Campaign.business_id == business_id)
     if status:
@@ -150,7 +151,7 @@ def create_campaign(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "campaigns", "edit")
     campaign_service.check_audience(
         db, business_id, payload.segment_kind,
         payload.audience_filters.model_dump(exclude_none=True) if payload.audience_filters is not None else None, locale)
@@ -167,7 +168,7 @@ def get_campaign(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "campaigns", "view")
     return _out(campaign_service.campaign_for_business(db, campaign_id, business_id, locale))
 
 
@@ -179,7 +180,7 @@ def update_campaign(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "campaigns", "edit")
     campaign = campaign_service.campaign_for_business(db, campaign_id, business_id, locale)
     fields = payload.model_dump(exclude_unset=True)
     if fields:
@@ -196,9 +197,14 @@ def preview_campaign(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "campaigns", "view")
     campaign = campaign_service.campaign_for_business(db, campaign_id, business_id, locale)
-    return _preview_out(campaign_service.preview_campaign(db, campaign, locale))
+    preview = _preview_out(campaign_service.preview_campaign(db, campaign, locale))
+    if contacts_hidden(db, current_user):
+        # a role that hides contacts (I1) sees who, not where to (W50)
+        for recipient in preview.recipients:
+            recipient.email = "***"
+    return preview
 
 
 @staff_router.post("/{campaign_id}/confirm", response_model=CampaignOut, summary="Freeze audience and text")
@@ -209,7 +215,7 @@ def confirm_campaign(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "campaigns", "edit")
     campaign = campaign_service.campaign_for_business(db, campaign_id, business_id, locale)
     campaign_service.confirm_campaign(
         db, campaign, current_user, locale, seen=(payload.audience_hash, payload.content_hash)
@@ -226,7 +232,7 @@ def send_campaign(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "campaigns", "edit")
     campaign = campaign_service.campaign_for_business(db, campaign_id, business_id, locale)
     campaign_service.dispatch_campaign(db, campaign, locale)
     db.commit()
@@ -241,7 +247,7 @@ def cancel_campaign(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "campaigns", "edit")
     campaign = campaign_service.campaign_for_business(db, campaign_id, business_id, locale)
     campaign_service.cancel_campaign(db, campaign, locale)
     db.commit()
@@ -256,7 +262,7 @@ def campaign_stats(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "campaigns", "view")
     campaign = campaign_service.campaign_for_business(db, campaign_id, business_id, locale)
     stats = campaign_service.campaign_stats(db, campaign)
     db.commit()
@@ -274,7 +280,7 @@ def get_marketing_consent(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "campaigns", "view")
     _client_in_business(db, business_id, client_id, locale)
     consent = (
         db.query(MarketingConsent)
@@ -302,7 +308,7 @@ def marketing_consent_history(
     locale: str = Depends(deps.get_locale),
 ):
     from app.db.models.marketing_consent_event import MarketingConsentEvent
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "campaigns", "view")
     _client_in_business(db, business_id, client_id, locale)
     return (db.query(MarketingConsentEvent)
             .filter(MarketingConsentEvent.business_id == business_id, MarketingConsentEvent.client_id == client_id)
@@ -320,7 +326,7 @@ def revoke_marketing_consent(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "campaigns", "edit")
     _client_in_business(db, business_id, client_id, locale)
     consent = (
         db.query(MarketingConsent)

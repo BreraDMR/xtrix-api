@@ -1,6 +1,7 @@
 """The salon's feature switches (registry: app/api/core/features.py).
 
-Everyone in the salon can read them - the screens hide what is off. Only the owner flips them.
+Everyone in the salon can read them - the screens hide what is off. The owner flips them, or staff whose role
+gives "settings: edit" (W66); a paid one is switched on only by the platform.
 """
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -8,8 +9,8 @@ from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core import features
 from app.api.core.i18n import _
-from app.api.core.notification_access import notification_business_id
 from app.api.core.permissions import get_user_business_id
+from app.api.core.role_section import role_section_business_id
 from app.db.models.user import User
 from app.schemas.business_feature import FeatureStateOut, FeatureSwitchIn
 
@@ -44,8 +45,8 @@ def switch_feature(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    # same rule as notification settings: the salon owner (or an admin), never staff
-    business_id = notification_business_id(db, current_user, locale)
+    # the salon owner (or an admin), or staff whose role gives "settings: edit" (W65, W66)
+    business_id = role_section_business_id(db, current_user, locale, "settings")
     feature = features.REGISTRY.get(key)
     if feature is not None and feature.paid and payload.enabled and current_user.role != "admin":
         # a paid feature is switched on by the platform when the salon pays; the owner may switch it off

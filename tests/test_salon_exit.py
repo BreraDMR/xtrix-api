@@ -1,9 +1,9 @@
 """R12 (22.12): leaving Xtrix without calling support.
 
 The owner downloads everything the salon has in one zip, asks to delete the salon by typing its name and gets
-90 days (docs/resheniya.md, 22.11: a salon that left is deleted after 90 days) to change their mind. The online
+90 days to change their mind (docs/resheniya.md, 23.12: after them the salon is archived, not erased). The online
 booking link and the gift shop close at once; the plan is cancelled at the end of the paid period unless the
-owner keeps another salon. When the date comes a job deletes the salon.
+owner keeps another salon. When the date comes a job closes the salon.
 """
 import csv
 import io
@@ -108,7 +108,7 @@ def test_the_plan_ends_with_the_paid_period(client, world, db):
     assert (sub.status, sub.cancel_at_period_end) == ("pending_cancellation", True)
 
 
-def test_the_job_deletes_the_salon_when_the_date_comes(client, world, db):
+def test_the_job_closes_the_salon_when_the_date_comes(client, world, db):
     a, b = world
     assert client.post("/businesses/me/deletion", json={"confirm_name": "Exa Salon"},
                        headers=a["headers"]).status_code == 200

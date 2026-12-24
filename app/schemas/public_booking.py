@@ -5,6 +5,7 @@ explicit allowlist entry. Internal ids, staff contacts, buffers and billing stay
 """
 import re
 from datetime import date
+from decimal import Decimal
 from typing import Annotated, Any, Literal, Optional
 
 from pydantic import (
@@ -39,6 +40,12 @@ def _checked_slug(value: str) -> str:
 PublicSlug = Annotated[str, BeforeValidator(normalize_slug), AfterValidator(_checked_slug)]
 
 
+class PublicAnalyticsOut(BaseModel):
+    """I5: the salon's own trackers; the page loads them only after the visitor agrees."""
+    ga4_id: Optional[str] = None
+    meta_pixel_id: Optional[str] = None
+
+
 class PublicBusinessOut(BaseModel):
     """The salon card a guest sees. No business id, no staff contacts, no policy internals."""
     slug: str
@@ -55,6 +62,8 @@ class PublicBusinessOut(BaseModel):
     deposit_hold_minutes: int = 30
     # the salon's own fields the form asks (D1.4)
     fields: list[PublicClientFieldOut] = []
+    # I5: null - the salon tracks nothing on this page
+    analytics: Optional[PublicAnalyticsOut] = None
 
 
 class PublicBookingSettingsOut(BaseModel):
@@ -62,6 +71,11 @@ class PublicBookingSettingsOut(BaseModel):
     is_enabled: bool
     has_bookable_service: bool
     has_schedule: bool
+    first_free_day: Optional[date] = Field(
+        None,
+        description="First salon-local day in the next 14 days (within the booking horizon) when a guest "
+        "could book some public service; null when the link would show no free time",
+    )
     deposit_type: Literal["none", "fixed", "percentage"] = "none"
     deposit_value: float = 0
     deposit_hold_minutes: int = 30
@@ -280,6 +294,18 @@ class PublicBookingOut(BaseModel):
     )
 
 
+class PublicBankPaymentOut(BaseModel):
+    """R21: pay the salon by bank transfer - its IBAN, what is left to pay and the visit number as the variable symbol."""
+    iban: str
+    amount: Decimal
+    currency: str
+    variable_symbol: str
+    spd: str = Field(..., description="The text the QR code carries: SPD 1.0, or EPC for euro accounts outside CZ (W44)")
+    # W44: "spd" - Czech QR platba with the variable symbol; "epc" - GiroCode with the visit number as the transfer text
+    qr_format: Literal["spd", "epc"] = "spd"
+    qr_png_base64: Optional[str] = Field(None, description="the QR code as a PNG; null when the server cannot draw it")
+
+
 class PublicBookingManageOut(BaseModel):
     booking_id: int
     business_name: str
@@ -299,6 +325,8 @@ class PublicBookingManageOut(BaseModel):
     telegram_available: bool = False
     # R5: online cancel and reschedule close this many hours before the visit; 0 - when it starts
     cancel_window_hours: int = 24
+    # R21: null when the salon gave no IBAN, nothing is left to pay or the currency has no QR payment
+    bank_payment: Optional[PublicBankPaymentOut] = None
 
 
 class PublicBookingRescheduleIn(InputModel):

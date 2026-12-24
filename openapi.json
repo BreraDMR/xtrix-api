@@ -537,6 +537,112 @@
         "title": "AnonymousBenchmarksResponse",
         "type": "object"
       },
+      "ApiKeyCreate": {
+        "properties": {
+          "name": {
+            "description": "What the key is for, e.g. the app it goes to",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ApiKeyCreate",
+        "type": "object"
+      },
+      "ApiKeyIssuedOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "key": {
+            "description": "The key itself - shown only now; send it as the X-Api-Key header",
+            "title": "Key",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prefix": {
+            "description": "First characters of the key, to tell keys apart",
+            "title": "Prefix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "prefix",
+          "created_at",
+          "key"
+        ],
+        "title": "ApiKeyIssuedOut",
+        "type": "object"
+      },
+      "ApiKeyOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prefix": {
+            "description": "First characters of the key, to tell keys apart",
+            "title": "Prefix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "prefix",
+          "created_at"
+        ],
+        "title": "ApiKeyOut",
+        "type": "object"
+      },
       "AssignmentIn": {
         "properties": {
           "scheme_id": {
@@ -894,6 +1000,87 @@
           "created_at"
         ],
         "title": "AuditLogOut",
+        "type": "object"
+      },
+      "AutoExportIn": {
+        "properties": {
+          "channel": {
+            "default": "email",
+            "description": "telegram - the Xtrix bot when the owner linked a chat, otherwise e-mail",
+            "enum": [
+              "email",
+              "telegram"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "interval_minutes": {
+            "default": 1440,
+            "description": "1440, 720, 360 - free; 240 and 15 - paid, refused for now",
+            "enum": [
+              1440,
+              720,
+              360,
+              240,
+              15
+            ],
+            "title": "Interval Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "AutoExportIn",
+        "type": "object"
+      },
+      "AutoExportOut": {
+        "properties": {
+          "channel": {
+            "enum": [
+              "email",
+              "telegram"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "delivery_enabled": {
+            "description": "Platform switch: false - nothing is sent yet, whatever the salon chose",
+            "title": "Delivery Enabled",
+            "type": "boolean"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "interval_minutes": {
+            "title": "Interval Minutes",
+            "type": "integer"
+          },
+          "last_sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sent At"
+          }
+        },
+        "required": [
+          "enabled",
+          "interval_minutes",
+          "channel",
+          "delivery_enabled"
+        ],
+        "title": "AutoExportOut",
         "type": "object"
       },
       "BankTransferIn": {
@@ -1306,6 +1493,20 @@
           "file"
         ],
         "title": "Body_upload_attachment_public_questionnaires_attachments__attachment_id__file_post",
+        "type": "object"
+      },
+      "Body_upload_field_file_clients__client_id__fields__field_id__file_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_field_file_clients__client_id__fields__field_id__file_post",
         "type": "object"
       },
       "Body_upload_import_businesses_me_imports_post": {
@@ -1873,6 +2074,17 @@
             "title": "Noshow Rule Threshold",
             "type": "integer"
           },
+          "payment_iban": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Iban"
+          },
           "phone": {
             "anyOf": [
               {
@@ -2250,6 +2462,19 @@
               }
             ],
             "title": "Noshow Rule Threshold"
+          },
+          "payment_iban": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "R21: IBAN for QR bank payments from guests; empty turns the QR off",
+            "title": "Payment Iban"
           },
           "phone": {
             "anyOf": [
@@ -3296,7 +3521,8 @@
               "email",
               "sms",
               "whatsapp",
-              "telegram"
+              "telegram",
+              "instagram"
             ],
             "title": "Channel",
             "type": "string"
@@ -3313,7 +3539,8 @@
               "smtp",
               "twilio",
               "bulkgate",
-              "telegram_bot"
+              "telegram_bot",
+              "meta_instagram"
             ],
             "title": "Provider",
             "type": "string"
@@ -3384,6 +3611,27 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "telegram_business": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TelegramBusinessOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "webhook_verify_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Verify Token"
           },
           "whatsapp_templates": {
             "anyOf": [
@@ -3500,6 +3748,65 @@
           "max_length"
         ],
         "title": "ChannelCapabilitiesOut",
+        "type": "object"
+      },
+      "ChannelChainIn": {
+        "properties": {
+          "channels": {
+            "items": {
+              "enum": [
+                "whatsapp",
+                "sms"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "title": "Channels",
+            "type": "array"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "ChannelChainIn",
+        "type": "object"
+      },
+      "ChannelChainOut": {
+        "properties": {
+          "available": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Available",
+            "type": "array"
+          },
+          "channels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "delivery_enabled": {
+            "title": "Delivery Enabled",
+            "type": "boolean"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "channels",
+          "available",
+          "delivery_enabled"
+        ],
+        "title": "ChannelChainOut",
         "type": "object"
       },
       "ChannelProviderOut": {
@@ -3878,7 +4185,8 @@
               "multiselect",
               "date",
               "datetime",
-              "checkbox"
+              "checkbox",
+              "file"
             ],
             "title": "Kind",
             "type": "string"
@@ -3942,7 +4250,8 @@
               "multiselect",
               "date",
               "datetime",
-              "checkbox"
+              "checkbox",
+              "file"
             ],
             "title": "Kind",
             "type": "string"
@@ -4309,6 +4618,18 @@
             "title": "Language",
             "type": "string"
           },
+          "last_visit_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Visit At"
+          },
           "location_lat": {
             "anyOf": [
               {
@@ -4355,6 +4676,11 @@
               }
             ],
             "title": "Owner Id"
+          },
+          "visits_count": {
+            "default": 0,
+            "title": "Visits Count",
+            "type": "integer"
           }
         },
         "required": [
@@ -10510,6 +10836,44 @@
         "title": "GiftShopOut",
         "type": "object"
       },
+      "GoogleAppConfigOut": {
+        "description": "Google sign-in in the visitor app (W55): the native client ids, none - off.",
+        "properties": {
+          "android_client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Android Client Id"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "ios_client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ios Client Id"
+          }
+        },
+        "required": [
+          "enabled",
+          "android_client_id",
+          "ios_client_id"
+        ],
+        "title": "GoogleAppConfigOut",
+        "type": "object"
+      },
       "GoogleConfigOut": {
         "properties": {
           "client_id": {
@@ -10985,7 +11349,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "maxProperties": 66,
+            "maxProperties": 71,
             "title": "Mapping",
             "type": "object"
           }
@@ -11071,6 +11435,17 @@
             ],
             "title": "Language"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "phone": {
             "anyOf": [
               {
@@ -11081,6 +11456,14 @@
               }
             ],
             "title": "Phone"
+          },
+          "tags": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
           }
         },
         "required": [
@@ -11202,6 +11585,41 @@
             "title": "Date Start",
             "type": "string"
           },
+          "duration_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Minutes"
+          },
+          "exists": {
+            "default": false,
+            "title": "Exists",
+            "type": "boolean"
+          },
+          "items": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ImportRowVisitItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "payment_method": {
             "anyOf": [
               {
@@ -11272,6 +11690,62 @@
           "status"
         ],
         "title": "ImportRowVisit",
+        "type": "object"
+      },
+      "ImportRowVisitItem": {
+        "description": "One service of a visit that the file lists as several (Altegio joins them with ##).",
+        "properties": {
+          "creates_service": {
+            "default": false,
+            "title": "Creates Service",
+            "type": "boolean"
+          },
+          "duration_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Minutes"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "service_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Id"
+          },
+          "service_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Name"
+          }
+        },
+        "title": "ImportRowVisitItem",
         "type": "object"
       },
       "ImportSummary": {
@@ -11517,6 +11991,309 @@
           "priority"
         ],
         "title": "InsightData",
+        "type": "object"
+      },
+      "IntegrationClient": {
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          }
+        },
+        "required": [
+          "id",
+          "full_name"
+        ],
+        "title": "IntegrationClient",
+        "type": "object"
+      },
+      "IntegrationClientsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/IntegrationClient"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "IntegrationClientsOut",
+        "type": "object"
+      },
+      "IntegrationService": {
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "duration_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Minutes"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "IntegrationService",
+        "type": "object"
+      },
+      "IntegrationServicesOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/IntegrationService"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "IntegrationServicesOut",
+        "type": "object"
+      },
+      "IntegrationVisit": {
+        "properties": {
+          "client_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Confirmed At"
+          },
+          "client_id": {
+            "title": "Client Id",
+            "type": "integer"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "service_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Id"
+          },
+          "service_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Name"
+          },
+          "specialist_id": {
+            "title": "Specialist Id",
+            "type": "integer"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "client_id",
+          "specialist_id",
+          "start",
+          "status"
+        ],
+        "title": "IntegrationVisit",
+        "type": "object"
+      },
+      "IntegrationVisitsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/IntegrationVisit"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "IntegrationVisitsOut",
         "type": "object"
       },
       "InvoiceLine": {
@@ -18951,6 +19728,91 @@
         "title": "ProviderFeeOut",
         "type": "object"
       },
+      "PublicAnalyticsOut": {
+        "description": "I5: the salon's own trackers; the page loads them only after the visitor agrees.",
+        "properties": {
+          "ga4_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ga4 Id"
+          },
+          "meta_pixel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meta Pixel Id"
+          }
+        },
+        "title": "PublicAnalyticsOut",
+        "type": "object"
+      },
+      "PublicBankPaymentOut": {
+        "description": "R21: pay the salon by bank transfer - its IBAN, what is left to pay and the visit number as the variable symbol.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "iban": {
+            "title": "Iban",
+            "type": "string"
+          },
+          "qr_format": {
+            "default": "spd",
+            "enum": [
+              "spd",
+              "epc"
+            ],
+            "title": "Qr Format",
+            "type": "string"
+          },
+          "qr_png_base64": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the QR code as a PNG; null when the server cannot draw it",
+            "title": "Qr Png Base64"
+          },
+          "spd": {
+            "description": "The text the QR code carries: SPD 1.0, or EPC for euro accounts outside CZ (W44)",
+            "title": "Spd",
+            "type": "string"
+          },
+          "variable_symbol": {
+            "title": "Variable Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "iban",
+          "amount",
+          "currency",
+          "variable_symbol",
+          "spd"
+        ],
+        "title": "PublicBankPaymentOut",
+        "type": "object"
+      },
       "PublicBookingCreate": {
         "additionalProperties": false,
         "description": "Only what a guest may choose. Price, status, payment and tenant ids come from the server.",
@@ -19216,6 +20078,16 @@
       },
       "PublicBookingManageOut": {
         "properties": {
+          "bank_payment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicBankPaymentOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "booking_id": {
             "title": "Booking Id",
             "type": "integer"
@@ -19469,6 +20341,19 @@
             "title": "Deposit Value",
             "type": "number"
           },
+          "first_free_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First salon-local day in the next 14 days (within the booking horizon) when a guest could book some public service; null when the link would show no free time",
+            "title": "First Free Day"
+          },
           "has_bookable_service": {
             "title": "Has Bookable Service",
             "type": "boolean"
@@ -19585,6 +20470,16 @@
             ],
             "title": "Address"
           },
+          "analytics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicAnalyticsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "business_type": {
             "title": "Business Type",
             "type": "string"
@@ -19695,7 +20590,8 @@
               "multiselect",
               "date",
               "datetime",
-              "checkbox"
+              "checkbox",
+              "file"
             ],
             "title": "Kind",
             "type": "string"
@@ -20300,6 +21196,12 @@
             },
             "title": "Answers",
             "type": "object"
+          },
+          "health_consent": {
+            "default": false,
+            "description": "The guest ticked the explicit consent to process these answers, health data included, for the service (W34); required to submit",
+            "title": "Health Consent",
+            "type": "boolean"
           }
         },
         "required": [
@@ -20497,6 +21399,32 @@
         "title": "QuestionnaireAttachmentUploadOut",
         "type": "object"
       },
+      "QuestionnaireAvailabilityOut": {
+        "properties": {
+          "available": {
+            "description": "The visit's service has a published questionnaire, a link can be issued",
+            "title": "Available",
+            "type": "boolean"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Version a link issued now would carry",
+            "title": "Version"
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "title": "QuestionnaireAvailabilityOut",
+        "type": "object"
+      },
       "QuestionnaireBooleanField": {
         "additionalProperties": false,
         "properties": {
@@ -20545,6 +21473,11 @@
       },
       "QuestionnaireFormOut": {
         "properties": {
+          "consent_version": {
+            "description": "Version of the consent wording to show (W34)",
+            "title": "Consent Version",
+            "type": "string"
+          },
           "description": {
             "anyOf": [
               {
@@ -20624,7 +21557,8 @@
           "version",
           "name",
           "fields",
-          "expires_at"
+          "expires_at",
+          "consent_version"
         ],
         "title": "QuestionnaireFormOut",
         "type": "object"
@@ -27541,6 +28475,44 @@
         "title": "SuggestionSendIn",
         "type": "object"
       },
+      "TelegramBusinessOut": {
+        "properties": {
+          "can_reply": {
+            "title": "Can Reply",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "active"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          }
+        },
+        "required": [
+          "status",
+          "name",
+          "can_reply"
+        ],
+        "title": "TelegramBusinessOut",
+        "type": "object"
+      },
       "TelegramLinkOut": {
         "properties": {
           "expires_at": {
@@ -29913,6 +30885,18 @@
             "title": "Specialist Id",
             "type": "integer"
           },
+          "specialist_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The visit's master (W41)",
+            "title": "Specialist Name"
+          },
           "status": {
             "anyOf": [
               {
@@ -31340,6 +32324,17 @@
             ],
             "title": "Address"
           },
+          "booking_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Booking Slug"
+          },
           "cancel_window_hours": {
             "default": 24,
             "title": "Cancel Window Hours",
@@ -31600,6 +32595,20 @@
               }
             ]
           },
+          "rebook_service_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rebook Service Ids"
+          },
           "service_name": {
             "anyOf": [
               {
@@ -31768,6 +32777,43 @@
         "title": "VisitorPushTokenIn",
         "type": "object"
       },
+      "VisitorQuestionnaireLinkOut": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expires_at"
+        ],
+        "title": "VisitorQuestionnaireLinkOut",
+        "type": "object"
+      },
+      "VisitorQuestionnaireOut": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "submitted": {
+            "title": "Submitted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "available",
+          "submitted"
+        ],
+        "title": "VisitorQuestionnaireOut",
+        "type": "object"
+      },
       "VisitorRegistrationIn": {
         "additionalProperties": false,
         "properties": {
@@ -31822,6 +32868,79 @@
           "message"
         ],
         "title": "VisitorRegistrationRequestOut",
+        "type": "object"
+      },
+      "VisitorReviewIn": {
+        "properties": {
+          "comment": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "rating": {
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Rating",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rating"
+        ],
+        "title": "VisitorReviewIn",
+        "type": "object"
+      },
+      "VisitorReviewOut": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "google_review_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Google Review Url"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "title": "VisitorReviewOut",
         "type": "object"
       },
       "VisitorWalletOut": {
@@ -31929,8 +33048,15 @@
             "type": "string"
           },
           "email": {
-            "title": "Email",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
           },
           "full_name": {
             "title": "Full Name",
@@ -32024,7 +33150,6 @@
         "required": [
           "id",
           "full_name",
-          "email",
           "language",
           "service_id",
           "service_name",
@@ -32399,6 +33524,254 @@
           "expires_at"
         ],
         "title": "WaitlistOfferSummaryOut",
+        "type": "object"
+      },
+      "WebAnalyticsIn": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "ga4_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ga4 Id"
+          },
+          "meta_pixel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meta Pixel Id"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "WebAnalyticsIn",
+        "type": "object"
+      },
+      "WebAnalyticsOut": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "ga4_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ga4 Id"
+          },
+          "meta_pixel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meta Pixel Id"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "WebAnalyticsOut",
+        "type": "object"
+      },
+      "WebhookCreate": {
+        "properties": {
+          "events": {
+            "items": {
+              "enum": [
+                "visit.created",
+                "visit.updated",
+                "visit.cancelled"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Events",
+            "type": "array"
+          },
+          "url": {
+            "description": "Public https:// address",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "WebhookCreate",
+        "type": "object"
+      },
+      "WebhookCreatedOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "last_attempt_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Attempt At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "last_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Status"
+          },
+          "secret": {
+            "description": "Signs every delivery (X-Xtrix-Signature) - shown only now",
+            "title": "Secret",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "events",
+          "is_active",
+          "created_at",
+          "secret"
+        ],
+        "title": "WebhookCreatedOut",
+        "type": "object"
+      },
+      "WebhookOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "last_attempt_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Attempt At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "last_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Status"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "events",
+          "is_active",
+          "created_at"
+        ],
+        "title": "WebhookOut",
         "type": "object"
       },
       "WhatsAppTemplate": {
@@ -36463,6 +37836,182 @@
         ]
       }
     },
+    "/businesses/me/api-keys": {
+      "get": {
+        "operationId": "list_keys_businesses_me_api_keys_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ApiKeyOut"
+                  },
+                  "title": "Response List Keys Businesses Me Api Keys Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The salon's read-only API keys (R22)",
+        "tags": [
+          "integrations"
+        ]
+      },
+      "post": {
+        "operationId": "issue_key_businesses_me_api_keys_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiKeyCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeyIssuedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Issue a read-only API key (R22)",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/businesses/me/api-keys/{key_id}": {
+      "delete": {
+        "operationId": "revoke_key_businesses_me_api_keys__key_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "title": "Key Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Revoke an API key (R22)",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
     "/businesses/me/audit": {
       "get": {
         "operationId": "list_business_audit_events_businesses_me_audit_get",
@@ -36832,6 +38381,122 @@
         "summary": "Read one visit's history",
         "tags": [
           "audit"
+        ]
+      }
+    },
+    "/businesses/me/auto-export": {
+      "get": {
+        "operationId": "get_auto_export_businesses_me_auto_export_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutoExportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The salon's scheduled data export",
+        "tags": [
+          "businesses"
+        ]
+      },
+      "put": {
+        "operationId": "put_auto_export_businesses_me_auto_export_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutoExportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutoExportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Switch the scheduled data export, pick the interval and channel",
+        "tags": [
+          "businesses"
         ]
       }
     },
@@ -37454,6 +39119,122 @@
         "summary": "Delivery summary",
         "tags": [
           "campaigns"
+        ]
+      }
+    },
+    "/businesses/me/channel-chain": {
+      "get": {
+        "operationId": "get_channel_chain_businesses_me_channel_chain_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelChainOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The salon's channel chain (C4)",
+        "tags": [
+          "channels"
+        ]
+      },
+      "put": {
+        "operationId": "put_channel_chain_businesses_me_channel_chain_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelChainIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelChainOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Set the salon's channel chain (C4)",
+        "tags": [
+          "channels"
         ]
       }
     },
@@ -38954,7 +40735,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Ask to delete the salon in 90 days",
+        "summary": "Ask to close the salon in 90 days",
         "tags": [
           "businesses"
         ]
@@ -42832,6 +44613,298 @@
         ]
       }
     },
+    "/businesses/me/web-analytics": {
+      "get": {
+        "operationId": "get_web_analytics_businesses_me_web_analytics_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAnalyticsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The salon's GA4 and Meta Pixel for its booking page",
+        "tags": [
+          "businesses"
+        ]
+      },
+      "put": {
+        "operationId": "put_web_analytics_businesses_me_web_analytics_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebAnalyticsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAnalyticsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Set the salon's GA4 and Meta Pixel ids and switch them",
+        "tags": [
+          "businesses"
+        ]
+      }
+    },
+    "/businesses/me/webhooks": {
+      "get": {
+        "operationId": "list_hooks_businesses_me_webhooks_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WebhookOut"
+                  },
+                  "title": "Response List Hooks Businesses Me Webhooks Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The salon's visit webhooks (R22)",
+        "tags": [
+          "integrations"
+        ]
+      },
+      "post": {
+        "operationId": "add_hook_businesses_me_webhooks_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookCreatedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Add a visit webhook (R22)",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/businesses/me/webhooks/{webhook_id}": {
+      "delete": {
+        "operationId": "remove_hook_businesses_me_webhooks__webhook_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "webhook_id",
+            "required": true,
+            "schema": {
+              "title": "Webhook Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Remove a webhook (R22)",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
     "/businesses/mine": {
       "get": {
         "description": "The owner's salons; `active` is the one they work in now (everything else in the CRM is about it).",
@@ -43289,6 +45362,125 @@
           }
         ],
         "summary": "Delete Account",
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/channels/accounts/{channel_account_id}/telegram-business": {
+      "delete": {
+        "operationId": "forget_telegram_business_channels_accounts__channel_account_id__telegram_business_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_account_id",
+            "required": true,
+            "schema": {
+              "title": "Channel Account Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Forget the Telegram Business connection (C11); it stays connected in Telegram until removed there",
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/channels/accounts/{channel_account_id}/telegram-business/accept": {
+      "post": {
+        "operationId": "accept_telegram_business_channels_accounts__channel_account_id__telegram_business_accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_account_id",
+            "required": true,
+            "schema": {
+              "title": "Channel Account Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAccountOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Accept the Telegram Business connection of the owner's own account (C11)",
         "tags": [
           "channels"
         ]
@@ -43857,7 +46049,9 @@
                 "contact_email",
                 "gender",
                 "birth_date",
-                "created_at"
+                "created_at",
+                "last_visit_at",
+                "visits_count"
               ],
               "title": "Sort By",
               "type": "string"
@@ -44225,7 +46419,9 @@
                 "contact_email",
                 "gender",
                 "birth_date",
-                "created_at"
+                "created_at",
+                "last_visit_at",
+                "visits_count"
               ],
               "title": "Sort By",
               "type": "string"
@@ -44457,7 +46653,9 @@
                 "contact_email",
                 "gender",
                 "birth_date",
-                "created_at"
+                "created_at",
+                "last_visit_at",
+                "visits_count"
               ],
               "title": "Sort By",
               "type": "string"
@@ -45156,6 +47354,219 @@
           }
         ],
         "summary": "Save Values",
+        "tags": [
+          "clients"
+        ]
+      }
+    },
+    "/clients/{client_id}/fields/{field_id}/file": {
+      "delete": {
+        "operationId": "delete_field_file_clients__client_id__fields__field_id__file_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "field_id",
+            "required": true,
+            "schema": {
+              "title": "Field Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Remove the file of a client field, from the disk too",
+        "tags": [
+          "clients"
+        ]
+      },
+      "get": {
+        "operationId": "download_field_file_clients__client_id__fields__field_id__file_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "field_id",
+            "required": true,
+            "schema": {
+              "title": "Field Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Download the file of a client field",
+        "tags": [
+          "clients"
+        ]
+      },
+      "post": {
+        "operationId": "upload_field_file_clients__client_id__fields__field_id__file_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "field_id",
+            "required": true,
+            "schema": {
+              "title": "Field Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_field_file_clients__client_id__fields__field_id__file_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientFieldValueOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Upload the file of a client field; replaces the one there",
         "tags": [
           "clients"
         ]
@@ -49808,6 +52219,310 @@
         "summary": "Turn translated chats on or off, choose my language (R14)",
         "tags": [
           "inbox"
+        ]
+      }
+    },
+    "/integrations/v1/clients": {
+      "get": {
+        "operationId": "integration_clients_integrations_v1_clients_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The salon's API key",
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The salon's API key",
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationClientsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The salon's clients (API key)",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/integrations/v1/services": {
+      "get": {
+        "operationId": "integration_services_integrations_v1_services_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The salon's API key",
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The salon's API key",
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationServicesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The salon's services (API key)",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/integrations/v1/visits": {
+      "get": {
+        "operationId": "integration_visits_integrations_v1_visits_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The salon's API key",
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The salon's API key",
+              "title": "X-Api-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationVisitsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The salon's visits by start day, UTC (API key)",
+        "tags": [
+          "integrations"
         ]
       }
     },
@@ -63875,6 +66590,147 @@
         ]
       }
     },
+    "/visitor/auth/google/app/config": {
+      "get": {
+        "description": "W55: Google sign-in in the visitor app - on when a native client id is configured.",
+        "operationId": "google_app_config_visitor_auth_google_app_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleAppConfigOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Google App Config",
+        "tags": [
+          "visitor-account"
+        ]
+      }
+    },
+    "/visitor/auth/google/app/login": {
+      "post": {
+        "description": "The same login as the web one, with a token for the app's native client id and the app's nonce.",
+        "operationId": "google_app_login_visitor_auth_google_app_login_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitorGoogleLoginIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorLoginOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Google App Login",
+        "tags": [
+          "visitor-account"
+        ]
+      }
+    },
+    "/visitor/auth/google/app/nonce": {
+      "post": {
+        "operationId": "google_app_nonce_visitor_auth_google_app_nonce_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitorGoogleNonceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleNonceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Google App Nonce",
+        "tags": [
+          "visitor-account"
+        ]
+      }
+    },
     "/visitor/auth/google/config": {
       "get": {
         "operationId": "google_config_visitor_auth_google_config_get",
@@ -65370,6 +68226,156 @@
         ]
       }
     },
+    "/visitor/visits/{visit_id}/questionnaire": {
+      "get": {
+        "operationId": "read_visit_questionnaire_visitor_visits__visit_id__questionnaire_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "visit_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Visit Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Visitor-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorQuestionnaireOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Is there a questionnaire to fill in for this visit (W45)",
+        "tags": [
+          "visitor-history"
+        ]
+      }
+    },
+    "/visitor/visits/{visit_id}/questionnaire-link": {
+      "post": {
+        "operationId": "create_visit_questionnaire_link_visitor_visits__visit_id__questionnaire_link_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "visit_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Visit Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Visitor-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorQuestionnaireLinkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "A one-visit link to the visit's questionnaire (W45)",
+        "tags": [
+          "visitor-history"
+        ]
+      }
+    },
     "/visitor/visits/{visit_id}/reschedule": {
       "post": {
         "operationId": "reschedule_visit_visitor_visits__visit_id__reschedule_post",
@@ -65443,6 +68449,164 @@
           }
         },
         "summary": "Move an explicitly granted visitor booking without changing its stored quote",
+        "tags": [
+          "visitor-history"
+        ]
+      }
+    },
+    "/visitor/visits/{visit_id}/review": {
+      "get": {
+        "operationId": "read_visit_review_visitor_visits__visit_id__review_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "visit_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Visit Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Visitor-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorReviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The visitor's rating of a completed visit and whether it can be given now (W46)",
+        "tags": [
+          "visitor-history"
+        ]
+      },
+      "put": {
+        "operationId": "rate_visit_visitor_visits__visit_id__review_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "visit_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Visit Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Visitor-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Visitor-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitorReviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorReviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rate a completed visit 1-5, or change the rating (W46)",
         "tags": [
           "visitor-history"
         ]
@@ -65725,6 +68889,24 @@
               "description": "Only completed visits that are not fully paid (R2); needs the right to see money",
               "title": "Unpaid",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Only planned visits the client has (true) or has not (false) confirmed by link or button - who to call (W40)",
+            "in": "query",
+            "name": "confirmed",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only planned visits the client has (true) or has not (false) confirmed by link or button - who to call (W40)",
+              "title": "Confirmed"
             }
           },
           {
@@ -67421,6 +70603,69 @@
           }
         ],
         "summary": "Read a visit's questionnaire answers; null - not filled in yet",
+        "tags": [
+          "questionnaires"
+        ]
+      }
+    },
+    "/visits/{visit_id}/questionnaire-availability": {
+      "get": {
+        "operationId": "questionnaire_availability_visits__visit_id__questionnaire_availability_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "visit_id",
+            "required": true,
+            "schema": {
+              "title": "Visit Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAvailabilityOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Whether a questionnaire link can be issued for the visit",
         "tags": [
           "questionnaires"
         ]

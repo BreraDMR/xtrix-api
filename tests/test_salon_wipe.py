@@ -1,9 +1,9 @@
-"""R16: a salon its owner deleted (R12) loses its people's personal data when the 90 days are over.
+"""R16: a salon that left loses its people's personal data - since 23.12 only when its owner asks in writing.
 
-Decision 22.11: a salon that left is deleted after 90 days, finance is kept 10 years. So the job that marks
-the salon deleted also forgets its clients the way R15 does for one client (cards anonymised unless another
-salon serves them too), removes chats with leads, questionnaires and the files; visits and money stay.
-A salon deleted by an admin is not wiped by the job. The salon export carries the files too.
+Decision 23.12: after 90 days the salon is archived, not erased; nothing in the schedule destroys data. An erasure
+is run by hand (scripts/erase_salon.py) and forgets the clients the way R15 does for one client (cards anonymised
+unless another salon serves them too), removes chats with leads, questionnaires and the files; visits and money
+stay (finance is kept 10 years). The salon export carries the files too.
 """
 import io
 import zipfile
@@ -51,12 +51,32 @@ def test_the_salon_export_carries_the_files(client, world):
     assert archive.read(f"files/visit_photos/{a['visit']['id']}-after.jpg") == b"\xff\xd8\xff after"
 
 
-def test_the_job_forgets_the_salons_people_and_keeps_the_money(client, world, db):
-    a, b = world
-    bid, cid = a["business"]["id"], a["client"]["id"]
+def test_the_job_archives_the_salon_and_keeps_everything(client, world, db):
+    a, _ = world
+    bid = a["business"]["id"]
     assert client.post("/businesses/me/deletion", json={"confirm_name": "Wpa Salon"},
                        headers=a["headers"]).status_code == 200
     assert salon_exit.run(db, utcnow() + timedelta(days=91)) == 1
+    db.expire_all()
+    assert db.get(Business, bid).deleted_at is not None
+    assert db.get(Client, a["client"]["id"]).full_name == "Wpa Klientka"
+    assert db.query(ClientNote).filter_by(business_id=bid).count() == 1
+    assert db.query(VisitPhoto).filter_by(business_id=bid).count() == 1
+    assert db.query(Conversation).filter_by(business_id=bid).count() == 1
+    assert a["photo_path"].exists()
+
+
+@pytest.mark.parametrize("archived", [False, True])
+def test_an_erasure_on_request_forgets_the_people_and_keeps_the_money(client, world, db, archived):
+    a, b = world
+    bid, cid = a["business"]["id"], a["client"]["id"]
+    if archived:
+        client.post("/businesses/me/deletion", json={"confirm_name": "Wpa Salon"}, headers=a["headers"])
+        assert salon_exit.run(db, utcnow() + timedelta(days=91)) == 1
+    with pytest.raises(ValueError):
+        salon_exit.erase_now(db, bid, "Wpb Salon")
+    assert db.get(Client, cid).full_name == "Wpa Klientka"
+    assert salon_exit.erase_now(db, bid, "Wpa Salon") == 1
     db.expire_all()
     assert db.get(Business, bid).deleted_at is not None
     person = db.get(Client, cid)
@@ -85,4 +105,42 @@ def test_an_admin_deleted_salon_is_not_wiped_by_the_job(client, world, db):
     assert salon_exit.run(db, utcnow() + timedelta(days=91)) == 0
     db.expire_all()
     assert db.get(Client, a["client"]["id"]).full_name == "Wpa Klientka"
+    assert a["photo_path"].exists()
+
+
+@pytest.mark.parametrize("schedule", ["scripts.run_jobs", "app.worker"])
+@pytest.mark.parametrize("closed_by_owner", [True, False])
+def test_no_scheduled_job_erases_a_salon_that_left(client, world, db, schedule, closed_by_owner):
+    """Decision 23.12: whatever runs on a schedule, a salon gone for over a year keeps every row and file -
+    both when its owner closed it and when the plan simply ran out."""
+    import importlib
+
+    from sqlalchemy import func, select
+    a, _ = world
+    bid = a["business"]["id"]
+    if closed_by_owner:
+        assert client.post("/businesses/me/deletion", json={"confirm_name": "Wpa Salon"},
+                           headers=a["headers"]).status_code == 200
+        db.execute(text("UPDATE businesses SET deletion_requested_at = now() - interval '490 days', "
+                        "deletion_scheduled_for = now() - interval '400 days' WHERE id = :b"), {"b": bid})
+    db.execute(text("UPDATE subscriptions SET current_period_end = now() - interval '400 days', "
+                    "trial_end = now() - interval '400 days'"))
+    db.execute(text("UPDATE visits SET date_start = date_start - interval '420 days', "
+                    "date_end = date_end - interval '420 days' WHERE business_id = :b"), {"b": bid})
+    db.commit()
+
+    def rows():
+        db.rollback()
+        return {name: db.execute(select(func.count()).select_from(table).where(condition)).scalar()
+                for name, (table, condition) in salon_exit._scopes(bid).items()}
+    before = rows()
+    assert sum(1 for count in before.values() if count) > 20, before
+    jobs = importlib.import_module(schedule)
+    for name, job in {**jobs.FREQUENT, **jobs.DAILY}.items():
+        job()
+    after = rows()
+    assert {name: (before[name], after[name]) for name in before if after[name] < before[name]} == {}
+    db.expire_all()
+    assert db.get(Client, a["client"]["id"]).full_name == "Wpa Klientka"
+    assert db.get(Visit, a["visit"]["id"]).note == "Wpa visit note"
     assert a["photo_path"].exists()

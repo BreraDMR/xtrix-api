@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session, object_session
 
 from app.api import deps
-from app.api.core import booking_manage_access, booking_manage_policy, notification_events, released_slots, salon_telegram
+from app.api.core import booking_manage_access, booking_manage_policy, notification_events, released_slots, salon_telegram, spd_payment
 from app.api.core.released_slot_queue import enqueue_slots
 from app.api.core import public_booking_service as booking_service
 from app.api.core.clock import utcnow
@@ -28,7 +28,7 @@ from app.db.models.booking_manage_token import BookingManageToken
 from app.db.models.user import User
 from app.db.models.visit import Visit
 from app.db.models.visit_event import VisitEvent
-from app.schemas.public_booking import PublicBookingManageOut, PublicBookingRescheduleIn, PublicTelegramLinkOut
+from app.schemas.public_booking import PublicBankPaymentOut, PublicBookingManageOut, PublicBookingRescheduleIn, PublicTelegramLinkOut
 
 router = APIRouter()
 
@@ -65,7 +65,18 @@ def _summary(token: BookingManageToken, visit: Visit) -> PublicBookingManageOut:
         confirmed_at=visit.client_confirmed_at,
         telegram_available=salon_telegram.working_bot(object_session(visit), visit.business_id) is not None,
         cancel_window_hours=business.cancel_window_hours,
+        bank_payment=_bank_payment(visit),
     )
+
+
+def _bank_payment(visit: Visit) -> Optional[PublicBankPaymentOut]:
+    payment = spd_payment.for_visit(object_session(visit), visit)
+    if payment is None:
+        return None
+    return PublicBankPaymentOut(iban=payment.iban, amount=payment.amount, currency=payment.currency,
+                                variable_symbol=payment.variable_symbol, spd=payment.spd,
+                                qr_format=payment.qr_format,
+                                qr_png_base64=payment.qr_png_base64())
 
 
 def _locked_visit(db: Session, token: BookingManageToken, visit_id: int, locale: str) -> Visit:
@@ -166,7 +177,7 @@ def reschedule_managed_booking(
     if len(staff) != len(master_ids):
         raise HTTPException(status_code=409, detail=_("booking_reschedule_unavailable", locale))
     if not booking_service.snapshot_chain_is_free(db, visit.business, lines, new_start, exclude_visit_id=visit.id):
-        raise HTTPException(status_code=409, detail=_("public_slot_unavailable", locale))
+        raise HTTPException(status_code=409, detail={"code": "slot_unavailable", "message": _("public_slot_unavailable", locale)})
 
     previous_start = visit.date_start
     released = released_slots.visit_slots(visit)
@@ -177,7 +188,7 @@ def reschedule_managed_booking(
         apply_chain(visit, lines, new_start)
     except ChainError:
         db.rollback()
-        raise HTTPException(status_code=409, detail=_("public_slot_unavailable", locale))
+        raise HTTPException(status_code=409, detail={"code": "slot_unavailable", "message": _("public_slot_unavailable", locale)})
     db.add(
         VisitEvent(
             business_id=visit.business_id,

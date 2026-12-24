@@ -35,7 +35,8 @@ from app.db.models.business import Business
 from app.db.models.public_booking import PublicBookingSettings
 from app.db.models.user import User
 from app.api.core import client_fields
-from app.api.core.booking_slots import free_slots, without_busy_resources
+from app.api.core.web_analytics import public_analytics
+from app.api.core.booking_slots import first_free_day, free_slots, without_busy_resources
 from app.schemas.client_field import PublicClientFieldOut
 from app.schemas.public_booking import (
     PublicBookingCreate,
@@ -68,7 +69,10 @@ def _resolve_published(db: Session, slug: str, locale: str) -> tuple[PublicBooki
 
 def _settings_out(db: Session, settings: PublicBookingSettings) -> PublicBookingSettingsOut:
     has_service, has_schedule = crud_public_booking.public_booking_readiness(db, settings.business_id)
+    business = settings.business
+    free_day = first_free_day(db, business) if has_service and has_schedule and business else None
     return PublicBookingSettingsOut(
+        first_free_day=free_day,
         slug=settings.slug,
         is_enabled=settings.is_enabled,
         has_bookable_service=has_service,
@@ -98,6 +102,7 @@ def _public_business(db: Session, settings: PublicBookingSettings, business: Bus
         deposit_value=float(settings.deposit_value or 0) if deposit_type != "none" else 0,
         deposit_hold_minutes=int(settings.deposit_hold_minutes or 30),
         fields=[PublicClientFieldOut.model_validate(field) for field in client_fields.booking_fields(db, business.id)],
+        analytics=public_analytics(db, business.id),
     )
 
 
@@ -500,11 +505,11 @@ def create_public_booking(
     except booking_service.StaffUnavailable:
         raise HTTPException(status_code=404, detail=_("public_staff_unavailable", locale))
     except booking_service.RequestIdConflict:
-        raise HTTPException(status_code=409, detail=_("public_booking_request_conflict", locale))
+        raise HTTPException(status_code=409, detail={"code": "booking_request_conflict", "message": _("public_booking_request_conflict", locale)})
     except booking_service.SlotUnavailable:
-        raise HTTPException(status_code=409, detail=_("public_slot_unavailable", locale))
+        raise HTTPException(status_code=409, detail={"code": "slot_unavailable", "message": _("public_slot_unavailable", locale)})
     except booking_service.RequestInProgress:
-        raise HTTPException(status_code=409, detail=_("public_booking_in_progress", locale))
+        raise HTTPException(status_code=409, detail={"code": "booking_in_progress", "message": _("public_booking_in_progress", locale)})
     except booking_service.ClientBookingBlocked:
         raise HTTPException(status_code=403, detail={
             "code": "public_booking_client_blocked", "message": _("public_booking_client_blocked", locale)})

@@ -21,6 +21,7 @@ from app.api.core.i18n import _
 from app.api.core.pagination import MAX_PAGE, PaginatedResponse
 from app.api.core import features
 from app.api.core.permissions import get_user_business_id
+from app.api.core.section_access import contacts_hidden
 from app.api.crud import crud_public_booking
 from app.api.middleware.rate_limit import (
     WAITLIST_ACTION_LIMIT,
@@ -209,11 +210,21 @@ def decline_offer(
     return WaitlistMessageOut(message=_("waitlist_offer_declined", locale))
 
 
-def _staff_business_id(db: Session, user: User, locale: str) -> int:
-    from app.api.core.permissions import get_staff_record
-    # The waitlist desk belongs to the owner or a standalone specialist.
-    if user.role == "employee" or user.employer_id is not None or get_staff_record(db, user):
-        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+def _staff_business_id(db: Session, user: User, locale: str, level: str = "edit") -> int:
+    from app.api.core import roles
+    from app.api.core.permissions import get_staff_record, staff_business_id
+    # The waitlist desk belongs to the owner or a standalone specialist; a staff member reaches their salon's
+    # desk only through a role whose "visits" section is at `level` - view reads, edit closes requests (W61).
+    staff = get_staff_record(db, user)
+    if user.role == "employee" or user.employer_id is not None or staff:
+        role = roles.resolve(db, staff.role_ref, staff_business_id(db, staff)) if staff is not None and getattr(
+            staff, "role_ref", None) else None
+        if role is None or not roles.allows(roles.normalize(dict(role.sections or {})), "visits", level):
+            raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+        business_id = staff_business_id(db, staff)
+        if not business_id:
+            raise HTTPException(status_code=403, detail=_("business_required", locale))
+        return business_id
     business_id = get_user_business_id(user, db)
     if not business_id:
         raise HTTPException(status_code=403, detail=_("business_required", locale))
@@ -258,6 +269,11 @@ def _entry_out(
     )
 
 
+def _without_contacts(out: WaitlistEntryOut) -> WaitlistEntryOut:
+    """A request for a role that hides the clients' phone and e-mail (I1, W61)."""
+    return out.model_copy(update={"email": None, "phone": None})
+
+
 def _latest_offers(db: Session, entry_ids: list[int]) -> dict[int, WaitlistOffer]:
     if not entry_ids:
         return {}
@@ -292,7 +308,7 @@ def list_waitlist(
     ),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = _staff_business_id(db, current_user, locale)
+    business_id = _staff_business_id(db, current_user, locale, "view")
     query = (
         db.query(WaitlistEntry, Service.name)
         .join(Service, Service.id == WaitlistEntry.service_id)
@@ -341,6 +357,8 @@ def list_waitlist(
         )
         for entry in entries
     ]
+    if contacts_hidden(db, current_user):
+        items = [_without_contacts(item) for item in items]
     return PaginatedResponse[WaitlistEntryOut].create(items, total, page, per_page)
 
 
@@ -383,4 +401,5 @@ def cancel_waitlist_entry(
         if latest
         else None
     )
-    return _entry_out(entry, service_name, specialist_name, latest, offer_staff_name)
+    out = _entry_out(entry, service_name, specialist_name, latest, offer_staff_name)
+    return _without_contacts(out) if contacts_hidden(db, current_user) else out

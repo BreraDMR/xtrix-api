@@ -1,7 +1,8 @@
-"""R12: an owner leaves Xtrix without calling support - a full export and a delayed, cancellable deletion.
+"""R12: an owner leaves Xtrix without calling support - a full export and a delayed, cancellable closing.
 
-docs/resheniya.md (22.11.2026): a salon that left is deleted after 90 days. Until then the owner can download
-everything and change their mind; the booking link and the gift shop close the moment they ask.
+docs/resheniya.md (23.12.2026): a salon that left is archived after 90 days, not erased. Until then the owner can
+change their mind; the booking link and the gift shop close the moment they ask. The data is erased only at the
+owner's written request, by hand (scripts/erase_salon.py).
 """
 import csv
 import io
@@ -95,11 +96,60 @@ def _cell(value) -> str:
     return str(value)
 
 
-def export_zip(db: Session, business_id: int):
-    """A spooled zip with one CSV per table; the caller streams and closes it."""
+README = """Xtrix - salon data export
+=========================
+
+One CSV file per table. tables.json lists every table with its columns, their types and the number of rows.
+
+- Encoding: UTF-8 with a BOM (Excel opens it with the right letters), comma-separated, first row = column names.
+- Dates and times: ISO 8601 (2026-12-23T09:30:00), times in UTC unless a column says otherwise; the salon's
+  own time zone is in businesses.csv (timezone).
+- Money and other decimals: a dot as the decimal separator, no thousands separator; the currency is in its own
+  column next to the amount (currency, currency_snapshot ...).
+- Lists and structured values (tags, settings): JSON inside the cell.
+- Empty cell = no value.
+- files/<table>/<visit>-<name>: work photos and questionnaire attachments, when the export includes them.
+  files/client_fields/...: files kept in the salon's own client fields.
+- Left out on purpose: passwords, sign-in and one-time tokens, two-factor secrets, delivery queues and Xtrix's
+  own billing - they are not the salon's records.
+- Rows point to each other by id (visits.client_id -> clients.id and so on).
+
+Formát exportu (česky)
+----------------------
+
+Jeden soubor CSV na tabulku; tables.json popisuje tabulky, sloupce, jejich typy a počet řádků.
+Kódování UTF-8 s BOM, oddělovač čárka, první řádek jsou názvy sloupců. Data a časy ve formátu ISO 8601, časy v UTC
+(časové pásmo salonu je v businesses.csv). Desetinná tečka, měna ve vlastním sloupci. Seznamy a nastavení jako JSON
+v buňce. Prázdná buňka = bez hodnoty. Složka files/ obsahuje fotky prací a přílohy dotazníků, pokud jsou v exportu.
+Hesla, přihlašovací a jednorázové tokeny, tajemství dvoufázového ověření, fronty doručování a vlastní fakturace
+Xtrix v exportu záměrně nejsou.
+"""
+FORMAT_VERSION = 1
+
+
+def _column_type(column) -> str:
+    from sqlalchemy import JSON, Boolean, Date, DateTime, Float, Integer, Numeric, String, Text
+    kinds = ((Boolean, "boolean"), (DateTime, "datetime"), (Date, "date"), (Integer, "integer"),
+             (Numeric, "decimal"), (Float, "decimal"), (JSON, "json"), (Text, "text"), (String, "text"))
+    for kind, name in kinds:
+        if isinstance(column.type, kind):
+            return name
+    if type(column.type).__name__.upper() == "JSONB":
+        return "json"
+    return type(column.type).__name__.lower()
+
+
+def export_zip(db: Session, business_id: int, *, include_files: bool = True, skip: frozenset[str] = frozenset()):
+    """A spooled zip with one CSV per table; the caller streams and closes it.
+
+    `skip` leaves whole tables out, `include_files=False` the files themselves (D10 scheduled exports).
+    """
     out = tempfile.SpooledTemporaryFile(max_size=32 * 1024 * 1024)
+    manifest: dict[str, dict] = {}
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, (table, condition) in sorted(_scopes(business_id).items()):
+            if name in skip:
+                continue
             columns = [c for c in table.c if not SECRET_COLUMN.search(c.name) and not isinstance(c.type, LargeBinary)]
             if not columns:
                 continue
@@ -107,15 +157,26 @@ def export_zip(db: Session, business_id: int):
             text = io.StringIO()
             writer = csv.writer(text)
             writer.writerow([c.name for c in columns])
+            rows = 0
             for row in db.execute(select(*columns).where(condition).order_by(*order)):
                 writer.writerow([_cell(v) for v in row])
+                rows += 1
             # BOM: Excel opens UTF-8 CSV with the right letters only with it
             archive.writestr(f"{name}.csv", "﻿" + text.getvalue())
+            manifest[name] = {"columns": [{"name": c.name, "type": _column_type(c)} for c in columns],
+                              "rows": rows}
         # R16: the files themselves, not only their rows
-        from app.api.core.client_privacy import FILE_TABLES, write_files
-        tables = Base.metadata.tables
-        write_files(db, archive, {name: (tables[name], tables[name].c.business_id == business_id)
-                                  for name in FILE_TABLES})
+        if include_files:
+            from app.api.core.client_privacy import FILE_TABLES, write_field_files, write_files
+            tables = Base.metadata.tables
+            write_files(db, archive, {name: (tables[name], tables[name].c.business_id == business_id)
+                                      for name in FILE_TABLES})
+            write_field_files(db, archive, business_id)
+        # W43: what is inside and how to read it
+        archive.writestr("README.txt", README)
+        archive.writestr("tables.json", json.dumps(
+            {"format_version": FORMAT_VERSION, "business_id": business_id, "exported_at": utcnow().isoformat(),
+             "tables": manifest}, ensure_ascii=False, indent=2))
     out.seek(0)
     return out
 
@@ -164,7 +225,7 @@ def cancel_deletion(db: Session, business: Business) -> Business:
 
 
 def run(db: Session, now: datetime | None = None) -> int:
-    """Delete the salons whose date has come, one transaction each."""
+    """Archive the salons whose date has come, one transaction each: closed for everybody, data untouched."""
     now = now or utcnow()
     due = db.execute(select(Business.id).where(Business.deleted_at.is_(None),
                                                Business.deletion_scheduled_for <= now)).scalars().all()
@@ -176,15 +237,28 @@ def run(db: Session, now: datetime | None = None) -> int:
             db.rollback()
             continue
         business.deleted_at = now
-        # R16: the 90 days are over - its people's data goes, the money stays (decision 22.11)
-        from app.api.core import client_privacy
-        keys = client_privacy.wipe_salon(db, business_id)
         db.commit()
-        removed = client_privacy.remove_files(keys)
-        logger.info(f"salon {business_id} deleted at the owner's request of {business.deletion_requested_at}; "
-                    f"personal data wiped, {removed} files removed")
+        logger.info(f"salon {business_id} archived at the owner's request of {business.deletion_requested_at}")
         done += 1
     return done
+
+
+def erase_now(db: Session, business_id: int, confirm_name: str) -> int:
+    """R16: forget the salon's people for good, archived or not; visits and money stay. Returns files removed."""
+    from app.api.core import client_privacy
+    business = db.get(Business, business_id, with_for_update=True)
+    if business is None or confirm_name.strip().casefold() != (business.name or "").strip().casefold():
+        db.rollback()
+        raise ValueError("no salon with this id and name")
+    if business.deleted_at is None:
+        if business.owner_user_id:
+            _end_plan(db, business, business.owner_user_id)
+        business.deleted_at = utcnow()
+    keys = client_privacy.wipe_salon(db, business_id)
+    db.commit()
+    removed = client_privacy.remove_files(keys)
+    logger.info(f"salon {business_id} erased on request; {removed} files removed")
+    return removed
 
 
 def run_scheduled() -> int:

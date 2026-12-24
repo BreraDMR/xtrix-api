@@ -1,18 +1,26 @@
 """The salon's own client fields (D1.1).
 
-The owner describes them (owner-level, like message templates); everyone in the salon reads the
-list; staff who may edit clients fill the values in the card of a client they can see.
+The owner describes them (owner-level, like message templates) - or a staff role with "settings: edit" (W65);
+everyone in the salon reads the list; staff who may edit clients fill the values in the card of a client they can see.
+
+A `file` field (W94) takes its value through an upload into the files folder (B3, like questionnaire
+attachments): JPEG, PNG, WebP or PDF up to 10 MB, the bytes must be the type sent. Reading and downloading
+follow the values; uploading and removing need the right to edit clients. The online booking never asks it.
 """
-from fastapi import APIRouter, Depends, HTTPException, Response
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api import deps
 from app.api.core import client_fields as fields_core
+from app.api.core import questionnaire_attachments as files
 from app.api.core.clock import utcnow
 from app.api.core.i18n import _
-from app.api.core.notification_access import notification_business_id
 from app.api.core.permissions import can_edit_clients, check_client_access, require_business_id
+from app.api.core.role_section import role_section_business_id
 from app.api.crud import crud_client
 from app.db.models.client_field import ClientField, ClientFieldValue
 from app.db.models.user import User
@@ -40,6 +48,11 @@ def _check_shape(kind: str, options, locale: str) -> None:
         raise HTTPException(status_code=422, detail=_("client_field_options_invalid", locale))
 
 
+def _check_booking(kind: str, in_booking, locale: str) -> None:
+    if kind == fields_core.FILE_KIND and in_booking:
+        raise HTTPException(status_code=422, detail=_("client_field_file_not_in_booking", locale))
+
+
 def _label_free(db: Session, business_id: int, label: str, locale: str, field_id: int | None = None) -> None:
     query = _active(db, business_id).filter(func.lower(ClientField.label) == label.casefold())
     if field_id is not None:
@@ -65,8 +78,9 @@ def create_field(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = role_section_business_id(db, current_user, locale, "settings")
     _check_shape(payload.kind, payload.options, locale)
+    _check_booking(payload.kind, payload.in_booking, locale)
     _label_free(db, business_id, payload.label, locale)
     if _active(db, business_id).count() >= fields_core.MAX_FIELDS:
         raise HTTPException(status_code=422, detail=_("client_field_limit", locale))
@@ -91,13 +105,14 @@ def update_field(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = role_section_business_id(db, current_user, locale, "settings")
     field = _own_field(db, business_id, field_id, locale)
     changes = payload.model_dump(exclude_unset=True)
     if changes.get("label") is not None:
         _label_free(db, business_id, changes["label"], locale, field.id)
     if "options" in changes:
         _check_shape(field.kind, changes["options"], locale)
+    _check_booking(field.kind, changes.get("in_booking"), locale)
     for name in ("label", "options", "required", "in_card", "in_visit", "in_booking", "position"):
         if changes.get(name) is not None:
             setattr(field, name, changes[name])
@@ -113,7 +128,7 @@ def archive_field(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = role_section_business_id(db, current_user, locale, "settings")
     field = _own_field(db, business_id, field_id, locale)
     # values stay: a field archived by mistake comes back with them
     field.archived_at = utcnow()
@@ -130,11 +145,12 @@ def _client_in_scope(db: Session, user: User, client_id: int, locale: str) -> in
 
 
 def _values(db: Session, business_id: int, client_id: int) -> list[ClientFieldValueOut]:
-    rows = (db.query(ClientFieldValue).join(ClientField, ClientField.id == ClientFieldValue.field_id)
+    rows = (db.query(ClientFieldValue, ClientField).join(ClientField, ClientField.id == ClientFieldValue.field_id)
             .filter(ClientField.business_id == business_id, ClientField.archived_at.is_(None),
                     ClientFieldValue.client_id == client_id)
             .order_by(ClientField.position, ClientField.id).all())
-    return [ClientFieldValueOut(field_id=row.field_id, value=row.value) for row in rows]
+    return [ClientFieldValueOut(field_id=row.field_id, value=fields_core.public_value(field, row.value, client_id))
+            for row, field in rows]
 
 
 @values_router.get("/{client_id}/fields", response_model=list[ClientFieldValueOut])
@@ -159,6 +175,7 @@ def save_values(
     if not can_edit_clients(current_user, db):
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     business_id = _client_in_scope(db, current_user, client_id, locale)
+    removed: list[str] = []
     for key, value in payload.values.items():
         if not key.isdigit():
             raise HTTPException(status_code=404, detail=_("client_field_not_found", locale))
@@ -170,7 +187,17 @@ def save_values(
                 db.rollback()
                 raise HTTPException(status_code=422, detail=_("client_field_required", locale))
             if row is not None:
+                if key_ := fields_core.file_key(row.value):
+                    removed.append(key_)
                 db.delete(row)
+            continue
+        if field.kind == fields_core.FILE_KIND:
+            # the card sends back what it got (maybe from before a new upload): the stored file stays;
+            # anything else is not a file upload
+            if row is None or not isinstance(value, dict) \
+                    or value.get("url") != fields_core.public_value(field, row.value, client_id)["url"]:
+                db.rollback()
+                raise HTTPException(status_code=422, detail=_("client_field_value_invalid", locale))
             continue
         try:
             cleaned = fields_core.clean_value(field, value)
@@ -182,4 +209,107 @@ def save_values(
         else:
             row.value = cleaned
     db.commit()
+    for key_ in removed:
+        files.remove(key_)
     return _values(db, business_id, client_id)
+
+
+def _file_field(db: Session, user: User, client_id: int, field_id: int, locale: str):
+    business_id = _client_in_scope(db, user, client_id, locale)
+    field = _own_field(db, business_id, field_id, locale)
+    if field.kind != fields_core.FILE_KIND:
+        raise HTTPException(status_code=422, detail=_("client_field_value_invalid", locale))
+    row = db.query(ClientFieldValue).filter(ClientFieldValue.field_id == field.id,
+                                            ClientFieldValue.client_id == client_id).first()
+    return business_id, field, row
+
+
+@values_router.post("/{client_id}/fields/{field_id}/file", response_model=ClientFieldValueOut, status_code=201,
+                    summary="Upload the file of a client field; replaces the one there")
+def upload_field_file(
+    client_id: int,
+    field_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
+    locale: str = Depends(deps.get_locale),
+):
+    if not can_edit_clients(current_user, db):
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    business_id, field, row = _file_field(db, current_user, client_id, field_id, locale)
+    content_type = (file.content_type or "").lower()
+    if content_type not in files.ALLOWED_CONTENT_TYPES:
+        raise HTTPException(status_code=422, detail=_("client_field_file_type", locale))
+    key = f"client-fields/{business_id}/{client_id}/{uuid4().hex}{files.CONTENT_TYPE_EXTENSIONS[content_type]}"
+    try:
+        size = files.store(key, content_type, file.file)
+    except files.UploadsUnavailable:
+        raise HTTPException(status_code=503, detail=_("questionnaire_uploads_unavailable", locale))
+    except files.AttachmentTooLarge:
+        raise HTTPException(status_code=413, detail=_("client_field_file_too_large", locale))
+    except files.AttachmentInvalid:
+        raise HTTPException(status_code=422, detail=_("client_field_file_type", locale))
+    value = {"key": key, "filename": files.sanitize_filename(file.filename or "file"),
+             "content_type": content_type, "size_bytes": size, "uploaded_at": utcnow().isoformat()}
+    old = fields_core.file_key(row.value) if row is not None else None
+    if row is None:
+        row = ClientFieldValue(field_id=field.id, client_id=client_id, value=value)
+        db.add(row)
+    else:
+        row.value = value
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        files.remove(key)
+        raise
+    if old and old != key:
+        files.remove(old)
+    return ClientFieldValueOut(field_id=field.id, value=fields_core.public_value(field, value, client_id))
+
+
+@values_router.get("/{client_id}/fields/{field_id}/file", summary="Download the file of a client field")
+def download_field_file(
+    client_id: int,
+    field_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
+    locale: str = Depends(deps.get_locale),
+):
+    _business_id, _field, row = _file_field(db, current_user, client_id, field_id, locale)
+    key = fields_core.file_key(row.value) if row is not None else None
+    if key is None:
+        raise HTTPException(status_code=404, detail=_("client_field_not_found", locale))
+    try:
+        path = files.stored_path(key)
+    except files.UploadsUnavailable:
+        raise HTTPException(status_code=503, detail=_("questionnaire_uploads_unavailable", locale))
+    if path is None:
+        raise HTTPException(status_code=404, detail=_("client_field_not_found", locale))
+    return FileResponse(path, media_type=row.value.get("content_type") or "application/octet-stream",
+                        filename=row.value.get("filename") or "file",
+                        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@values_router.delete("/{client_id}/fields/{field_id}/file", status_code=204,
+                      summary="Remove the file of a client field, from the disk too")
+def delete_field_file(
+    client_id: int,
+    field_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
+    locale: str = Depends(deps.get_locale),
+):
+    if not can_edit_clients(current_user, db):
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    _business_id, field, row = _file_field(db, current_user, client_id, field_id, locale)
+    if row is None:
+        raise HTTPException(status_code=404, detail=_("client_field_not_found", locale))
+    if field.required:
+        raise HTTPException(status_code=422, detail=_("client_field_required", locale))
+    key = fields_core.file_key(row.value)
+    db.delete(row)
+    db.commit()
+    if key:
+        files.remove(key)
+    return Response(status_code=204)

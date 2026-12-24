@@ -18,12 +18,15 @@ import requests
 
 from app.api.core.config import settings
 from app.api.core.logger import mask_email, mask_phone
+from app.api.core.sms_text import is_gsm7, plain_latin
 
 logger = logging.getLogger(__name__)
 
-Channel = Literal["email", "sms", "whatsapp", "push", "telegram"]
+Channel = Literal["email", "sms", "whatsapp", "push", "telegram", "instagram", "tg_business"]
 EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 TELEGRAM_API_URL = "https://api.telegram.org"
+# C12: Instagram API with Instagram Login (graph.instagram.com), one pinned version
+INSTAGRAM_API_URL = "https://graph.instagram.com/v21.0"
 BULKGATE_URL = "https://portal.bulkgate.com/api/1.0/simple/transactional"
 Status = Literal["sent", "captured", "skipped", "failed"]
 
@@ -60,6 +63,17 @@ def blocked_test_contact(message: "OutboundMessage", provider: str) -> "Delivery
 
 
 @dataclass(frozen=True)
+class Attachment:
+    """A file sent with the message (D10): by e-mail as an attachment, by Telegram as a document."""
+    filename: str
+    content_type: str
+    content: bytes
+
+
+TELEGRAM_CAPTION_LIMIT = 1024
+
+
+@dataclass(frozen=True)
 class OutboundMessage:
     channel: Channel
     recipient: str
@@ -68,6 +82,19 @@ class OutboundMessage:
     html: str | None = None
     # extra fields for the app on the phone (push), inline buttons {"buttons": [[{text, data}]]} (telegram)
     data: dict | None = None
+    # email only: pictures the HTML shows as <img src="cid:...">, as (cid, PNG bytes) (R21 QR payment)
+    images: tuple[tuple[str, bytes], ...] = ()
+    # e-mail and Telegram only; the other channels ignore them
+    attachments: tuple[Attachment, ...] = ()
+
+
+def attach_images(mime: EmailMessage, message: OutboundMessage) -> None:
+    """Put the message's pictures next to its HTML part (multipart/related), so mail apps show them inline."""
+    if not message.images or not message.html:
+        return
+    html_part = mime.get_payload()[-1]
+    for cid, png in message.images:
+        html_part.add_related(png, maintype="image", subtype="png", cid=f"<{cid}>")
 
 
 @dataclass(frozen=True)
@@ -103,6 +130,10 @@ CHANNEL_CAPABILITIES: dict[str, ChannelCapabilities] = {
     "whatsapp": ChannelCapabilities(True, 24, True, 4096),
     # a bot can only write to someone who has opened it
     "telegram": ChannelCapabilities(False, None, False, 4096),
+    # C12: only an answer, and only within a day of the client's last message; 1000 characters per message
+    "instagram": ChannelCapabilities(False, 24, False, 1000),
+    # C11: the salon's bot answering for the owner's own account (Telegram Business), chats active in the last day
+    "tg_business": ChannelCapabilities(False, 24, False, 4096),
     "push": ChannelCapabilities(True, None, False, 178),
 }
 
@@ -122,6 +153,13 @@ class SmtpConfig:
     password: str
     # the From header, with or without a display name
     sender: str
+
+
+def add_attachments(msg: EmailMessage, attachments: tuple[Attachment, ...]) -> None:
+    for item in attachments:
+        maintype, _, subtype = item.content_type.partition("/")
+        msg.add_attachment(item.content, maintype=maintype or "application",
+                           subtype=subtype or "octet-stream", filename=item.filename)
 
 
 class SmtpEmailTransport:
@@ -156,6 +194,8 @@ class SmtpEmailTransport:
         msg.set_content(message.text)
         if message.html:
             msg.add_alternative(message.html, subtype="html")
+            attach_images(msg, message)
+        add_attachments(msg, message.attachments)
         try:
             with smtplib.SMTP(config.host, config.port, timeout=15) as server:
                 server.starttls()
@@ -224,7 +264,7 @@ class TwilioTransport:
                 if not to.startswith("+"):
                     to = f"+{to}"
                 to = f"whatsapp:{to}"
-        content = {"Body": message.text}
+        content = {"Body": sms_body(message.text) if message.channel == "sms" else message.text}
         whatsapp = (message.data or {}).get("whatsapp") if message.channel == "whatsapp" else None
         if whatsapp and config.whatsapp_templates is not None and not whatsapp.get("window_open"):
             # outside WhatsApp's 24-hour window only an approved template goes (C6)
@@ -259,6 +299,11 @@ class TwilioTransport:
             return DeliveryResult("failed", self.name, error=f"twilio_error:{type(exc).__name__}")
 
 
+def sms_body(text: str) -> str:
+    """The SMS text as sent: in plain Latin unless SMS_PLAIN_LATIN is off (W67)."""
+    return plain_latin(text) if settings.sms_plain_latin else text
+
+
 @dataclass(frozen=True)
 class BulkGateConfig:
     application_id: str
@@ -285,13 +330,14 @@ class BulkGateTransport:
             return blocked
         sender = self._config.sender
         own_number = sender.startswith("+")
+        text = sms_body(message.text)
         body = {
             "application_id": self._config.application_id,
             "application_token": self._config.application_token,
             "number": message.recipient.lstrip("+"),
-            "text": message.text,
-            # 7-bit is cheaper; anything outside it (č, ř, Cyrillic) needs Unicode
-            "unicode": not message.text.isascii(),
+            "text": text,
+            # 7-bit is cheaper; anything left outside it (Cyrillic) needs Unicode
+            "unicode": not (is_gsm7(text) if settings.sms_plain_latin else text.isascii()),
             "sender_id": "gOwn" if own_number else "gText",
             "sender_id_value": sender.lstrip("+") if own_number else sender,
         }
@@ -360,13 +406,16 @@ class TelegramBotTransport:
 
     name = "telegram"
 
-    def __init__(self, token: str | None = None, name: str | None = None) -> None:
+    def __init__(self, token: str | None = None, name: str | None = None,
+                 business_connection_id: str | None = None) -> None:
         self._token = token
+        # C11: with a connection the bot writes as the owner's own account (Telegram Business)
+        self._business = business_connection_id
         if name:
             self.name = name
 
     def send(self, message: OutboundMessage) -> DeliveryResult:
-        if message.channel != "telegram":
+        if message.channel != ("tg_business" if self._business else "telegram"):
             return DeliveryResult("skipped", self.name, error="unsupported_channel")
         token = self._token or settings.telegram_bot_token.get_secret_value()
         if not token:
@@ -377,7 +426,17 @@ class TelegramBotTransport:
             return DeliveryResult("skipped", self.name, error="telegram_bad_chat")
         try:
             # the token is part of the URL: never log the URL or the exception text
+            if message.attachments:
+                # one document per message is all D10 needs; the text goes along as its caption
+                item = message.attachments[0]
+                resp = requests.post(
+                    f"{TELEGRAM_API_URL}/bot{token}/sendDocument",
+                    data={"chat_id": chat_id, "caption": message.text[:TELEGRAM_CAPTION_LIMIT]},
+                    files={"document": (item.filename, item.content, item.content_type)}, timeout=60)
+                return self._result(resp)
             outgoing: dict = {"chat_id": chat_id, "text": message.text}
+            if self._business:
+                outgoing["business_connection_id"] = self._business
             buttons = (message.data or {}).get("buttons")
             if buttons:
                 # a button either opens a link or comes back to the bot as a press
@@ -389,6 +448,9 @@ class TelegramBotTransport:
         except Exception as exc:
             logger.error("Telegram send exception: %s", type(exc).__name__)
             return DeliveryResult("failed", self.name, error=f"telegram_error:{type(exc).__name__}")
+        return self._result(resp)
+
+    def _result(self, resp) -> DeliveryResult:
         try:
             body = resp.json()
         except ValueError:
@@ -401,6 +463,41 @@ class TelegramBotTransport:
             return DeliveryResult("skipped", self.name, error="telegram_blocked")
         logger.error("Telegram send failed: %s", resp.status_code)
         return DeliveryResult("failed", self.name, error=f"telegram_http:{resp.status_code}")
+
+
+class InstagramTransport:
+    """A salon's own Instagram account (C12): a text answer in Direct through its Meta app's token.
+
+    The 24-hour window is checked by the inbox before this is called; Meta refuses outside it anyway.
+    """
+
+    name = "salon_instagram"
+
+    def __init__(self, account_id: str, token: str) -> None:
+        self._account_id, self._token = account_id, token
+
+    def send(self, message: OutboundMessage) -> DeliveryResult:
+        if message.channel != "instagram":
+            return DeliveryResult("skipped", self.name, error="unsupported_channel")
+        if not message.recipient.isdigit():
+            return DeliveryResult("skipped", self.name, error="instagram_bad_recipient")
+        try:
+            resp = requests.post(f"{INSTAGRAM_API_URL}/{self._account_id}/messages",
+                                 json={"recipient": {"id": message.recipient}, "message": {"text": message.text[:1000]}},
+                                 headers={"Authorization": f"Bearer {self._token}"}, timeout=10)
+        except Exception as exc:
+            # the token is in the headers: never log the request or the exception text
+            logger.error("Instagram send exception: %s", type(exc).__name__)
+            return DeliveryResult("failed", self.name, error=f"instagram_error:{type(exc).__name__}")
+        try:
+            body = resp.json()
+        except ValueError:
+            body = {}
+        if 200 <= resp.status_code < 300 and body.get("message_id"):
+            return DeliveryResult("sent", self.name, provider_message_id=str(body["message_id"]))
+        code = ((body.get("error") or {}) if isinstance(body, dict) else {}).get("code")
+        logger.error("Instagram send failed: %s %s", resp.status_code, code)
+        return DeliveryResult("failed", self.name, error=f"instagram_http:{resp.status_code}:{code or ''}".rstrip(":"))
 
 
 # RFC 2606 / 6761: nobody can receive mail there. Demo and load seeds use them, so with live delivery
@@ -488,6 +585,8 @@ class CaptureNotificationTransport:
             "text": message.text,
             "html": message.html,
             "data": message.data,
+            "images": [cid for cid, _png in message.images],
+            "attachments": [{"filename": a.filename, "size": len(a.content)} for a in message.attachments],
         }
         with open(path, "a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")

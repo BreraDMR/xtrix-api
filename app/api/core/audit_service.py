@@ -120,8 +120,11 @@ EVENT_CATALOG: dict[str, EventSpec] = {
         frozenset({"amount", "currency", "status", "refund_id", "provider"}),
     ),
     "questionnaire.submitted": EventSpec(
-        "questionnaire", frozenset({"version", "fields_count", "answered_count"})
+        "questionnaire",
+        frozenset({"version", "fields_count", "answered_count", "health_consent", "consent_version"}),
     ),
+    "questionnaire.viewed": EventSpec("questionnaire", frozenset({"visit_id"})),
+    "questionnaire.downloaded": EventSpec("questionnaire", frozenset({"visit_id", "file", "attachment_id"})),
     "client.updated": EventSpec("client", frozenset(), CLIENT_NAME_KEYS),
     # R15: what was erased, never who
     "client.erased": EventSpec("client", frozenset({"anonymised", "files"})),
@@ -130,6 +133,8 @@ EVENT_CATALOG: dict[str, EventSpec] = {
     "business.owner_added": EventSpec("business", frozenset({"owner_user_id"})),
     "business.owner_removed": EventSpec("business", frozenset({"owner_user_id"})),
     "business.super_owner_changed": EventSpec("business", frozenset({"owner_user_id", "previous_owner_user_id"})),
+    # D10: a scheduled export left for an owner - where to and how big, never the data
+    "business.auto_export_sent": EventSpec("business", frozenset({"channel", "size_bytes", "attached", "owner_user_id"})),
 }
 
 

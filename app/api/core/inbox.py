@@ -56,7 +56,8 @@ def record_inbound(db: Session, business_id: int, channel: str, chat_id: str, te
     message = ConversationMessage(conversation_id=conversation.id, direction="in", text=text[:MAX_TEXT],
                                   status="received", created_at=now)
     db.add(message)
-    if not conversation.ai_paused and conversation.ai_pending_since is None:
+    # C11: chats of the owner's own Telegram account are personal - never handed to the AI administrator
+    if channel != "tg_business" and not conversation.ai_paused and conversation.ai_pending_since is None:
         from app.api.core import features
         if features.is_enabled(db, business_id, "ai_admin"):
             # C10: the worker hands it to the AI administrator
@@ -72,6 +73,12 @@ def _send(db: Session, conversation: Conversation, text: str) -> DeliveryResult:
     platform = get_notification_transport()
     if platform.name != "live":
         return platform.send(message)
+    from app.api.core.notification_transport import CHANNEL_CAPABILITIES
+    rules = CHANNEL_CAPABILITIES.get(conversation.channel)
+    if rules and not rules.can_start_conversation and rules.reply_window_hours and not window_open(
+            db, conversation.business_id, conversation.channel, conversation.external_chat_id, rules.reply_window_hours):
+        # C12: Instagram takes an answer only within a day of the client's last message; no call that must fail
+        return DeliveryResult("skipped", platform.name, error=f"{conversation.channel}_window_closed")
     salon = channel_accounts.salon_transport(db, conversation.business_id, conversation.channel)
     if salon is None:
         # never the platform's own sender: the client wrote to the salon, not to Xtrix

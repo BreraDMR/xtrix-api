@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core.clock import utcnow
 from app.api.core.i18n import _
+from app.api.core.section_access import section_editor
 from app.api.core.permissions import get_user_business_id
 from app.api.v1.endpoints import visits as visit_endpoints
 from app.db.models.business import Business
@@ -114,7 +115,8 @@ def show_series(
             "visits": [{"id": v.id, "date_start": v.date_start, "status": v.status} for v in rows]}
 
 
-@router.post("/{series_id}/cancel", response_model=SeriesCancelOut, summary="Cancel this visit and the following")
+@router.post("/{series_id}/cancel", response_model=SeriesCancelOut, summary="Cancel this visit and the following",
+             dependencies=[Depends(section_editor("visits"))])
 def cancel_series(
     series_id: int,
     payload: SeriesCancelIn,

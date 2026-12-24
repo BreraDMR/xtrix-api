@@ -64,8 +64,9 @@ def _google_request(url, method="GET", **kwargs):
     return GoogleRequest()(url, method=method, **kwargs)
 
 
-def verify_credential(credential: str) -> dict:
-    return id_token.verify_oauth2_token(credential, _google_request, settings.google_client_id.strip())
+def verify_credential(credential: str, audience: list[str] | None = None) -> dict:
+    # the web client id, or the given ones (the visitor app's native client ids, W55)
+    return id_token.verify_oauth2_token(credential, _google_request, audience or settings.google_client_id.strip())
 
 
 def issue_nonce(db: Session, request: Request) -> GoogleNonceOut:

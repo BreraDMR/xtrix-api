@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core.clock import utcnow
 from app.api.core.i18n import _
-from app.api.core.notification_access import notification_business_id
+from app.api.core.notification_access import section_business_id
 from app.db.models.employee import Employee
 from app.db.models.payroll_rule import EmployeePayrollScheme, PayrollRule, PayrollScheme
 from app.db.models.salary_period import SalaryPeriod
@@ -20,8 +20,17 @@ router = APIRouter()
 employee_router = APIRouter()
 
 
-def _salon(db, current_user, locale):
-    return notification_business_id(db, current_user, locale)
+def _salon(db, current_user, locale, level="view"):
+    # the owner, or a staff member whose role opens "payroll" at this level (W51)
+    return section_business_id(db, current_user, locale, "payroll", level)
+
+
+def _not_own(db, current_user, employee, locale):
+    """Nobody puts themselves on a payroll scheme (W51): a payroll role pays the others."""
+    from app.api.core.permissions import get_staff_record
+    staff = get_staff_record(db, current_user)
+    if staff is not None and staff.id == employee.id:
+        raise HTTPException(403, detail=_('not_allowed', locale))
 
 
 def _conflict(code, locale):
@@ -65,7 +74,7 @@ def list_rules(db: Session = Depends(deps.get_db), current_user: User = Depends(
 @router.post('/rules', response_model=RuleOut, status_code=201, summary='Create a payroll rule')
 def create_rule(payload: RuleIn, db: Session = Depends(deps.get_db),
                 current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
-    business_id = _salon(db, current_user, locale)
+    business_id = _salon(db, current_user, locale, "edit")
     _check_services(db, business_id, payload, locale)
     rule = PayrollRule(business_id=business_id)
     _store(rule, payload)
@@ -78,7 +87,7 @@ def create_rule(payload: RuleIn, db: Session = Depends(deps.get_db),
             summary='Change a payroll rule; periods already counted keep their snapshot')
 def update_rule(payload: RuleIn, rule_id: int = Path(gt=0), db: Session = Depends(deps.get_db),
                 current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
-    business_id = _salon(db, current_user, locale)
+    business_id = _salon(db, current_user, locale, "edit")
     rule = _rule(db, business_id, rule_id, locale)
     _check_services(db, business_id, payload, locale)
     _store(rule, payload)
@@ -90,7 +99,7 @@ def update_rule(payload: RuleIn, rule_id: int = Path(gt=0), db: Session = Depend
 @router.delete('/rules/{rule_id}', status_code=204, summary='Archive a payroll rule no scheme uses')
 def archive_rule(rule_id: int = Path(gt=0), db: Session = Depends(deps.get_db),
                  current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
-    business_id = _salon(db, current_user, locale)
+    business_id = _salon(db, current_user, locale, "edit")
     rule = _rule(db, business_id, rule_id, locale)
     live = db.query(PayrollScheme.rule_id, PayrollScheme.steps).filter(PayrollScheme.business_id == business_id,
                                                                        PayrollScheme.archived_at.is_(None)).all()
@@ -124,7 +133,7 @@ def _steps(db, business_id, payload: SchemeIn, locale):
 @router.post('/schemes', response_model=SchemeOut, status_code=201, summary='Create a payroll scheme')
 def create_scheme(payload: SchemeIn, db: Session = Depends(deps.get_db),
                   current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
-    business_id = _salon(db, current_user, locale)
+    business_id = _salon(db, current_user, locale, "edit")
     rule = _rule(db, business_id, payload.rule_id, locale)
     scheme = PayrollScheme(business_id=business_id, name=payload.name, kind=payload.kind, rule_id=rule.id,
                            steps=_steps(db, business_id, payload, locale))
@@ -144,7 +153,7 @@ def _scheme(db, business_id, scheme_id, locale):
 @router.put('/schemes/{scheme_id}', response_model=SchemeOut, summary='Change a payroll scheme')
 def update_scheme(payload: SchemeIn, scheme_id: int = Path(gt=0), db: Session = Depends(deps.get_db),
                   current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
-    business_id = _salon(db, current_user, locale)
+    business_id = _salon(db, current_user, locale, "edit")
     scheme = _scheme(db, business_id, scheme_id, locale)
     scheme.rule_id = _rule(db, business_id, payload.rule_id, locale).id
     scheme.steps = _steps(db, business_id, payload, locale)
@@ -157,7 +166,7 @@ def update_scheme(payload: SchemeIn, scheme_id: int = Path(gt=0), db: Session = 
 @router.delete('/schemes/{scheme_id}', status_code=204, summary='Archive a payroll scheme nobody is on')
 def archive_scheme(scheme_id: int = Path(gt=0), db: Session = Depends(deps.get_db),
                    current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
-    business_id = _salon(db, current_user, locale)
+    business_id = _salon(db, current_user, locale, "edit")
     scheme = _scheme(db, business_id, scheme_id, locale)
     if db.query(EmployeePayrollScheme.id).filter(EmployeePayrollScheme.scheme_id == scheme.id).first():
         raise _conflict('payroll_scheme_in_use', locale)
@@ -187,8 +196,9 @@ def list_assignments(employee_id: int = Path(gt=0), db: Session = Depends(deps.g
                       summary='Put the employee on a payroll scheme from a date')
 def create_assignment(payload: AssignmentIn, employee_id: int = Path(gt=0), db: Session = Depends(deps.get_db),
                       current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
-    business_id = _salon(db, current_user, locale)
+    business_id = _salon(db, current_user, locale, "edit")
     employee = _employee(db, business_id, employee_id, locale)
+    _not_own(db, current_user, employee, locale)
     scheme = _scheme(db, business_id, payload.scheme_id, locale)
     if db.query(EmployeePayrollScheme.id).filter(EmployeePayrollScheme.employee_id == employee.id,
                                                  EmployeePayrollScheme.valid_from == payload.valid_from).first():
@@ -209,7 +219,8 @@ def create_assignment(payload: AssignmentIn, employee_id: int = Path(gt=0), db: 
 def delete_assignment(employee_id: int = Path(gt=0), assignment_id: int = Path(gt=0),
                       db: Session = Depends(deps.get_db), current_user: User = Depends(deps.get_current_user),
                       locale: str = Depends(deps.get_locale)):
-    employee = _employee(db, _salon(db, current_user, locale), employee_id, locale)
+    employee = _employee(db, _salon(db, current_user, locale, "edit"), employee_id, locale)
+    _not_own(db, current_user, employee, locale)
     assignment = db.query(EmployeePayrollScheme).filter(EmployeePayrollScheme.id == assignment_id,
                                                         EmployeePayrollScheme.employee_id == employee.id).first()
     if assignment is None:
@@ -248,7 +259,7 @@ def list_templates(db: Session = Depends(deps.get_db), current_user: User = Depe
 def create_template(payload: AdjustmentTemplateIn, db: Session = Depends(deps.get_db),
                     current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
     from app.db.models.salary_adjustment_template import SalaryAdjustmentTemplate
-    template = SalaryAdjustmentTemplate(business_id=_salon(db, current_user, locale), **payload.model_dump())
+    template = SalaryAdjustmentTemplate(business_id=_salon(db, current_user, locale, "edit"), **payload.model_dump())
     db.add(template)
     db.commit(); db.refresh(template)
     return template
@@ -258,7 +269,7 @@ def create_template(payload: AdjustmentTemplateIn, db: Session = Depends(deps.ge
             summary='Change a bonus or deduction template')
 def update_template(payload: AdjustmentTemplateIn, template_id: int = Path(gt=0), db: Session = Depends(deps.get_db),
                     current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
-    template = _template(db, _salon(db, current_user, locale), template_id, locale)
+    template = _template(db, _salon(db, current_user, locale, "edit"), template_id, locale)
     for field, value in payload.model_dump().items():
         setattr(template, field, value)
     db.commit(); db.refresh(template)
@@ -268,7 +279,7 @@ def update_template(payload: AdjustmentTemplateIn, template_id: int = Path(gt=0)
 @router.delete('/adjustment-templates/{template_id}', status_code=204, summary='Archive a bonus or deduction template')
 def archive_template(template_id: int = Path(gt=0), db: Session = Depends(deps.get_db),
                      current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
-    template = _template(db, _salon(db, current_user, locale), template_id, locale)
+    template = _template(db, _salon(db, current_user, locale, "edit"), template_id, locale)
     template.archived_at = utcnow()
     db.commit()
     return Response(status_code=204)

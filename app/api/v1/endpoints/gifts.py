@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from app.api import deps
+from app.api.core.section_access import owner_or_section
 from app.api.core import gift_service as gifts
 from app.api.core.i18n import _
 from app.api.core.permissions import (
@@ -61,6 +62,12 @@ _ERROR_STATUS = {
     "gift_scope_mismatch": 409,
     "gift_service_invalid": 422,
 }
+
+
+# the gift offers - what the salon sells and for how much: the owner's, or a role's "settings" (W58), like the
+# service catalogue with its prices
+OFFER_READER = owner_or_section("settings", "view")
+OFFER_KEEPER = owner_or_section("settings", "edit")
 
 
 def _raise_gift(exc: gifts.GiftError, locale: str) -> None:
@@ -230,7 +237,7 @@ def create_gift_order(
 )
 def list_gift_offers(
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(OFFER_READER),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = require_business_id(current_user, db, locale)
@@ -246,7 +253,7 @@ def list_gift_offers(
 def create_gift_offer(
     payload: GiftOfferIn,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(OFFER_KEEPER),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = require_business_id(current_user, db, locale)
@@ -269,7 +276,7 @@ def update_gift_offer(
     offer_id: int,
     payload: GiftOfferIn,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(OFFER_KEEPER),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = require_business_id(current_user, db, locale)
