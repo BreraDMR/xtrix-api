@@ -88,6 +88,36 @@ def reminder_still_due(db: Session, row: NotificationOutbox) -> bool:
     )
 
 
+def _naive_utc(value) -> Optional[datetime]:
+    try:
+        parsed = datetime.fromisoformat(str(value)) if value else None
+    except ValueError:
+        return None
+    if parsed is not None and parsed.tzinfo is not None:
+        parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+    return parsed
+
+
+def retry_outdated(row: NotificationOutbox, visit: Optional[Visit], now: Optional[datetime] = None) -> bool:
+    """A manual retry of this visit message would tell the client what is no longer true.
+
+    "Booked" or "moved" with an old time, a reminder for a visit that has begun or moved, a
+    cancellation of a visit that is planned again. Other messages are never outdated here.
+    """
+    if row.visit_id is None or row.kind not in (KIND_CREATED, KIND_CHANGED, KIND_REMINDER, KIND_CANCELLED):
+        return False
+    if row.kind == KIND_CANCELLED:
+        # a deleted visit is still a cancelled one for the client
+        return visit is not None and visit.deleted_at is None and visit.status != "cancelled"
+    if visit is None or visit.deleted_at is not None or visit.archived_at is not None:
+        return True
+    if visit.status != "planned" or visit.date_start <= (now or utcnow()):
+        return True
+    if row.kind == KIND_REMINDER:
+        return reminder_event_key(visit) != reminder_base_key(row.event_key)
+    return _naive_utc((row.payload or {}).get("start")) != visit.date_start
+
+
 def cancel_pending_reminders(
     db: Session, visit_id: int, keep_key: Optional[str] = None, channel: Optional[str] = None
 ) -> int:

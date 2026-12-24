@@ -737,6 +737,13 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Nie znaleziono wysyłki",
         "de": "Zustellung nicht gefunden",
     },
+    "notification_outdated": {
+        "en": "The visit has changed since this message was written, so it is not sent again",
+        "ru": "Визит изменился после этого сообщения, поэтому повторно оно не отправляется",
+        "cs": "Návštěva se od této zprávy změnila, proto se znovu neodešle",
+        "pl": "Wizyta zmieniła się od tej wiadomości, więc nie zostanie wysłana ponownie",
+        "de": "Der Termin hat sich seit dieser Nachricht geändert, sie wird nicht erneut gesendet",
+    },
     "notification_not_retryable": {
         "en": "This delivery cannot be retried",
         "ru": "Эту доставку нельзя повторить",
