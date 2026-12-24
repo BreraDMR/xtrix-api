@@ -89,6 +89,9 @@ class Settings(BaseSettings):
     apple_webhook_token: str = Field("")
     google_service_account_json: str = Field("")
     google_client_id: str = Field("", description="Google Identity Services web client ID; empty disables Google login")
+    # W55: native OAuth client ids of the visitor app; both empty keep Google sign-in in the app off
+    google_app_client_id_android: str = Field("", description="Google OAuth client ID of the visitor app on Android")
+    google_app_client_id_ios: str = Field("", description="Google OAuth client ID of the visitor app on iOS")
     google_webhook_token: str = Field("")
     erl_webhook_token: str = Field("")
     smtp_host: str = Field("")

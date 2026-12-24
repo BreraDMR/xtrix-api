@@ -42,6 +42,11 @@ def _identity_account(db: Session, claims, *, lock=False):
     return query.scalar()
 
 
+# W55: the visitor app has no browser Origin; its proofs are bound to this fixed marker instead, so a web nonce
+# never works in the app and an app nonce never on the web
+APP_ORIGIN = "https://visitor-app.invalid"
+
+
 def is_allowed_origin(origin: str | None) -> bool:
     # No wildcard, Host header, path trimming or caller-provided callback URL.
     return (visitor_challenges._origin(origin)
@@ -58,7 +63,7 @@ def _require_live(claims, proof=None):
 
 
 def login(db: Session, raw_nonce: str, origin: str,
-          verified_claims: visitor_google_credentials.VerifiedGoogleClaims) -> CompletedGoogleLogin:
+          verified_claims: visitor_google_credentials.VerifiedGoogleClaims, *, app: bool = False) -> CompletedGoogleLogin:
     """Flush authentication only. Call with a clean request transaction.
 
     Verify Google's signature before entering this service. Never send its returned
@@ -68,7 +73,7 @@ def login(db: Session, raw_nonce: str, origin: str,
     claims = verified_claims
     _require_live(claims)
     digest = visitor_challenges._token_hash(raw_nonce)
-    if (not is_allowed_origin(origin) or digest is None or claims.issuer != GOOGLE_ISSUER
+    if (not (origin == APP_ORIGIN if app else is_allowed_origin(origin)) or digest is None or claims.issuer != GOOGLE_ISSUER
             or not isinstance(claims.nonce_hash, str) or not claims.nonce_hash.isascii()
             or len(claims.nonce_hash) != 64
             or not hmac.compare_digest(digest, claims.nonce_hash)):

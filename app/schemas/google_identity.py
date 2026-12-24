@@ -11,6 +11,13 @@ class GoogleConfigOut(BaseModel):
     client_id: str | None
 
 
+class GoogleAppConfigOut(BaseModel):
+    """Google sign-in in the visitor app (W55): the native client ids, none - off."""
+    enabled: bool
+    android_client_id: str | None
+    ios_client_id: str | None
+
+
 class GoogleNonceOut(BaseModel):
     nonce: str
     expires_in: int
