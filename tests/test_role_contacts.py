@@ -105,3 +105,35 @@ def test_hidden_contacts_do_not_order_the_list(client, salon):
             rows = _ok(client.get("/clients/", params={"sort_by": column, "sort_order": order},
                                   headers=salon["sh"]))["items"]
             assert [row["id"] for row in rows] == by_id, (column, order)
+
+
+@pytest.mark.parametrize("how", ["hide", "none"])
+def test_editing_a_card_with_hidden_contacts_keeps_them(client, salon, how):
+    """W112: the web edit form sends the whole (for this role empty) contacts list back - it must not wipe them."""
+    sections = {"clients": "edit", "contacts": "view" if how == "hide" else "none"}
+    role = _ok(client.post("/businesses/me/roles", json={"name": f"Editor {how}", "sections": sections,
+                                                         "hide_contacts": how == "hide"}, headers=salon["h"]))
+    _role(client, salon, role["ref"])
+    cid = salon["client"]["id"]
+    for body in (
+        {"full_name": "Renamed Client", "contacts": []},
+        {"full_name": "Renamed Again", "contact_phone": "+420777000111", "contact_email": "other@example.com"},
+        {"contacts": [{"kind": "phone", "value": "+420777000222", "is_primary": True}]},
+    ):
+        answer = _ok(client.put(f"/clients/{cid}", json=body, headers=salon["sh"]))
+        assert answer["contacts"] == [] and answer["contact_phone"] is None
+    card = _ok(client.get(f"/clients/{cid}", headers=salon["h"]))
+    assert card["full_name"] == "Renamed Again"
+    assert card["contact_phone"] == PHONE and card["contact_email"] == EMAIL
+    assert sorted(c["value"] for c in card["contacts"]) == sorted([PHONE, EMAIL])
+
+
+def test_staff_who_see_contacts_still_change_them(client, salon):
+    role = _ok(client.post("/businesses/me/roles", json={"name": "Desk editor", "sections": {
+        "clients": "edit", "contacts": "view"}}, headers=salon["h"]))
+    _role(client, salon, role["ref"])
+    cid = salon["client"]["id"]
+    _ok(client.put(f"/clients/{cid}", json={"contacts": [{"kind": "phone", "value": "+420777000333", "is_primary": True}]},
+                   headers=salon["sh"]))
+    card = _ok(client.get(f"/clients/{cid}", headers=salon["h"]))
+    assert card["contact_phone"] == "+420777000333" and card["contact_email"] is None
