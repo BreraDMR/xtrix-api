@@ -150,3 +150,30 @@ def fill_empty(db, client_id: int, cleaned: dict[int, Any]) -> None:
     for field_id, value in cleaned.items():
         if field_id not in have:
             db.add(ClientFieldValue(field_id=field_id, client_id=client_id, value=value))
+
+
+def hidden_field_ids(db, user, business_id: int) -> set[int]:
+    """Fields of the salon this user may not see (D1.4): limited to roles they do not have.
+
+    Owners, co-owners and solo masters see every field; so does staff when a field has no roles.
+    Staff without a role see only the fields open to everyone.
+    """
+    from app.api.core.permissions import get_staff_record
+    staff = get_staff_record(db, user)
+    if staff is None:
+        return set()
+    ref = staff.role_ref or None
+    rows = db.query(ClientField.id, ClientField.visible_roles).filter(ClientField.business_id == business_id)
+    return {field_id for field_id, roles in rows if roles and ref not in roles}
+
+
+def clean_roles(db, business_id: int, refs: list[str]) -> list[str] | None:
+    """The refs without repeats, or None when one names no ready role and no live role of this salon."""
+    from app.api.core import roles
+    cleaned: list[str] = []
+    for ref in refs:
+        if roles.resolve(db, ref, business_id) is None:
+            return None
+        if ref not in cleaned:
+            cleaned.append(ref)
+    return cleaned

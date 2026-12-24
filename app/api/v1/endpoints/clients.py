@@ -192,7 +192,7 @@ def _field_scope(db: Session, current_user: User, scope: dict, field_id: Optiona
     field = db.query(ClientField).filter(
         ClientField.id == field_id, ClientField.business_id == business_id, ClientField.archived_at.is_(None),
     ).first() if business_id else None
-    if field is None:
+    if field is None or field.id in fields_core.hidden_field_ids(db, current_user, business_id):
         raise HTTPException(status_code=404, detail=_("client_field_not_found", locale))
     matching = {row.client_id for row in db.query(ClientFieldValue).filter(ClientFieldValue.field_id == field.id)
                 if fields_core.matches(field, row.value, field_value)}
@@ -298,6 +298,8 @@ def _with_field_columns(db: Session, current_user: User, clients, export_data: l
         return export_data
     fields = (db.query(ClientField).filter(ClientField.business_id == business_id, ClientField.archived_at.is_(None))
               .order_by(ClientField.position, ClientField.id).all())
+    hidden = fields_core.hidden_field_ids(db, current_user, business_id)
+    fields = [field for field in fields if field.id not in hidden]
     if not fields:
         return export_data
     ids = [getattr(c, "id", None) or c["id"] for c in clients]

@@ -24,6 +24,9 @@ class ClientField(Base):
     # D1.4: shown in the visit window; asked in the public booking form
     in_visit = Column(Boolean, nullable=False, default=False, server_default="false")
     in_booking = Column(Boolean, nullable=False, default=False, server_default="false")
+    # D1.4: role refs ("admin", "custom:7") that see this field; empty or null = everyone in the salon.
+    # The owner always sees it.
+    visible_roles = Column(JSON, nullable=True)
     position = Column(Integer, nullable=False, default=0, server_default="0")
     archived_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)

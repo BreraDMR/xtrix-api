@@ -1922,6 +1922,13 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Pole z listą wymaga co najmniej jednej opcji, pozostałe pola nie mają opcji",
         "de": "Ein Listenfeld braucht mindestens eine Auswahl, andere Felder haben keine",
     },
+    "client_field_roles_invalid": {
+        "en": "Choose roles of this salon",
+        "ru": "Выберите роли этого салона",
+        "cs": "Vyberte role tohoto salonu",
+        "pl": "Wybierz role tego salonu",
+        "de": "Wählen Sie Rollen dieses Salons",
+    },
     "client_field_limit": {
         "en": "A salon can have up to 50 client fields",
         "ru": "У салона может быть не больше 50 полей клиента",
