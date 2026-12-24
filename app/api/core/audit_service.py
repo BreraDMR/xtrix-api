@@ -122,6 +122,8 @@ EVENT_CATALOG: dict[str, EventSpec] = {
     "questionnaire.submitted": EventSpec(
         "questionnaire", frozenset({"version", "fields_count", "answered_count"})
     ),
+    "questionnaire.viewed": EventSpec("questionnaire", frozenset({"visit_id"})),
+    "questionnaire.downloaded": EventSpec("questionnaire", frozenset({"visit_id", "file", "attachment_id"})),
     "client.updated": EventSpec("client", frozenset(), CLIENT_NAME_KEYS),
     # R15: what was erased, never who
     "client.erased": EventSpec("client", frozenset({"anonymised", "files"})),
