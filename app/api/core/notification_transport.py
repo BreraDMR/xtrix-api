@@ -21,9 +21,11 @@ from app.api.core.logger import mask_email, mask_phone
 
 logger = logging.getLogger(__name__)
 
-Channel = Literal["email", "sms", "whatsapp", "push", "telegram"]
+Channel = Literal["email", "sms", "whatsapp", "push", "telegram", "instagram"]
 EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 TELEGRAM_API_URL = "https://api.telegram.org"
+# C12: Instagram API with Instagram Login (graph.instagram.com), one pinned version
+INSTAGRAM_API_URL = "https://graph.instagram.com/v21.0"
 BULKGATE_URL = "https://portal.bulkgate.com/api/1.0/simple/transactional"
 Status = Literal["sent", "captured", "skipped", "failed"]
 
@@ -127,6 +129,8 @@ CHANNEL_CAPABILITIES: dict[str, ChannelCapabilities] = {
     "whatsapp": ChannelCapabilities(True, 24, True, 4096),
     # a bot can only write to someone who has opened it
     "telegram": ChannelCapabilities(False, None, False, 4096),
+    # C12: only an answer, and only within a day of the client's last message; 1000 characters per message
+    "instagram": ChannelCapabilities(False, 24, False, 1000),
     "push": ChannelCapabilities(True, None, False, 178),
 }
 
@@ -445,6 +449,41 @@ class TelegramBotTransport:
             return DeliveryResult("skipped", self.name, error="telegram_blocked")
         logger.error("Telegram send failed: %s", resp.status_code)
         return DeliveryResult("failed", self.name, error=f"telegram_http:{resp.status_code}")
+
+
+class InstagramTransport:
+    """A salon's own Instagram account (C12): a text answer in Direct through its Meta app's token.
+
+    The 24-hour window is checked by the inbox before this is called; Meta refuses outside it anyway.
+    """
+
+    name = "salon_instagram"
+
+    def __init__(self, account_id: str, token: str) -> None:
+        self._account_id, self._token = account_id, token
+
+    def send(self, message: OutboundMessage) -> DeliveryResult:
+        if message.channel != "instagram":
+            return DeliveryResult("skipped", self.name, error="unsupported_channel")
+        if not message.recipient.isdigit():
+            return DeliveryResult("skipped", self.name, error="instagram_bad_recipient")
+        try:
+            resp = requests.post(f"{INSTAGRAM_API_URL}/{self._account_id}/messages",
+                                 json={"recipient": {"id": message.recipient}, "message": {"text": message.text[:1000]}},
+                                 headers={"Authorization": f"Bearer {self._token}"}, timeout=10)
+        except Exception as exc:
+            # the token is in the headers: never log the request or the exception text
+            logger.error("Instagram send exception: %s", type(exc).__name__)
+            return DeliveryResult("failed", self.name, error=f"instagram_error:{type(exc).__name__}")
+        try:
+            body = resp.json()
+        except ValueError:
+            body = {}
+        if 200 <= resp.status_code < 300 and body.get("message_id"):
+            return DeliveryResult("sent", self.name, provider_message_id=str(body["message_id"]))
+        code = ((body.get("error") or {}) if isinstance(body, dict) else {}).get("code")
+        logger.error("Instagram send failed: %s %s", resp.status_code, code)
+        return DeliveryResult("failed", self.name, error=f"instagram_http:{resp.status_code}:{code or ''}".rstrip(":"))
 
 
 # RFC 2606 / 6761: nobody can receive mail there. Demo and load seeds use them, so with live delivery
