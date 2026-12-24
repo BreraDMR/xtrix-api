@@ -33,7 +33,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from pydantic_core import PydanticCustomError
 from sqlalchemy.orm import Session
 
-from app.api.core.client_language import default_client_language
+from app.api.core.client_language import default_client_language, phone_language, salon_timezone
 from app.api.core.clock import utcnow
 from app.api.core.logger import get_logger
 from app.api.core.permissions import get_staff_record
@@ -1610,6 +1610,14 @@ def _default_language(db: Session, scope: ImportScope, user: User) -> str:
     return cache[key]
 
 
+def _phone_language(db: Session, scope: ImportScope, data: dict[str, Any]) -> Optional[str]:
+    # a foreign number speaks for itself (client_language.phone_language); the time zone once per import
+    cache = db.info.setdefault("import_salon_timezone", {})
+    if scope.business_id not in cache:
+        cache[scope.business_id] = salon_timezone(db, scope.business_id)
+    return phone_language(data.get("phone"), cache[scope.business_id])
+
+
 def _create_client(
     db: Session,
     scope: ImportScope,
@@ -1623,7 +1631,7 @@ def _create_client(
         gender=data.get("gender"),
         contact_phone=data.get("phone"),
         contact_email=data.get("email"),
-        language=data.get("language") or _default_language(db, scope, user),
+        language=data.get("language") or _phone_language(db, scope, data) or _default_language(db, scope, user),
     )
     db.add(client)
     db.flush()
