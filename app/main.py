@@ -15,7 +15,7 @@ from app.api.v1.endpoints import (
     questionnaire_answers, questionnaire_attachments, public_booking_manage, service_payments,
     notification_settings, notification_deliveries, business_features, payroll_settings, payroll_rules, password_reset, client_portal, waitlist, gifts,
     campaigns, reviews, visit_series, calendar_feed, promo_codes, referrals, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push, visitor_wallet, telegram, platform, payment_connect,
-    channel_accounts, message_templates, salon_telegram, inbox, bulkgate_reports, client_fields, resources, business_owners, salon_roles, money_accounts, stock, salon_plan, client_tags, client_segments, client_duplicates,
+    channel_accounts, message_templates, salon_telegram, inbox, bulkgate_reports, client_fields, resources, business_owners, salon_roles, money_accounts, stock, salon_plan, client_tags, salon_api, client_segments, client_duplicates,
     twilio_webhooks, tasks, visit_work, salon_exit, leave_requests,
 )
 from app.api.core import error_handlers
@@ -282,6 +282,8 @@ app.include_router(client_fields.router, prefix="/businesses/me/client-fields", 
 app.include_router(resources.router, prefix="/businesses/me/resources", tags=["businesses"],
                    dependencies=[Depends(require_feature("resources"))])
 app.include_router(client_tags.router, prefix="/businesses/me/client-tags", tags=["businesses"])
+app.include_router(salon_api.router, prefix="/businesses/me", tags=["integrations"])
+app.include_router(salon_api.integrations, prefix="/integrations/v1", tags=["integrations"])
 app.include_router(client_segments.router, prefix="/businesses/me/client-segments", tags=["businesses"],
                    dependencies=[Depends(require_feature("client_segments"))])
 app.include_router(client_duplicates.router, prefix="/businesses/me/client-duplicates", tags=["businesses"])
