@@ -24,11 +24,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.api.core import delivery_alerts, expo_receipts, finance_tasks, import_service, notification_jobs, notification_tasks, subscription_tasks  # noqa: E402
 from app.api.core import auto_export, morning_digest, released_slot_queue, salon_exit, visitor_proof_mail  # noqa: E402
-from app.api.core import channel_chain  # noqa: E402
+from app.api.core import channel_chain, salon_webhooks, subscription_prices  # noqa: E402
 from app.api.core.clock import utcnow  # noqa: E402
 from app.api.core.logger import logger  # noqa: E402
 
 CHANNEL = os.environ.get("JOBS_CHANNEL", "email")
+
+
+def _ai_admin():
+    # imported when it runs, like in app/worker.py: a broken AI setup must not stop the other jobs
+    from app.ai import chat_admin
+    return chat_admin.run_scheduled()
+
 
 FREQUENT = {
     "import_sources": import_service.purge_expired_sources,
@@ -51,10 +58,16 @@ FREQUENT = {
     "expo_receipts": expo_receipts.run_scheduled,
     # C4: visit messages that reached nobody go on to the salon's next channel; the next round delivers them
     "channel_chain": channel_chain.run_scheduled,
+    # R22: visit webhooks of the salons that set them up
+    "salon_webhooks": salon_webhooks.run_scheduled,
+    # C10: chat messages waiting for the AI administrator, only in salons that have it
+    "ai_admin": _ai_admin,
 }
 DAILY = {
     "birthdays": lambda: notification_tasks.send_birthday_greetings(CHANNEL),
     "subscriptions": subscription_tasks.run_all_subscription_tasks,
+    # R23: a told price reaches Stripe a few days before the renewal that brings it
+    "subscription_prices": subscription_prices.run_scheduled,
     "low_stock": subscription_tasks.process_product_notifications,
     "finance_archive": finance_tasks.check_and_run_monthly_archive,
     # salons whose owner asked to close them 90 days ago go to the archive, nothing is erased (R12)

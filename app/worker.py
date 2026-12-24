@@ -26,7 +26,7 @@ from typing import Callable, Optional
 from app.api.core import delivery_alerts, expo_receipts, finance_tasks, import_service, notification_scheduler, notification_tasks
 from app.api.core import notification_templates, notification_worker, released_slot_queue
 from app.api.core import salon_webhooks, subscription_prices, subscription_tasks, visitor_proof_mail
-from app.api.core import channel_chain
+from app.api.core import auto_export, channel_chain, morning_digest, salon_exit
 from app.api.core.clock import utcnow
 from app.api.core.logger import logger
 from app.db.session import SessionLocal
@@ -49,7 +49,12 @@ FREQUENT: dict[str, Callable[[], object]] = {
     # before the reminder sweep, so waitlist offers from freed slots go out in the same round
     "released_slots": released_slot_queue.run_scheduled,
     "reminder_sync": _sync_reminders,
+    # each salon's own hour in its own time zone, once a day (R11)
+    "morning_digest": morning_digest.run_scheduled,
+    # D10: sends nothing while AUTO_EXPORT_DELIVERY_ENABLED is off
+    "auto_export": auto_export.run_scheduled,
     "followups": lambda: notification_tasks.send_visit_followups(CHANNEL),
+    "review_requests": notification_tasks.queue_review_requests,
     # W13: the owner hears about messages that stopped going out without waiting for the morning
     "delivery_alerts": delivery_alerts.run_scheduled,
     # W19: what Apple and Google did with the pushes Expo took
@@ -64,6 +69,8 @@ DAILY: dict[str, Callable[[], object]] = {
     "subscription_prices": subscription_prices.run_scheduled,
     "low_stock": subscription_tasks.process_product_notifications,
     "finance_archive": finance_tasks.check_and_run_monthly_archive,
+    # salons whose owner asked to close them 90 days ago go to the archive, nothing is erased (R12)
+    "salon_deletion": salon_exit.run_scheduled,
 }
 
 
