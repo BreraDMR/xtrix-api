@@ -67183,6 +67183,24 @@
             }
           },
           {
+            "description": "Only planned visits the client has (true) or has not (false) confirmed by link or button - who to call (W40)",
+            "in": "query",
+            "name": "confirmed",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only planned visits the client has (true) or has not (false) confirmed by link or button - who to call (W40)",
+              "title": "Confirmed"
+            }
+          },
+          {
             "in": "header",
             "name": "Accept-Language",
             "required": false,
