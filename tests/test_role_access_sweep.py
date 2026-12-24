@@ -127,3 +127,39 @@ def test_the_assistant_keeps_to_the_role_too(world, db, staff):
         run.update_visit(a["visit"]["id"], VisitUpdate(status="cancelled"))
     assert refused.value.status_code == 403
     assert client_search.own_clients(db, viewer) and not client_search.own_clients(db, closed)
+
+
+def test_hidden_contacts_stay_hidden_on_every_route(world, client, db, headers_for):
+    """Every section open, contacts hidden: no read, export or save answers with the client's phone or e-mail."""
+    from fastapi.testclient import TestClient
+
+    quiet = TestClient(app, raise_server_exceptions=False)
+    a, _b = world
+    phone, email = a["client"]["contact_phone"], a["client"]["contact_email"]
+    assert phone and email
+    made = client.post("/employees/create-with-user", json={"full_name": "No Contacts", "email": "no.contacts@example.com"},
+                       headers=a["headers"])
+    employee = made.json().get("employee", made.json())
+    role = client.post("/businesses/me/roles", headers=a["headers"], json={
+        "name": "No contacts", "sections": {section: "edit" for section in SECTIONS}, "hide_contacts": True})
+    assert role.status_code in (200, 201), role.text
+    assert client.put(f"/employees/{employee['id']}", json={"role": role.json()["ref"]}, headers=a["headers"]).status_code == 200
+    headers = headers_for(db.query(User).filter(User.email == "no.contacts@example.com").one())
+    ids = _ids(a)
+    digits = phone.lstrip("+")
+    seen, owner_saw = [], 0
+    for method, path in sorted(OPERATIONS, key=lambda op: ({"GET": 0, "POST": 1, "PUT": 2, "PATCH": 2, "DELETE": 3}[op[0]], op[1])):
+        if path.startswith(OUTSIDE):
+            continue
+        if method == "GET":
+            own = isolation._text(_call(quiet, method, path, ids, a["headers"]))
+            owner_saw += digits in own or email in own
+        r = _call(quiet, method, path, ids, headers)
+        text = isolation._text(r) if r.status_code < 500 else ""
+        if digits in text or email in text:
+            seen.append(f"{method} {path}: {r.status_code}")
+    assert owner_saw >= 4, owner_saw
+    assert not seen, "\n".join(seen)
+    card = client.get(f"/clients/{a['client']['id']}", headers=a["headers"])
+    if card.status_code == 200:
+        assert (card.json()["contact_phone"], card.json()["contact_email"]) == (phone, email)
