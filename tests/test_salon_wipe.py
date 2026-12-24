@@ -106,3 +106,41 @@ def test_an_admin_deleted_salon_is_not_wiped_by_the_job(client, world, db):
     db.expire_all()
     assert db.get(Client, a["client"]["id"]).full_name == "Wpa Klientka"
     assert a["photo_path"].exists()
+
+
+@pytest.mark.parametrize("schedule", ["scripts.run_jobs", "app.worker"])
+@pytest.mark.parametrize("closed_by_owner", [True, False])
+def test_no_scheduled_job_erases_a_salon_that_left(client, world, db, schedule, closed_by_owner):
+    """Decision 23.12: whatever runs on a schedule, a salon gone for over a year keeps every row and file -
+    both when its owner closed it and when the plan simply ran out."""
+    import importlib
+
+    from sqlalchemy import func, select
+    a, _ = world
+    bid = a["business"]["id"]
+    if closed_by_owner:
+        assert client.post("/businesses/me/deletion", json={"confirm_name": "Wpa Salon"},
+                           headers=a["headers"]).status_code == 200
+        db.execute(text("UPDATE businesses SET deletion_requested_at = now() - interval '490 days', "
+                        "deletion_scheduled_for = now() - interval '400 days' WHERE id = :b"), {"b": bid})
+    db.execute(text("UPDATE subscriptions SET current_period_end = now() - interval '400 days', "
+                    "trial_end = now() - interval '400 days'"))
+    db.execute(text("UPDATE visits SET date_start = date_start - interval '420 days', "
+                    "date_end = date_end - interval '420 days' WHERE business_id = :b"), {"b": bid})
+    db.commit()
+
+    def rows():
+        db.rollback()
+        return {name: db.execute(select(func.count()).select_from(table).where(condition)).scalar()
+                for name, (table, condition) in salon_exit._scopes(bid).items()}
+    before = rows()
+    assert sum(1 for count in before.values() if count) > 20, before
+    jobs = importlib.import_module(schedule)
+    for name, job in {**jobs.FREQUENT, **jobs.DAILY}.items():
+        job()
+    after = rows()
+    assert {name: (before[name], after[name]) for name in before if after[name] < before[name]} == {}
+    db.expire_all()
+    assert db.get(Client, a["client"]["id"]).full_name == "Wpa Klientka"
+    assert db.get(Visit, a["visit"]["id"]).note == "Wpa visit note"
+    assert a["photo_path"].exists()
