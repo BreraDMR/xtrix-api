@@ -104,3 +104,23 @@ def test_staff_without_the_services_right_cannot_change_the_price_list(world, cl
     assert client.put(f"/services/{service}", json={"price": 1}, headers=h).status_code == 403
     assert client.delete(f"/services/{service}", headers=h).status_code == 403
     assert client.get(f"/services/{service}", headers=a["headers"]).json()["price"] == a["service"]["price"]
+
+
+def test_the_assistant_keeps_to_the_role_too(world, db, staff):
+    """It calls the route functions directly, so a gate on the route alone would not hold it."""
+    from zoneinfo import ZoneInfo
+
+    from fastapi import HTTPException
+
+    from app.ai import client_search
+    from app.ai.executor import _Run
+    from app.api.core.clock import utcnow
+    from app.schemas.visit import VisitUpdate
+    a, _b = world
+    staff("view"), staff("none")
+    viewer, closed = (db.query(User).filter(User.email == f"sweep.{level}@example.com").one() for level in ("view", "none"))
+    run = _Run(db, viewer, "en", ZoneInfo("Europe/Prague"), utcnow())
+    with pytest.raises(HTTPException) as refused:
+        run.update_visit(a["visit"]["id"], VisitUpdate(status="cancelled"))
+    assert refused.value.status_code == 403
+    assert client_search.own_clients(db, viewer) and not client_search.own_clients(db, closed)
