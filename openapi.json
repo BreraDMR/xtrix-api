@@ -4291,12 +4291,18 @@
             "type": "boolean"
           },
           "visible_roles": {
-            "default": [],
-            "items": {
-              "type": "string"
-            },
-            "title": "Visible Roles",
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible Roles"
           }
         },
         "required": [

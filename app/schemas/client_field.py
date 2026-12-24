@@ -76,7 +76,8 @@ class ClientFieldOut(BaseModel):
     in_visit: bool
     in_booking: bool
     position: int
-    visible_roles: list[str] = []
+    # always a list in answers; optional in the contract so older clients' shapes still fit
+    visible_roles: Optional[list[str]] = None
 
     @field_validator("visible_roles", mode="before")
     @classmethod
