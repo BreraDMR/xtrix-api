@@ -23,6 +23,8 @@ class Client(Base):
     location_lon = Column(Float, nullable=True)
     # language of reminders/greetings sent to this client, independent of the staff UI language
     language = Column(String(2), nullable=False, default="ru", server_default="ru")
+    # C4: whatsapp | sms - first for visit messages when the salon's chain offers it; null = the salon's order
+    preferred_channel = Column(String(16), nullable=True)
     created_at = Column(DateTime, default=utcnow, index=True)
     qr_code = Column(String, unique=True, index=True, nullable=True)
     access_password = Column(String, nullable=True)  

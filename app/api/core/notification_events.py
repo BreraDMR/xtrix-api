@@ -177,6 +177,11 @@ def _queue(
     channel = notification_preferences.enabled_channel(db, business.id)
     if client is None or channel is None:
         return
+    from app.api.core import channel_chain
+    if channel_chain.start_preferred(db, business_id=business.id, visit_id=visit.id, client=client, kind=kind,
+                                     event_key=event_key, payload=_payload(business, visit, client, source),
+                                     scheduled_at=scheduled_at):
+        return
     email = _contact_email(client)
     if email:
         enqueue_notification(

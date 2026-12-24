@@ -9,8 +9,11 @@ chain gets the message. Reached: the provider took an e-mail or a Telegram messa
 report), or WhatsApp / SMS reported "delivered" - or no report yet within 15 / 30 minutes (plan 3.2). A cancelled
 message (visit changed, notifications switched off) stops its chain.
 
+A client may prefer WhatsApp or SMS (`clients.preferred_channel`): when the chain offers that channel, the message
+goes there first, then the rest of the chain, and the e-mail last (if the client has one).
+
 It writes to real people at the salon's cost: off until CHANNEL_CHAIN_DELIVERY_ENABLED (Damir) and the salon's own
-switch (feature `channel_chain`, the order in its config). No new columns: the order lives in business_features.
+switch (feature `channel_chain`, the order in its config). The order lives in business_features.
 """
 from datetime import datetime, timedelta
 from typing import Optional
@@ -107,6 +110,41 @@ def start(db: Session, *, business_id: int, visit_id: int, client, kind: str, ev
     return True
 
 
+def preferred(db: Session, business_id: int, client) -> Optional[str]:
+    """The client's own first channel, when the chain may send on it now and there is a phone."""
+    choice = getattr(client, "preferred_channel", None) if client is not None else None
+    if not choice or not _phone(client):
+        return None
+    return choice if choice in active(db, business_id) else None
+
+
+def start_preferred(db: Session, *, business_id: int, visit_id: int, client, kind: str, event_key: str,
+                    payload: dict, scheduled_at: Optional[datetime] = None) -> bool:
+    """The client prefers a chain channel: it gets the message instead of the e-mail and the bot copy."""
+    channel = preferred(db, business_id, client) if kind in KINDS else None
+    if channel is None:
+        return False
+    enqueue_notification(db, business_id=business_id, visit_id=visit_id, event_key=event_key + MARK + channel,
+                         kind=kind, channel=channel, recipient=_phone(client), language=client.language,
+                         payload=payload, scheduled_at=scheduled_at)
+    return True
+
+
+def _email_last(db: Session, first: NotificationOutbox, group: list[NotificationOutbox], client, base: str,
+                now: datetime) -> bool:
+    """The chain ran out on a message that started on the client's preferred channel: the e-mail last."""
+    from app.api.core import notification_events, notification_preferences
+    if any(row.channel in ("email", "telegram") for row in group):
+        return False
+    email = notification_events._contact_email(client)
+    if not email or notification_preferences.enabled_channel(db, first.business_id) != "email":
+        return False
+    enqueue_notification(db, business_id=first.business_id, visit_id=first.visit_id, event_key=base,
+                         kind=first.kind, channel="email", recipient=email, language=first.language,
+                         payload=dict(first.payload or {}), scheduled_at=now)
+    return True
+
+
 def _reached(row: NotificationOutbox, now: datetime) -> bool:
     """Reached the client, or may still: nothing to do for this message."""
     if row.status in ("pending", "processing", "captured"):
@@ -149,7 +187,11 @@ def advance(db: Session, now: datetime) -> int:
         tried = {row.channel for row in group if is_chain_row(row)}
         following = next((c for c in chains[first.business_id] if c not in tried), None)
         visit = db.get(Visit, first.visit_id) if first.visit_id else None
-        phone = _phone(visit.client) if visit is not None and visit.client is not None else None
+        person = visit.client if visit is not None else None
+        phone = _phone(person) if person is not None else None
+        if following is None and person is not None and _email_last(db, first, group, person, base, now):
+            queued += 1
+            continue
         if following is None or not phone:
             continue
         enqueue_notification(db, business_id=first.business_id, visit_id=first.visit_id,
