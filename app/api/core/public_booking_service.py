@@ -466,6 +466,7 @@ def submit_booking(
             settings,
             provider,
             request_key=f"{payload.client_request_id}:deposit",
+            min_percent=attendance.required_deposit_percent(db, business, client.id),
         )
     if attempt is None:
         # a held booking is announced only once the deposit actually clears

@@ -98,10 +98,15 @@ def effective_policy(
     return settings, provider
 
 
-def _payment_totals(visit: Visit, settings: PublicBookingSettings) -> tuple[Decimal, Decimal]:
+def _payment_totals(
+    visit: Visit, settings: PublicBookingSettings, min_percent: int | None = None
+) -> tuple[Decimal, Decimal]:
     raw_total = visit.price
     total = money(raw_total) if raw_total is not None else Decimal("0.00")
     amount = deposit_amount(total, settings.deposit_type, settings.deposit_value)
+    if min_percent:
+        # R26: an unreliable client pays at least this share, a larger salon deposit stays
+        amount = max(amount, deposit_amount(total, "percentage", min_percent))
     return amount, money(total - amount)
 
 
@@ -112,8 +117,9 @@ def create_attempt(
     settings: PublicBookingSettings,
     provider: SandboxProvider | StripeConnectProvider,
     request_key: str,
+    min_percent: int | None = None,
 ) -> ServicePaymentAttempt | None:
-    amount, remaining = _payment_totals(visit, settings)
+    amount, remaining = _payment_totals(visit, settings, min_percent)
     if amount <= 0:
         return None
     hold_minutes = max(5, min(int(settings.deposit_hold_minutes or 30), 1440))

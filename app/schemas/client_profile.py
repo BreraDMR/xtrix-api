@@ -78,6 +78,8 @@ class ClientProfileUpdate(InputModel):
     preferences: Optional[str] = Field(None, max_length=MAX_PREFERENCES_LENGTH)
     online_booking_blocked: Optional[bool] = Field(
         None, description="Stop (true) or allow again (false) this client's online booking here")
+    deposit_required: Optional[bool] = Field(
+        None, description="R26: ask (true) or forgive (false) a deposit when this client books online here")
     model_config = ConfigDict(extra="forbid")
 
     @field_validator("tags")
@@ -113,4 +115,6 @@ class ClientProfileOut(BaseModel):
     preferences: Optional[str] = None
     online_booking_blocked: bool = False
     online_booking_blocked_at: Optional[UtcDatetime] = None
+    deposit_required: bool = False
+    deposit_required_at: Optional[UtcDatetime] = None
     model_config = ConfigDict(from_attributes=True)
