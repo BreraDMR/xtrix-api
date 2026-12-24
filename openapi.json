@@ -38954,7 +38954,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Ask to delete the salon in 90 days",
+        "summary": "Ask to close the salon in 90 days",
         "tags": [
           "businesses"
         ]
