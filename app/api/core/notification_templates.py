@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.api.core import booking_manage_access
 from app.api.core import campaign_service, channel_accounts, notification_push, telegram_bot, telegram_join
-from app.api.core import login_devices, spd_payment, subscription_cancel_mail, visit_reviews
+from app.api.core import login_devices, spd_payment, subscription_cancel_mail, subscription_prices, visit_reviews
 from app.api.core.availability import salon_zone
 from app.api.core.config import settings
 from app.api.core.notification_transport import DeliveryResult, OutboundMessage, get_notification_transport
@@ -328,6 +328,8 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
         return login_devices.render(db, row)
     if row.kind == subscription_cancel_mail.KIND:
         return subscription_cancel_mail.render(row)
+    if row.kind == subscription_prices.NOTICE_KIND:
+        return subscription_prices.render(row)
     if row.kind == CLIENT_PORTAL_KIND:
         return render_client_portal_login(db, row)
     if row.kind == WAITLIST_OFFER_KIND:

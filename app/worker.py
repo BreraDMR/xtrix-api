@@ -25,7 +25,7 @@ from typing import Callable, Optional
 
 from app.api.core import delivery_alerts, expo_receipts, finance_tasks, import_service, notification_scheduler, notification_tasks
 from app.api.core import notification_templates, notification_worker, released_slot_queue
-from app.api.core import salon_webhooks, subscription_tasks, visitor_proof_mail
+from app.api.core import salon_webhooks, subscription_prices, subscription_tasks, visitor_proof_mail
 from app.api.core.clock import utcnow
 from app.api.core.logger import logger
 from app.db.session import SessionLocal
@@ -57,6 +57,8 @@ FREQUENT: dict[str, Callable[[], object]] = {
 DAILY: dict[str, Callable[[], object]] = {
     "birthdays": lambda: notification_tasks.send_birthday_greetings(CHANNEL),
     "subscriptions": subscription_tasks.run_all_subscription_tasks,
+    # R23: a told price reaches Stripe a few days before the renewal that brings it
+    "subscription_prices": subscription_prices.run_scheduled,
     "low_stock": subscription_tasks.process_product_notifications,
     "finance_archive": finance_tasks.check_and_run_monthly_archive,
 }

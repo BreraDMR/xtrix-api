@@ -93,6 +93,9 @@ def sync_subscription(db: Session, remote, metadata=None):
         sub = Subscription(user_id=user_id, plan_id=plan_id, provider="stripe", external_id=external_id,
                            is_trial=False, offer_code=_offer_code(metadata))
         db.add(sub)
+        from app.api.core import subscription_prices
+        # R23: the card pays what checkout charged - the payer's price at that moment
+        subscription_prices.lock_price(db, user_id, plan, subscription_prices.price_for(db, user_id, plan))
     else:
         current = remote.get("metadata") or metadata or {}
         if current.get("offer_code") and not sub.offer_code:
