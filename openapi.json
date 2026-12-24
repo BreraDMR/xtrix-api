@@ -31996,6 +31996,18 @@
       },
       "VisitUpdate": {
         "properties": {
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the visit's own client: another one is refused (409)",
+            "title": "Client Id"
+          },
           "date_end": {
             "anyOf": [
               {
@@ -32118,6 +32130,18 @@
               }
             ],
             "title": "Service Name"
+          },
+          "specialist_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The visit's new master; a multi-service visit changes its masters through items",
+            "title": "Specialist Id"
           },
           "status": {
             "anyOf": [

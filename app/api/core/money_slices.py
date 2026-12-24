@@ -33,6 +33,24 @@ def quote_cents(currency=None):
     return case((and_(currency.is_not(None), price == func.trunc(price, 2)), price * 100), else_=None)
 
 
+def received_cents(currency=None):
+    """What a completed visit marked paid brought in, in cents.
+
+    The mark itself has no amount and means the whole price. Receipts written down for the visit itself (more of
+    them than extra charges) say how much came in so far - 300 of 500 is 300, not 500.
+    """
+    from app.db.models.visit_settlement_entry import VisitSettlementEntry as Entry
+    currency = quote_currency() if currency is None else currency
+
+    def total(kind):
+        return select(func.coalesce(func.sum(Entry.amount), 0)).where(
+            Entry.visit_id == Visit.id, Entry.kind == kind, Entry.currency == currency,
+        ).correlate(Visit).scalar_subquery()
+    receipts, charges = total('manual_receipt'), total('charge')
+    return case((and_(currency.is_not(None), receipts > charges), (receipts - total('manual_refund')) * 100),
+                else_=quote_cents(currency))
+
+
 def money_columns(cents):
     return (func.count().label('count'), func.count(cents).label('valid_count'),
             func.sum(cents).label('total_cents'))
@@ -96,19 +114,20 @@ def single_currency(slices) -> str | None:
     return next(iter(units))
 
 
-def grouped_quotes(db, keys, filters, joins=(), limit=None):
+def grouped_quotes(db, keys, filters, joins=(), limit=None, cents=quote_cents):
     """Per-row visit counts plus one money slice per stored currency, one statement.
 
     keys are labeled columns naming a row (say service id + name). Returns an
     ordered list of {'key': tuple, 'visits', 'clients', 'by_currency': [...]}.
     GROUPING SETS gives the per-row totals (distinct clients can't be added up
     over currencies) from the same snapshot as the per-currency slices.
-    With limit, only the rows with the most visits are kept.
+    With limit, only the rows with the most visits are kept. `cents` is what each visit counts for: its price, or
+    received_cents for what came in.
     """
     currency = quote_currency()
     # quote_* names so they never clash with a key like client_id
     query = select(*keys, Visit.client_id.label('quote_client'), Visit.price.label('quote_price'),
-                   currency.label('quote_currency'), quote_cents(currency).label('quote_cents')).select_from(Visit)
+                   currency.label('quote_currency'), cents(currency).label('quote_cents')).select_from(Visit)
     for target, on in joins:
         query = query.join(target, on)
     scoped = query.where(*filters).cte('scoped_quotes')

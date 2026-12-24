@@ -103,7 +103,7 @@ def _paid_in_part(client, db, a):
     db.execute(update(MoneyAccount).where(MoneyAccount.id == a["money_account"]["id"]).values(
         opening_date=(utcnow() - timedelta(days=3)).date()))
     db.commit()
-    cash = a["money_account"]
+    cash = {**a["money_account"], "before": _balance(client, a, a["money_account"])}
     visit = _visit(client, a, -26, price=500, status="completed", payment_method="cash")
     _entry(client, a, visit["id"], "manual_receipt", "300.00", "part-first-1")
     return cash, visit
@@ -120,12 +120,12 @@ def test_what_was_left_to_pay_does_not_disappear(client, db, salon):
     assert float(_ok(client.get(url, headers=salon["headers"]))["outstanding"]) == 200
     owed = client_debts(db, salon["business"]["id"])[salon["client"]["id"]]
     assert [float(v) for v in owed.values()] == [200]
-    assert _balance(client, salon, cash) == 100 + 300
+    assert _balance(client, salon, cash) == cash["before"] + 300
     _entry(client, salon, visit["id"], "manual_receipt", "200.00", "part-second-1")
     db.rollback()
     assert float(_ok(client.get(url, headers=salon["headers"]))["outstanding"]) == 0
     assert client_debts(db, salon["business"]["id"]) == {}
-    assert _balance(client, salon, cash) == 100 + 500
+    assert _balance(client, salon, cash) == cash["before"] + 500
 
 
 def test_a_paid_mark_alone_and_an_extra_charge_stay_as_they_were(client, db, salon):
@@ -190,6 +190,7 @@ def test_a_known_phone_does_not_swallow_the_guests_e_mail(client, db, make_user,
     # the salon sees that the guest wrote something else; the card itself is not touched - an address on it opens
     # the client's whole history, and a phone number alone proves nothing
     visit = db.get(Visit, booked["id"])
-    assert "Karolina New" in visit.note and "karolina.new@example.com" in visit.note
+    assert visit.note == "Online: Karolina New"
+    assert row.payload["client_name"] == "Karolina New"
     again = _ok(client.get(f"/clients/{card['id']}", headers=salon["headers"]))
     assert (again["full_name"], again["contact_email"]) == ("Petra Known", None)

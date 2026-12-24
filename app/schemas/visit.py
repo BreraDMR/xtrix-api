@@ -104,6 +104,9 @@ class VisitUpdate(InputModel):
     date_start: Optional[UtcDatetime] = None
     date_end: Optional[UtcDatetime] = None
     service_id: Optional[int] = None
+    specialist_id: Optional[int] = Field(None, description="The visit's new master; a multi-service visit changes "
+                                         "its masters through items")
+    client_id: Optional[int] = Field(None, description="Only the visit's own client: another one is refused (409)")
     items: Optional[List[VisitItemIn]] = Field(None, max_length=20)
     @field_validator('items')
     @classmethod

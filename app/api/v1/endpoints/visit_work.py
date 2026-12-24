@@ -14,6 +14,7 @@ from app.api import deps
 from app.api.core import questionnaire_attachments as files
 from app.api.core.clock import utcnow
 from app.api.core.i18n import _
+from app.api.core.section_access import staff_allows
 from app.api.core.permissions import can_edit_clients, check_client_access, check_visit_access, require_business_id
 from app.db.models.user import User
 from app.db.models.visit import Visit
@@ -38,7 +39,9 @@ def _visit(db: Session, user: User, visit_id: int, locale: str) -> Visit:
 
 
 def _require_write(db: Session, user: User, visit: Visit, locale: str) -> None:
-    if user.role in ("admin", "business_owner") or visit.specialist_id == user.id or can_edit_clients(user, db):
+    if user.role in ("admin", "business_owner") or can_edit_clients(user, db):
+        return
+    if visit.specialist_id == user.id and staff_allows(db, user, "visits", "edit"):
         return
     raise HTTPException(status_code=403, detail=_("not_allowed", locale))
 

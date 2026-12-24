@@ -490,6 +490,13 @@ def update_visit(
         if not service or not check_service_access(db, current_user, service):
             raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     _check_item_access(db, current_user, payload.items, visit.specialist_id, locale)
+    if payload.client_id is not None and payload.client_id != visit.client_id:
+        # the questionnaire, bonuses, payments and letters of this visit belong to its client
+        raise HTTPException(status_code=409, detail={"code": "visit_client_fixed", "message": _("visit_client_fixed", locale)})
+    if payload.specialist_id and payload.specialist_id != visit.specialist_id:
+        from app.api.core.permissions import check_specialist_in_scope
+        if not check_specialist_in_scope(db, current_user, payload.specialist_id):
+            raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     touches_attendance = payload.late_cancel is not None or (
         payload.status is not None and payload.status != visit.status
         and "no_show" in (payload.status, visit.status))
@@ -651,12 +658,15 @@ def restore_visit(
 price_router = APIRouter(route_class=NoStoreRoute)
 
 
-def _price_target(db, current_user, visit_id, locale):
+def _price_target(db, current_user, visit_id, locale, write=False):
     from app.api.core.permissions import check_visit_access
     visit = crud_visit.get_visit(db, visit_id, business_id=current_user.business_id)
     if visit is None:
         raise HTTPException(404, detail=_("visit_not_found", locale))
     if not check_visit_access(db, current_user, visit) or not can_view_financials(current_user, db):
+        raise HTTPException(403, detail=_("not_allowed", locale))
+    if write and not (staff_allows(db, current_user, "visits", "edit") or staff_allows(db, current_user, "money", "edit")):
+        # "view only" reads the amounts; an accountant keeps the money without editing visits
         raise HTTPException(403, detail=_("not_allowed", locale))
     return visit
 
@@ -683,7 +693,7 @@ def write_visit_price(request: Request, payload: VisitPriceChange, visit_id: int
                       db: Session = Depends(deps.get_db),
                       current_user: User = Depends(deps.role_required('admin', 'business_owner', 'specialist', 'employee')),
                       locale: str = Depends(deps.get_locale)) -> VisitPriceQuoteOut:
-    target = _price_target(db, current_user, visit_id, locale)
+    target = _price_target(db, current_user, visit_id, locale, write=True)
     try:
         result = visit_reprice.reprice_visit(db, target, payload, actor=current_user,
                                             request_id=audit_service.request_id_for(request))
@@ -732,7 +742,7 @@ def correct_visit_price(request: Request, payload: VisitPriceCorrectionIn, visit
                         current_user: User = Depends(deps.role_required('admin', 'business_owner', 'specialist', 'employee')),
                         locale: str = Depends(deps.get_locale)) -> VisitPriceCorrectionResultOut:
     from app.api.core import visit_price_correction as corrections
-    target = _price_target(db, current_user, visit_id, locale)
+    target = _price_target(db, current_user, visit_id, locale, write=True)
     try:
         result = corrections.correct_visit_price(db, target, payload, actor=current_user,
                                                  request_id=audit_service.request_id_for(request))
@@ -805,7 +815,7 @@ def record_visit_settlement_entry(request: Request, payload: VisitSettlementEntr
                                   current_user: User = Depends(deps.role_required('admin', 'business_owner', 'specialist', 'employee')),
                                   locale: str = Depends(deps.get_locale)) -> VisitSettlementEntryResultOut:
     from app.api.core import visit_settlement_entries as entries
-    target = _price_target(db, current_user, visit_id, locale)
+    target = _price_target(db, current_user, visit_id, locale, write=True)
     try:
         result = entries.record_entry(db, target, payload, actor=current_user,
                                       request_id=audit_service.request_id_for(request))
@@ -919,7 +929,7 @@ def write_visit_tip(request: Request, payload: VisitTipIn, visit_id: int = Path(
     from decimal import Decimal
     from app.db.models.business import Business
     from app.db.models.visit import Visit
-    target = _price_target(db, current_user, visit_id, locale)
+    target = _price_target(db, current_user, visit_id, locale, write=True)
     salon = db.get(Business, target.business_id) if target.business_id else None
     if salon is None or not salon.tips_enabled:
         raise _correction_error('tips_disabled', locale)

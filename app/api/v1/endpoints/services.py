@@ -70,8 +70,11 @@ def list_services(
     locale: str = Depends(deps.get_locale),
 ):
     business_id = current_user.business_id if hasattr(current_user, 'business_id') else None
-    from app.api.core.permissions import get_filtered_specialist_id, can_manage_services
-    if not can_manage_services(current_user, db):
+    from app.api.core.permissions import get_filtered_specialist_id, can_manage_services, get_staff_record
+    from app.api.core.section_access import staff_allows
+    staff = get_staff_record(db, current_user)
+    # whoever sees the visits needs the services to book one; changing them is another right
+    if not can_manage_services(current_user, db) and not (staff and staff_allows(db, current_user, "visits", "view")):
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     employee_specialist_ids = None  
     if current_user.role == "admin":
@@ -98,8 +101,11 @@ def list_services(
         ).all()
         employee_specialist_ids = [emp[0] for emp in employees] if employees else []
         specialist_id = None  
+    elif staff:
+        # the whole salon's list, like the visit form of the owner: a colleague's service can be booked too
+        business_id, specialist_id = get_user_business_id(current_user, db) or 0, None
     else:
-        # specialists and employees only ever list their own services, whatever specialist_id says
+        # a solo specialist only ever lists their own services, whatever specialist_id says
         specialist_id = get_filtered_specialist_id(current_user)
     pagination = PaginationParams(page=page, per_page=per_page)
     is_active_filter = True if active_only else None

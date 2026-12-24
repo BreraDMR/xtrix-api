@@ -16,7 +16,7 @@ from sqlalchemy import Numeric, String, and_, case, cast
 from sqlalchemy.orm import Session
 
 from app.api.core.bank_statements import BankLine
-from app.api.core.money_slices import quote_cents, quote_currency
+from app.api.core.money_slices import quote_currency, received_cents
 from app.db.models.expense import Expense
 from app.db.models.stock import ProductSale
 from app.db.models.money_account import MoneyAccount, MoneyAccountEntry
@@ -33,7 +33,7 @@ def _visit_rows(db: Session, account: MoneyAccount, until: Optional[datetime]):
     methods = list(account.payment_methods or [])
     if not methods:
         return []
-    cents = quote_cents()
+    cents = received_cents()
     query = (db.query(Visit.id, Visit.date_start, cents.label("cents"))
              .filter(Visit.business_id == account.business_id, Visit.deleted_at.is_(None),
                      Visit.status == "completed", Visit.payment_method.in_(methods),

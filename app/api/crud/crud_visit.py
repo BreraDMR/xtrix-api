@@ -142,6 +142,9 @@ def prospective_update_lines(db: Session, visit: Visit, update: VisitUpdate) -> 
         if service is None:
             raise ChainError("service_not_found", "The selected service was not found")
         lines = [service_line(service, visit.specialist_id)]
+    if data.get("specialist_id") and len(lines) == 1:
+        # the same work by another master; the saved price stays
+        lines = [replace(lines[0], specialist_id=data["specialist_id"])]
     if "price" in data and data["price"] is not None and len(lines) == 1:
         lines = [replace(lines[0], price=money(data["price"]))]
     if "date_end" in data and data["date_end"] is not None and len(lines) == 1:
@@ -278,7 +281,11 @@ def update_visit(
             previous = (visit.status, visit.date_start, visit.service_id, visit.specialist_id, visit.business_id)
             from app.api.core import released_slots
             before_slots = released_slots.visit_slots(visit)
-            structural = any(key in data for key in ("items", "service_id", "date_start", "date_end", "price"))
+            data.pop("client_id", None)  # the route has checked it is the visit's own
+            if data.get("specialist_id") in (None, visit.specialist_id):
+                data.pop("specialist_id", None)
+            structural = any(key in data for key in ("items", "service_id", "date_start", "date_end", "price",
+                                                     "specialist_id"))
             before = {field: getattr(visit, field) for field in VISIT_AUDIT_NAME_FIELDS}
             before_items = _item_signature(visit)
             owner_user_id = visit.specialist_id
@@ -311,7 +318,7 @@ def update_visit(
                 if same_chain and not explicit_price:
                     visit.price = before["price"]
 
-            computed = {"items", "service_id", "date_start", "date_end", "price", "late_cancel"}
+            computed = {"items", "service_id", "date_start", "date_end", "price", "late_cancel", "specialist_id"}
             for field, value in data.items():
                 if field in computed:
                     continue
