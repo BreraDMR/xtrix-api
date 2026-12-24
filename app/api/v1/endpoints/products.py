@@ -12,12 +12,15 @@ from app.schemas.product_usage import ProductUsageCreate, ProductUsageOut
 from app.api.crud import crud_product, crud_product_usage
 from app.api.core.logger import logger
 from app.api.core.permissions import require_business_id
+from app.api.core.section_access import section_writer
 router = APIRouter()
+# the owner, or staff whose role gives "stock" at edit (W52)
+stock_writer = section_writer("stock")
 @router.post("/", response_model=ProductOut)
 def create_product(
     product: ProductCreate,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(stock_writer),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = require_business_id(current_user, db, locale)
@@ -162,7 +165,7 @@ def update_product(
     product_id: int,
     product: ProductUpdate,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(stock_writer),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = require_business_id(current_user, db, locale)
@@ -183,7 +186,7 @@ def update_product(
 def delete_product(
     product_id: int,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(stock_writer),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = require_business_id(current_user, db, locale)
@@ -197,7 +200,7 @@ def add_product_quantity(
     product_id: int,
     quantity: float = Query(..., gt=0, description="Quantity to add"),
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(stock_writer),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = require_business_id(current_user, db, locale)

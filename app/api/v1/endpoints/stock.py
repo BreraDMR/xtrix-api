@@ -16,6 +16,7 @@ from app.api import deps
 from app.api.core.clock import utcnow
 from app.api.core.i18n import _
 from app.api.core.permissions import check_specialist_in_scope, require_business_id
+from app.api.core.section_access import section_writer
 from app.db.models.business import Business
 from app.db.models.product import Product
 from app.db.models.client_business_relation import ClientBusinessRelation
@@ -26,7 +27,8 @@ from app.schemas.stock import (ProductSaleIn, ProductSaleOut, ProductSaleVoidIn,
                                StockLocationOut, StockMovementOut, StockReceiptIn, StockTransferIn)
 
 router = APIRouter()
-writer = deps.role_required("admin", "business_owner")
+# the owner, or staff whose role gives "stock" at edit (W52)
+writer = section_writer("stock")
 # selling happens at the reception: staff too, as writing a product off today
 seller = deps.role_required("admin", "business_owner", "specialist", "employee")
 
