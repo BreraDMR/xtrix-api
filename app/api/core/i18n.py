@@ -274,6 +274,13 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Wszystkie wizyty mają już walutę.",
         "de": "Alle Besuche haben bereits eine Währung.",
     },
+    "visit_client_fixed": {
+        "en": "The client of a booked visit can't be changed. Cancel this visit and book a new one.",
+        "ru": "Клиента в созданном визите сменить нельзя. Отмените этот визит и создайте новый.",
+        "cs": "Klienta u vytvořené návštěvy nelze změnit. Zrušte ji a vytvořte novou.",
+        "pl": "Nie można zmienić klienta w utworzonej wizycie. Odwołaj ją i utwórz nową.",
+        "de": "Der Kunde eines angelegten Termins kann nicht geändert werden. Sagen Sie ihn ab und legen Sie einen neuen an.",
+    },
     "visit_price_retry": {
         "en": "The visit is being updated. Please try again.",
         "ru": "Запись сейчас изменяется. Повторите попытку.",
@@ -1376,6 +1383,27 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Zwroty są chwilowo niedostępne",
         "de": "Erstattungen sind vorübergehend nicht verfügbar",
     },
+    "google_calendar_unavailable": {
+        "en": "Google Calendar is not available yet",
+        "ru": "Google Календарь пока недоступен",
+        "cs": "Kalendář Google zatím není k dispozici",
+        "pl": "Kalendarz Google nie jest jeszcze dostępny",
+        "de": "Google Kalender ist noch nicht verfügbar",
+    },
+    "google_calendar_state_invalid": {
+        "en": "The Google sign-in has expired or belongs to someone else; connect again",
+        "ru": "Вход в Google устарел или начат другим пользователем; подключите заново",
+        "cs": "Přihlášení ke Googlu vypršelo nebo patří někomu jinému; připojte se znovu",
+        "pl": "Logowanie do Google wygasło lub należy do kogoś innego; połącz ponownie",
+        "de": "Die Google-Anmeldung ist abgelaufen oder gehört jemand anderem; verbinden Sie erneut",
+    },
+    "google_calendar_connect_failed": {
+        "en": "Google did not let us connect the calendar; try again",
+        "ru": "Google не дал подключить календарь; попробуйте ещё раз",
+        "cs": "Google nepovolil připojit kalendář; zkuste to znovu",
+        "pl": "Google nie pozwolił połączyć kalendarza; spróbuj ponownie",
+        "de": "Google hat die Verbindung des Kalenders nicht erlaubt; versuchen Sie es erneut",
+    },
     "api_key_invalid": {
         "en": "Missing or revoked API key",
         "ru": "Нет ключа API или он отозван",
@@ -1900,6 +1928,13 @@ messages: Dict[str, Dict[str, str]] = {
         "cs": "Pole se seznamem potřebuje alespoň jednu možnost, ostatní pole žádné nemají",
         "pl": "Pole z listą wymaga co najmniej jednej opcji, pozostałe pola nie mają opcji",
         "de": "Ein Listenfeld braucht mindestens eine Auswahl, andere Felder haben keine",
+    },
+    "client_field_roles_invalid": {
+        "en": "Choose roles of this salon",
+        "ru": "Выберите роли этого салона",
+        "cs": "Vyberte role tohoto salonu",
+        "pl": "Wybierz role tego salonu",
+        "de": "Wählen Sie Rollen dieses Salons",
     },
     "client_field_limit": {
         "en": "A salon can have up to 50 client fields",

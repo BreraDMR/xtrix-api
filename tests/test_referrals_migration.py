@@ -25,7 +25,7 @@ def test_referrals_roll_back_and_forth(db, client, make_user, headers_for):
         with pytest.raises(RuntimeError, match="referrers"):
             command.downgrade(config, "0147_promo_codes")
         with db.get_bind().connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0165_subscription_price_locks"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0167_client_field_roles"
         assert db.query(LoyaltyProgram).count() == 1
     finally:
         db.rollback()

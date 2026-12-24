@@ -53,3 +53,22 @@ def test_no_schedule_means_no_free_day(client, make_user, headers_for, db):
     settings = _ok(client.get(SETTINGS, headers=salon["headers"]), "settings")
     assert settings["has_schedule"] is False
     assert settings["first_free_day"] is None
+
+
+def test_the_salon_and_the_guest_are_told_whether_e_mails_go_out(client, make_user, headers_for, monkeypatch):
+    """A new salon has client e-mails off: its owner sees that by the link, and the guest is not promised a letter."""
+    from app.api.core import notification_preferences
+    from tests.test_public_booking_acceptance import _body, _book, _local_utc
+    monkeypatch.setattr(notification_preferences, "channel_ready", lambda channel: channel == "email")
+    salon = _salon(client, make_user, headers_for, "Mails")
+
+    def book(hour, **extra):
+        body = _body(salon, _local_utc(hour=hour)[0], f"mails-{hour}-key", **extra)
+        return _ok(_book(client, salon, body), "booking")["confirmation_email"]
+    assert _ok(client.get(SETTINGS, headers=salon["headers"]), "settings")["guest_emails_on"] is False
+    assert book(10) is False
+    assert client.put("/businesses/me/notification-settings", json={"is_enabled": True, "channel": "email"},
+                      headers=salon["headers"]).status_code == 200
+    assert _ok(client.get(SETTINGS, headers=salon["headers"]), "settings")["guest_emails_on"] is True
+    assert book(12) is True
+    assert book(14, email=None, phone="+420777333444") is False

@@ -29,6 +29,7 @@ from app.api.core.visit_chain import (
     ChainError, apply_chain, group_key, layout, service_line, spans_for, total_minutes,
 )
 from app.api.crud import crud_public_booking
+from app.db.models.notification_outbox import NotificationOutbox
 from app.db.models.public_booking import PublicBookingRequest
 from app.db.models.business import Business
 from app.db.models.service import Service
@@ -433,6 +434,9 @@ def submit_booking(
         utm_medium=payload.utm_medium,
         utm_campaign=payload.utm_campaign,
     )
+    if " ".join(payload.full_name.casefold().split()) != " ".join((client.full_name or "").casefold().split()):
+        # matched by phone or e-mail to a card with another name: the salon has to see who actually wrote
+        visit.note = f"Online: {payload.full_name}"
     try:
         apply_chain(visit, lines, start, db=db)
     except ChainError:
@@ -469,7 +473,8 @@ def submit_booking(
         )
     if attempt is None:
         # a held booking is announced only once the deposit actually clears
-        notification_events.queue_booking_created(db, business, visit, client)
+        notification_events.queue_booking_created(
+            db, business, visit, client, guest=(payload.full_name, payload.email) if payload.email else None)
     if not commit:
         # the caller keeps its own row locks (waitlist offer) until its transaction ends
         db.flush()
@@ -526,4 +531,7 @@ def public_booking_out(db: Session, business, visit: Visit, manage_token: str) -
         ],
         payment=payments.payment_out(payments.latest_attempt(db, visit)),
         manage_token=manage_token,
+        confirmation_email=db.query(NotificationOutbox.id).filter(
+            NotificationOutbox.event_key == f"visit:{visit.id}:created", NotificationOutbox.channel == "email",
+        ).first() is not None,
     )

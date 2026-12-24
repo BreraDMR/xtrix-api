@@ -14,7 +14,7 @@ from app.api.v1.endpoints import (
     assistant, assistant_conversations, offers, onboarding, public_booking, questionnaires,
     questionnaire_answers, questionnaire_attachments, public_booking_manage, service_payments,
     notification_settings, notification_deliveries, business_features, payroll_settings, payroll_rules, password_reset, client_portal, waitlist, gifts,
-    campaigns, reviews, visit_series, calendar_feed, promo_codes, referrals, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push, visitor_wallet, telegram, platform, payment_connect,
+    campaigns, reviews, visit_series, calendar_feed, google_calendar, promo_codes, referrals, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push, visitor_wallet, telegram, platform, payment_connect,
     channel_accounts, message_templates, salon_telegram, inbox, bulkgate_reports, client_fields, resources, business_owners, salon_roles, money_accounts, stock, salon_plan, client_tags, salon_api, client_segments, client_duplicates,
     twilio_webhooks, tasks, visit_work, salon_exit, leave_requests, auto_export, web_analytics, instagram_webhooks, channel_chain, visitor_questionnaire,
 )
@@ -192,6 +192,7 @@ async def root():
     }
 # before /users/{user_id}
 app.include_router(calendar_feed.router, prefix="/users/me/calendar-feed", tags=["calendar"])
+app.include_router(google_calendar.router, prefix="/users/me/google-calendar", tags=["calendar"])
 app.include_router(users.router, prefix="/users", tags=["users"])
 app.include_router(calendar_feed.public_router, prefix="/public/calendar", tags=["calendar"])
 app.include_router(password_reset.router, prefix="/auth", tags=["auth"])

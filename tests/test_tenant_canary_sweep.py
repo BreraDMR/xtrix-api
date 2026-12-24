@@ -19,8 +19,8 @@ SALON_NAME = 'Canary Salon Zq'
 SERVICE_NAME = 'Canary Service Zq'
 
 # Staff without financial rights still sees the catalog price of a service they work on -
-# they quote it to the client. Everything else with money stays hidden from them.
-STAFF_PRICE_ALLOWED = {'/services/{service_id}'}
+# they quote it to the client - and the list they book from. Everything else with money stays hidden from them.
+STAFF_PRICE_ALLOWED = {'/services/{service_id}', '/services/'}
 
 
 def _get_paths(app):

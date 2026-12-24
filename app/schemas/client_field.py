@@ -40,6 +40,8 @@ class ClientFieldCreate(InputModel):
     in_visit: bool = False
     # asked in the public booking form; the guest sees the label and the choices
     in_booking: bool = False
+    # role refs that see the field (D1.4); empty = everyone in the salon
+    visible_roles: list[str] = Field(default_factory=list, max_length=20)
 
     _label = field_validator("label")(_label)
     _options = field_validator("options")(_options)
@@ -56,6 +58,7 @@ class ClientFieldUpdate(InputModel):
     in_visit: Optional[bool] = None
     in_booking: Optional[bool] = None
     position: Optional[int] = Field(default=None, ge=0, le=1000)
+    visible_roles: Optional[list[str]] = Field(default=None, max_length=20)
 
     _label = field_validator("label")(_label)
     _options = field_validator("options")(_options)
@@ -73,6 +76,13 @@ class ClientFieldOut(BaseModel):
     in_visit: bool
     in_booking: bool
     position: int
+    # always a list in answers; optional in the contract so older clients' shapes still fit
+    visible_roles: Optional[list[str]] = None
+
+    @field_validator("visible_roles", mode="before")
+    @classmethod
+    def _no_roles_is_everyone(cls, value):
+        return value or []
 
 
 class PublicClientFieldOut(BaseModel):

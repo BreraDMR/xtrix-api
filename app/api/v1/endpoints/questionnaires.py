@@ -15,6 +15,7 @@ from app.api.core import questionnaire_access, roles
 from app.api.core.i18n import _
 from app.api.core.permissions import check_visit_access, get_staff_record, get_user_business_id, staff_business_id
 from app.db.models.questionnaire import QuestionnaireTemplate, QuestionnaireVersion
+from app.api.core.section_access import section_editor
 from app.db.models.service import Service
 from app.db.models.user import User
 from app.db.models.visit import Visit
@@ -289,6 +290,7 @@ def questionnaire_availability(
     "/{visit_id}/questionnaire-token",
     response_model=QuestionnaireTokenOut,
     summary="Issue a one-visit questionnaire link",
+    dependencies=[Depends(section_editor("visits"))],
 )
 def create_questionnaire_token(
     visit_id: int,

@@ -4215,6 +4215,14 @@
             "default": false,
             "title": "Required",
             "type": "boolean"
+          },
+          "visible_roles": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Visible Roles",
+            "type": "array"
           }
         },
         "required": [
@@ -4281,6 +4289,20 @@
           "required": {
             "title": "Required",
             "type": "boolean"
+          },
+          "visible_roles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible Roles"
           }
         },
         "required": [
@@ -4383,6 +4405,21 @@
               }
             ],
             "title": "Required"
+          },
+          "visible_roles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible Roles"
           }
         },
         "title": "ClientFieldUpdate",
@@ -10872,6 +10909,93 @@
           "ios_client_id"
         ],
         "title": "GoogleAppConfigOut",
+        "type": "object"
+      },
+      "GoogleCalendarCallbackIn": {
+        "properties": {
+          "code": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "state"
+        ],
+        "title": "GoogleCalendarCallbackIn",
+        "type": "object"
+      },
+      "GoogleCalendarConnectOut": {
+        "properties": {
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "GoogleCalendarConnectOut",
+        "type": "object"
+      },
+      "GoogleCalendarStateOut": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "connected": {
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "connected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connected At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "available",
+          "connected"
+        ],
+        "title": "GoogleCalendarStateOut",
         "type": "object"
       },
       "GoogleConfigOut": {
@@ -20210,6 +20334,12 @@
       },
       "PublicBookingOut": {
         "properties": {
+          "confirmation_email": {
+            "default": false,
+            "description": "A confirmation e-mail to the guest is on its way",
+            "title": "Confirmation Email",
+            "type": "boolean"
+          },
           "currency": {
             "title": "Currency",
             "type": "string"
@@ -20353,6 +20483,12 @@
             ],
             "description": "First salon-local day in the next 14 days (within the booking horizon) when a guest could book some public service; null when the link would show no free time",
             "title": "First Free Day"
+          },
+          "guest_emails_on": {
+            "default": false,
+            "description": "Guests get a confirmation and a reminder by e-mail; off until the salon turns messages on",
+            "title": "Guest Emails On",
+            "type": "boolean"
           },
           "has_bookable_service": {
             "title": "Has Bookable Service",
@@ -31897,6 +32033,18 @@
       },
       "VisitUpdate": {
         "properties": {
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the visit's own client: another one is refused (409)",
+            "title": "Client Id"
+          },
           "date_end": {
             "anyOf": [
               {
@@ -32019,6 +32167,18 @@
               }
             ],
             "title": "Service Name"
+          },
+          "specialist_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The visit's new master; a multi-service visit changes its masters through items",
+            "title": "Specialist Id"
           },
           "status": {
             "anyOf": [
@@ -33297,6 +33457,12 @@
       },
       "WaitlistOfferAcceptOut": {
         "properties": {
+          "confirmation_email": {
+            "default": false,
+            "description": "A confirmation e-mail to the guest is on its way",
+            "title": "Confirmation Email",
+            "type": "boolean"
+          },
           "currency": {
             "title": "Currency",
             "type": "string"
@@ -65965,6 +66131,230 @@
           }
         ],
         "summary": "Make a new calendar link (the old one stops working)",
+        "tags": [
+          "calendar"
+        ]
+      }
+    },
+    "/users/me/google-calendar": {
+      "delete": {
+        "operationId": "disconnect_users_me_google_calendar_delete",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleCalendarStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Disconnect my Google Calendar",
+        "tags": [
+          "calendar"
+        ]
+      },
+      "get": {
+        "operationId": "my_google_calendar_users_me_google_calendar_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleCalendarStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Is my Google Calendar connected",
+        "tags": [
+          "calendar"
+        ]
+      }
+    },
+    "/users/me/google-calendar/callback": {
+      "post": {
+        "operationId": "finish_connect_users_me_google_calendar_callback_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleCalendarCallbackIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleCalendarStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Finish connecting: the code and state Google sent back to the web page",
+        "tags": [
+          "calendar"
+        ]
+      }
+    },
+    "/users/me/google-calendar/connect": {
+      "post": {
+        "operationId": "start_connect_users_me_google_calendar_connect_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleCalendarConnectOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Start connecting Google Calendar: the Google consent page to open",
         "tags": [
           "calendar"
         ]
