@@ -76,7 +76,7 @@ def test_field_settings_are_the_owners_and_labels_are_unique(client, make_user, 
     field = _field(client, h, label="Allergy", kind="text")
     assert client.post(BASE, json={"label": " allergy ", "kind": "text"}, headers=h).status_code == 409
     assert client.post(BASE, json={"label": "List", "kind": "select", "options": []}, headers=h).status_code == 422
-    assert client.post(BASE, json={"label": "Bad", "kind": "file"}, headers=h).status_code == 422
+    assert client.post(BASE, json={"label": "Bad", "kind": "signature"}, headers=h).status_code == 422
     r = client.put(f"{BASE}/{field['id']}", json={"label": "Allergies", "required": True}, headers=h)
     assert r.status_code == 200 and r.json()["label"] == "Allergies" and r.json()["kind"] == "text"
     # archived: gone from the list, its values stay in the database

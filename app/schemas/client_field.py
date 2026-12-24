@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.base import InputModel
 
-ClientFieldKind = Literal["text", "number", "select", "multiselect", "date", "datetime", "checkbox"]
+ClientFieldKind = Literal["text", "number", "select", "multiselect", "date", "datetime", "checkbox", "file"]
 MAX_OPTIONS = 50
 
 
@@ -88,7 +88,8 @@ class PublicClientFieldOut(BaseModel):
 
 class ClientFieldValueOut(BaseModel):
     field_id: int
-    # text, number, choice, list of choices, ISO date or date-time, or true/false - by the field's kind
+    # text, number, choice, list of choices, ISO date or date-time, true/false, or for a file
+    # {filename, content_type, size_bytes, uploaded_at, url} - by the field's kind
     value: Any
 
 

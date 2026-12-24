@@ -109,6 +109,7 @@ One CSV file per table. tables.json lists every table with its columns, their ty
 - Lists and structured values (tags, settings): JSON inside the cell.
 - Empty cell = no value.
 - files/<table>/<visit>-<name>: work photos and questionnaire attachments, when the export includes them.
+  files/client_fields/...: files kept in the salon's own client fields.
 - Left out on purpose: passwords, sign-in and one-time tokens, two-factor secrets, delivery queues and Xtrix's
   own billing - they are not the salon's records.
 - Rows point to each other by id (visits.client_id -> clients.id and so on).
@@ -166,10 +167,11 @@ def export_zip(db: Session, business_id: int, *, include_files: bool = True, ski
                               "rows": rows}
         # R16: the files themselves, not only their rows
         if include_files:
-            from app.api.core.client_privacy import FILE_TABLES, write_files
+            from app.api.core.client_privacy import FILE_TABLES, write_field_files, write_files
             tables = Base.metadata.tables
             write_files(db, archive, {name: (tables[name], tables[name].c.business_id == business_id)
                                       for name in FILE_TABLES})
+            write_field_files(db, archive, business_id)
         # W43: what is inside and how to read it
         archive.writestr("README.txt", README)
         archive.writestr("tables.json", json.dumps(

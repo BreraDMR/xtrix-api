@@ -15,7 +15,7 @@ class ClientField(Base):
     id = Column(Integer, primary_key=True)
     business_id = Column(Integer, ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True)
     label = Column(String(80), nullable=False)
-    # text | number | select | multiselect | date | datetime | checkbox
+    # text | number | select | multiselect | date | datetime | checkbox | file
     kind = Column(String(16), nullable=False)
     # choices for select and multiselect, in the owner's order
     options = Column(JSON, nullable=True)
