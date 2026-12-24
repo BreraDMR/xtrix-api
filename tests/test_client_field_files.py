@@ -77,7 +77,7 @@ def test_the_owner_adds_a_file_field_and_staff_upload_download_and_remove(client
 
     assert client.delete(f"/clients/{cid}/fields/{consent['id']}/file", headers=h).status_code == 204
     assert _stored(files_dir) == []
-    assert client.get(f"/clients/{cid}/fields", headers=h).json() == []
+    assert consent["id"] not in {v["field_id"] for v in client.get(f"/clients/{cid}/fields", headers=h).json()}
     assert client.get(f"/clients/{cid}/fields/{consent['id']}/file", headers=h).status_code == 404
 
 
@@ -206,6 +206,7 @@ def test_wiping_a_salon_removes_its_field_files(client, db, make_user, headers_f
     b = build_tenant(client, make_user, headers_for, "Wfb", "+42070083")
     for tenant in (a, b):
         field = _field(client, tenant["headers"], label="Signed consent", kind="file")
+        tenant["file_field"] = field["id"]
         assert _upload(client, tenant["headers"], tenant["client"]["id"], field["id"]).status_code == 201
     assert len(_stored(files_dir)) == 2
     assert client.post("/businesses/me/deletion", json={"confirm_name": "Wfa Salon"},
@@ -214,9 +215,8 @@ def test_wiping_a_salon_removes_its_field_files(client, db, make_user, headers_f
     left = _stored(files_dir)
     assert len(left) == 1 and f"/{b['business']['id']}/" in str(left[0])
     # the other salon still downloads its own
-    url = f"/clients/{b['client']['id']}/fields"
-    fid = client.get(url, headers=b["headers"]).json()[0]["field_id"]
-    assert client.get(f"{url}/{fid}/file", headers=b["headers"]).content == PDF
+    url = f"/clients/{b['client']['id']}/fields/{b['file_field']}/file"
+    assert client.get(url, headers=b["headers"]).content == PDF
 
 
 def test_staff_without_client_rights_read_but_do_not_change(client, db, make_user, headers_for, files_dir):

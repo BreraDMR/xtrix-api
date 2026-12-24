@@ -112,10 +112,11 @@ def export_zip(db: Session, business_id: int):
             # BOM: Excel opens UTF-8 CSV with the right letters only with it
             archive.writestr(f"{name}.csv", "﻿" + text.getvalue())
         # R16: the files themselves, not only their rows
-        from app.api.core.client_privacy import FILE_TABLES, write_files
+        from app.api.core.client_privacy import FILE_TABLES, write_field_files, write_files
         tables = Base.metadata.tables
         write_files(db, archive, {name: (tables[name], tables[name].c.business_id == business_id)
                                   for name in FILE_TABLES})
+        write_field_files(db, archive, business_id)
     out.seek(0)
     return out
 

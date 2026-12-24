@@ -238,7 +238,9 @@ def field_target_id(target: str) -> Optional[int]:
 def active_client_fields(db: Session, business_id: Optional[int]) -> dict[int, ClientField]:
     if business_id is None:
         return {}
-    rows = db.query(ClientField).filter(ClientField.business_id == business_id, ClientField.archived_at.is_(None))
+    # a file field is filled by an upload in the card, not from a table cell
+    rows = db.query(ClientField).filter(ClientField.business_id == business_id, ClientField.archived_at.is_(None),
+                                        ClientField.kind != client_fields_core.FILE_KIND)
     return {row.id: row for row in rows}
 
 

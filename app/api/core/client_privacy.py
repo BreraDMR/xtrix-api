@@ -2,7 +2,7 @@
 
 The export walks the same salon-scoped tables as the salon export (salon_exit._scopes) and keeps the rows
 of this client: tables pointing at the client, then tables pointing at those rows (visit items, payments,
-chat messages). Work photos and questionnaire attachments go in as files.
+chat messages). Work photos, questionnaire attachments and files of client fields (W94) go in as files.
 
 Erasure removes what is personal and keeps the money: visits, payments, loyalty and invoices stay, without
 a name (decision 22.11: finance is kept 10 years). A client also served by another salon keeps their card
@@ -17,6 +17,7 @@ from typing import Optional
 from sqlalchemy import LargeBinary, Table, and_, delete, exists, or_, select, update
 from sqlalchemy.orm import Session
 
+from app.api.core import client_fields as fields_core
 from app.api.core import questionnaire_attachments as files
 from app.api.core.clock import utcnow
 from app.api.core.salon_exit import SECRET_COLUMN, _cell, _scopes
@@ -85,6 +86,7 @@ def export_zip(db: Session, business_id: int, client_id: int):
                 writer.writerow([_cell(v) for v in row])
             archive.writestr(f"{name}.csv", "﻿" + text.getvalue())
         write_files(db, archive, {name: conditions[name] for name in FILE_TABLES if name in conditions})
+        write_field_files(db, archive, business_id, client_id)
     out.seek(0)
     return out
 
@@ -103,6 +105,29 @@ def write_files(db: Session, archive: zipfile.ZipFile, scopes: dict[str, tuple[T
                 entry = f"files/{name}/{row.visit_id}-{row.id}-{files.sanitize_filename(row.original_filename)}"
             used.add(entry)
             archive.write(path, entry)
+
+
+def _field_files(db: Session, business_id: int, client_id: Optional[int] = None) -> list[tuple]:
+    """(value row id, client id, field label, stored value) of the salon's file fields that hold a file."""
+    t = Base.metadata.tables
+    fields, values = t["client_fields"], t["client_field_values"]
+    query = (select(values.c.id, values.c.client_id, fields.c.label, values.c.value)
+             .join(fields, fields.c.id == values.c.field_id)
+             .where(fields.c.business_id == business_id, fields.c.kind == "file").order_by(values.c.id))
+    if client_id is not None:
+        query = query.where(values.c.client_id == client_id)
+    return [row for row in db.execute(query) if fields_core.file_key(row.value)]
+
+
+def write_field_files(db: Session, archive: zipfile.ZipFile, business_id: int, client_id: Optional[int] = None) -> None:
+    """Files of client fields as files/client_fields/<client>-<field>-<name>; missing files are skipped."""
+    for row in _field_files(db, business_id, client_id):
+        path = _stored(fields_core.file_key(row.value))
+        if path is None:
+            continue
+        label = files.sanitize_filename(row.label)
+        name = files.sanitize_filename(str(row.value.get("filename") or "file"))
+        archive.write(path, f"files/client_fields/{row.client_id}-{row.id}-{label}-{name}")
 
 
 def _salon_people(db: Session, business_id: int) -> set[int]:
@@ -135,6 +160,7 @@ def erase(db: Session, business_id: int, client: Client, actor_id: Optional[int]
     for name in ERASED_TABLES:
         table = t[name]
         db.execute(delete(table).where(table.c.business_id == business_id, table.c.client_id == cid))
+    keys += [fields_core.file_key(row.value) for row in _field_files(db, business_id, cid)]
     fields, values = t["client_fields"], t["client_field_values"]
     db.execute(delete(values).where(values.c.client_id == cid, values.c.field_id.in_(
         select(fields.c.id).where(fields.c.business_id == business_id))))
@@ -193,6 +219,12 @@ def wipe_salon(db: Session, business_id: int) -> list[str]:
     for name in FILE_TABLES:
         table = t[name]
         keys += [k for (k,) in db.execute(select(table.c.storage_key).where(table.c.business_id == business_id))]
+    # field files of people no longer linked to the salon (their values outlive the link)
+    field_rows = _field_files(db, business_id)
+    keys += [fields_core.file_key(row.value) for row in field_rows]
+    if field_rows:
+        values = t["client_field_values"]
+        db.execute(delete(values).where(values.c.id.in_([row.id for row in field_rows])))
     for name in SALON_ERASED_TABLES:
         table = t[name]
         db.execute(delete(table).where(table.c.business_id == business_id))

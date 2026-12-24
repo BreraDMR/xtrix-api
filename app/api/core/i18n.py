@@ -1865,6 +1865,27 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "To pole jest wymagane",
         "de": "Dieses Feld ist erforderlich",
     },
+    "client_field_file_not_in_booking": {
+        "en": "A file field is not asked in online booking",
+        "ru": "Поле с файлом в онлайн-записи не спрашивается",
+        "cs": "Pole se souborem se v online rezervaci nevyplňuje",
+        "pl": "Pola z plikiem nie ma w rezerwacji online",
+        "de": "Ein Dateifeld wird bei der Online-Buchung nicht abgefragt",
+    },
+    "client_field_file_type": {
+        "en": "Upload a JPEG, PNG, WebP or PDF file",
+        "ru": "Загрузите файл JPEG, PNG, WebP или PDF",
+        "cs": "Nahrajte soubor JPEG, PNG, WebP nebo PDF",
+        "pl": "Prześlij plik JPEG, PNG, WebP lub PDF",
+        "de": "Laden Sie eine JPEG-, PNG-, WebP- oder PDF-Datei hoch",
+    },
+    "client_field_file_too_large": {
+        "en": "The file is larger than 10 MB",
+        "ru": "Файл больше 10 МБ",
+        "cs": "Soubor je větší než 10 MB",
+        "pl": "Plik jest większy niż 10 MB",
+        "de": "Die Datei ist größer als 10 MB",
+    },
     "not_allowed": {
         "en": "Not enough permissions",
         "ru": "Недостаточно прав",
