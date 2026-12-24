@@ -19592,6 +19592,35 @@
         "title": "ProviderFeeOut",
         "type": "object"
       },
+      "PublicAnalyticsOut": {
+        "description": "I5: the salon's own trackers; the page loads them only after the visitor agrees.",
+        "properties": {
+          "ga4_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ga4 Id"
+          },
+          "meta_pixel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meta Pixel Id"
+          }
+        },
+        "title": "PublicAnalyticsOut",
+        "type": "object"
+      },
       "PublicBankPaymentOut": {
         "description": "R21: pay the salon by bank transfer - its IBAN, what is left to pay and the visit number as the variable symbol.",
         "properties": {
@@ -20291,6 +20320,16 @@
               }
             ],
             "title": "Address"
+          },
+          "analytics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicAnalyticsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "business_type": {
             "title": "Business Type",
@@ -33132,6 +33171,76 @@
         "title": "WaitlistOfferSummaryOut",
         "type": "object"
       },
+      "WebAnalyticsIn": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "ga4_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ga4 Id"
+          },
+          "meta_pixel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meta Pixel Id"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "WebAnalyticsIn",
+        "type": "object"
+      },
+      "WebAnalyticsOut": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "ga4_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ga4 Id"
+          },
+          "meta_pixel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meta Pixel Id"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "WebAnalyticsOut",
+        "type": "object"
+      },
       "WebhookCreate": {
         "properties": {
           "events": {
@@ -44028,6 +44137,122 @@
           }
         ],
         "summary": "Bring a shared client into this salon",
+        "tags": [
+          "businesses"
+        ]
+      }
+    },
+    "/businesses/me/web-analytics": {
+      "get": {
+        "operationId": "get_web_analytics_businesses_me_web_analytics_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAnalyticsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The salon's GA4 and Meta Pixel for its booking page",
+        "tags": [
+          "businesses"
+        ]
+      },
+      "put": {
+        "operationId": "put_web_analytics_businesses_me_web_analytics_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebAnalyticsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAnalyticsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Set the salon's GA4 and Meta Pixel ids and switch them",
         "tags": [
           "businesses"
         ]

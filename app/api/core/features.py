@@ -43,6 +43,8 @@ REGISTRY: dict[str, Feature] = {f.key: f for f in (
     Feature("ai_admin", default=False, paid=True),
     # D10 (23.12): the salon's data to its owners on a schedule; interval and channel live in the row's config
     Feature("auto_export", default=False),
+    # I5 (23.12): the salon's GA4 / Meta Pixel on its booking page; the ids live in the row's config
+    Feature("web_analytics", default=False),
 )}
 
 
