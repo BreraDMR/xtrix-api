@@ -2,6 +2,7 @@
 
 The guest's bank app reads the account, the amount and the visit number (variable symbol) from the code.
 No provider and no check that the money came: the salon sees it on its own account.
+W44: a euro account outside CZ gets the EPC code (GiroCode) instead - German and other SEPA banks don't read SPD.
 """
 import base64
 import re
@@ -44,6 +45,17 @@ def spd_text(iban: str, amount: Decimal, currency: str, variable_symbol: int, re
     return "*".join(fields)
 
 
+# W44: Czech banks read SPD in both currencies; other euro accounts get EPC
+SPD_COUNTRIES = ("CZ",)
+
+
+def epc_text(iban: str, amount: Decimal, variable_symbol: int, recipient: str) -> str:
+    """EPC QR 002: UTF-8, SEPA credit transfer, no BIC (allowed inside the EEA), the visit number as the text."""
+    name = re.sub(r"\s+", " ", recipient or "").strip()[:70]
+    return "\n".join(["BCD", "002", "1", "SCT", "", name, iban,
+                      f"EUR{amount.quantize(Decimal('0.01'), ROUND_HALF_UP)}", "", "", str(variable_symbol)])
+
+
 def amount_due(price, attempt) -> Optional[Decimal]:
     """What is left to pay for the visit: the price, or what a paid deposit left; None = nothing to ask."""
     if price is None:
@@ -65,6 +77,8 @@ class BankPayment:
     currency: str
     variable_symbol: str
     spd: str
+    # W44: "spd" (Czech QR platba) or "epc" (GiroCode); `spd` holds whichever text the code carries
+    qr_format: str = "spd"
 
     def qr_png(self) -> Optional[bytes]:
         from app.api.core.qr_code import generate_qr_code_image
@@ -88,5 +102,8 @@ def for_visit(db, visit) -> Optional[BankPayment]:
     amount = amount_due(visit.price, latest_attempt(db, visit))
     if amount is None:
         return None
+    if currency == "EUR" and iban[:2] not in SPD_COUNTRIES:
+        return BankPayment(iban=iban, amount=amount, currency=currency, variable_symbol=str(visit.id),
+                           spd=epc_text(iban, amount, visit.id, business.name or ""), qr_format="epc")
     return BankPayment(iban=iban, amount=amount, currency=currency, variable_symbol=str(visit.id),
                        spd=spd_text(iban, amount, currency, visit.id, business.name or ""))

@@ -224,6 +224,14 @@ _BANK_PAYMENT = {
     "pl": "Płatność przelewem: konto {iban}, {amount}, symbol zmienny {vs}.",
     "de": "Zahlung per Überweisung: Konto {iban}, {amount}, variables Symbol {vs}.",
 }
+# W44: an EPC transfer carries the visit number as its text, there is no variable symbol
+_BANK_PAYMENT_EPC = {
+    "en": "Pay by bank transfer: account {iban}, {amount}, reference {vs}.",
+    "ru": "Оплата переводом: счёт {iban}, {amount}, назначение платежа {vs}.",
+    "cs": "Platba převodem: účet {iban}, {amount}, zpráva pro příjemce {vs}.",
+    "pl": "Płatność przelewem: konto {iban}, {amount}, tytuł przelewu {vs}.",
+    "de": "Zahlung per Überweisung: Konto {iban}, {amount}, Verwendungszweck {vs}.",
+}
 
 
 class NotificationTemplateError(Exception):
@@ -365,7 +373,8 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
     bank = spd_payment.for_visit(db, visit) if row.kind == "booking_reminder" and row.channel in ("email", "telegram") else None
     if bank is not None:
         # R21: the salon's account, what is left to pay and the visit number; the QR goes into the email only
-        body = f"{body.rstrip()}\n\n" + fill(_BANK_PAYMENT[language], {
+        wording = _BANK_PAYMENT_EPC if bank.qr_format == "epc" else _BANK_PAYMENT
+        body = f"{body.rstrip()}\n\n" + fill(wording[language], {
             "iban": bank.iban, "amount": f"{bank.amount} {bank.currency}", "vs": bank.variable_symbol})
     opt_out = _visit_opt_out(db, row, visit)
     if opt_out:

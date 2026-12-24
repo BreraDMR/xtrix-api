@@ -19399,6 +19399,15 @@
             "title": "Iban",
             "type": "string"
           },
+          "qr_format": {
+            "default": "spd",
+            "enum": [
+              "spd",
+              "epc"
+            ],
+            "title": "Qr Format",
+            "type": "string"
+          },
           "qr_png_base64": {
             "anyOf": [
               {
@@ -19412,7 +19421,7 @@
             "title": "Qr Png Base64"
           },
           "spd": {
-            "description": "SPD 1.0 text the QR code carries",
+            "description": "The text the QR code carries: SPD 1.0, or EPC for euro accounts outside CZ (W44)",
             "title": "Spd",
             "type": "string"
           },

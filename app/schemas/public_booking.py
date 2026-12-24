@@ -287,7 +287,9 @@ class PublicBankPaymentOut(BaseModel):
     amount: Decimal
     currency: str
     variable_symbol: str
-    spd: str = Field(..., description="SPD 1.0 text the QR code carries")
+    spd: str = Field(..., description="The text the QR code carries: SPD 1.0, or EPC for euro accounts outside CZ (W44)")
+    # W44: "spd" - Czech QR platba with the variable symbol; "epc" - GiroCode with the visit number as the transfer text
+    qr_format: Literal["spd", "epc"] = "spd"
     qr_png_base64: Optional[str] = Field(None, description="the QR code as a PNG; null when the server cannot draw it")
 
 
