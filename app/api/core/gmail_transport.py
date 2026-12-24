@@ -8,7 +8,7 @@ from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 
 from app.api.core.config import settings
-from app.api.core.notification_transport import DeliveryResult, OutboundMessage, attach_images
+from app.api.core.notification_transport import DeliveryResult, OutboundMessage, add_attachments, attach_images
 
 SCOPE = 'https://www.googleapis.com/auth/gmail.send'
 SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send'
@@ -41,6 +41,7 @@ class GmailEmailTransport:
             if message.html:
                 mime.add_alternative(message.html, subtype='html')
                 attach_images(mime, message)
+            add_attachments(mime, message.attachments)
             raw = base64.urlsafe_b64encode(mime.as_bytes()).decode('ascii')
         except (TypeError, ValueError):
             return DeliveryResult('failed', self.name, error='gmail_invalid_message')

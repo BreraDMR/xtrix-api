@@ -104,6 +104,8 @@ class Settings(BaseSettings):
     # staging: real mail only to these, whatever the provider ("a@x.cz,@team.cz"; empty = everyone)
     email_allowed_recipients: str = ""
     pilot_email_delivery_enabled: bool = False
+    # D10: scheduled salon exports really leave only with this on; the salon's own switch alone sends nothing
+    auto_export_delivery_enabled: bool = False
     # live = encrypted durable jobs delivered through the notification transport (any environment)
     visitor_auth_mail_mode: Literal["disabled", "capture", "live"] = "disabled"
     # "key_id:base64url-32-bytes[,older_id:key...]" - the first one encrypts, all of them decrypt

@@ -1002,6 +1002,87 @@
         "title": "AuditLogOut",
         "type": "object"
       },
+      "AutoExportIn": {
+        "properties": {
+          "channel": {
+            "default": "email",
+            "description": "telegram - the Xtrix bot when the owner linked a chat, otherwise e-mail",
+            "enum": [
+              "email",
+              "telegram"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "interval_minutes": {
+            "default": 1440,
+            "description": "1440, 720, 360 - free; 240 and 15 - paid, refused for now",
+            "enum": [
+              1440,
+              720,
+              360,
+              240,
+              15
+            ],
+            "title": "Interval Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "AutoExportIn",
+        "type": "object"
+      },
+      "AutoExportOut": {
+        "properties": {
+          "channel": {
+            "enum": [
+              "email",
+              "telegram"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "delivery_enabled": {
+            "description": "Platform switch: false - nothing is sent yet, whatever the salon chose",
+            "title": "Delivery Enabled",
+            "type": "boolean"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "interval_minutes": {
+            "title": "Interval Minutes",
+            "type": "integer"
+          },
+          "last_sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sent At"
+          }
+        },
+        "required": [
+          "enabled",
+          "interval_minutes",
+          "channel",
+          "delivery_enabled"
+        ],
+        "title": "AutoExportOut",
+        "type": "object"
+      },
       "BankTransferIn": {
         "additionalProperties": false,
         "properties": {
@@ -37836,6 +37917,122 @@
         "summary": "Read one visit's history",
         "tags": [
           "audit"
+        ]
+      }
+    },
+    "/businesses/me/auto-export": {
+      "get": {
+        "operationId": "get_auto_export_businesses_me_auto_export_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutoExportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "The salon's scheduled data export",
+        "tags": [
+          "businesses"
+        ]
+      },
+      "put": {
+        "operationId": "put_auto_export_businesses_me_auto_export_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutoExportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutoExportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Switch the scheduled data export, pick the interval and channel",
+        "tags": [
+          "businesses"
         ]
       }
     },

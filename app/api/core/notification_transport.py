@@ -60,6 +60,17 @@ def blocked_test_contact(message: "OutboundMessage", provider: str) -> "Delivery
 
 
 @dataclass(frozen=True)
+class Attachment:
+    """A file sent with the message (D10): by e-mail as an attachment, by Telegram as a document."""
+    filename: str
+    content_type: str
+    content: bytes
+
+
+TELEGRAM_CAPTION_LIMIT = 1024
+
+
+@dataclass(frozen=True)
 class OutboundMessage:
     channel: Channel
     recipient: str
@@ -70,6 +81,8 @@ class OutboundMessage:
     data: dict | None = None
     # email only: pictures the HTML shows as <img src="cid:...">, as (cid, PNG bytes) (R21 QR payment)
     images: tuple[tuple[str, bytes], ...] = ()
+    # e-mail and Telegram only; the other channels ignore them
+    attachments: tuple[Attachment, ...] = ()
 
 
 def attach_images(mime: EmailMessage, message: OutboundMessage) -> None:
@@ -135,6 +148,13 @@ class SmtpConfig:
     sender: str
 
 
+def add_attachments(msg: EmailMessage, attachments: tuple[Attachment, ...]) -> None:
+    for item in attachments:
+        maintype, _, subtype = item.content_type.partition("/")
+        msg.add_attachment(item.content, maintype=maintype or "application",
+                           subtype=subtype or "octet-stream", filename=item.filename)
+
+
 class SmtpEmailTransport:
     """The platform SMTP from settings, or a salon's own server when a config is given."""
 
@@ -168,6 +188,7 @@ class SmtpEmailTransport:
         if message.html:
             msg.add_alternative(message.html, subtype="html")
             attach_images(msg, message)
+        add_attachments(msg, message.attachments)
         try:
             with smtplib.SMTP(config.host, config.port, timeout=15) as server:
                 server.starttls()
@@ -389,6 +410,14 @@ class TelegramBotTransport:
             return DeliveryResult("skipped", self.name, error="telegram_bad_chat")
         try:
             # the token is part of the URL: never log the URL or the exception text
+            if message.attachments:
+                # one document per message is all D10 needs; the text goes along as its caption
+                item = message.attachments[0]
+                resp = requests.post(
+                    f"{TELEGRAM_API_URL}/bot{token}/sendDocument",
+                    data={"chat_id": chat_id, "caption": message.text[:TELEGRAM_CAPTION_LIMIT]},
+                    files={"document": (item.filename, item.content, item.content_type)}, timeout=60)
+                return self._result(resp)
             outgoing: dict = {"chat_id": chat_id, "text": message.text}
             buttons = (message.data or {}).get("buttons")
             if buttons:
@@ -401,6 +430,9 @@ class TelegramBotTransport:
         except Exception as exc:
             logger.error("Telegram send exception: %s", type(exc).__name__)
             return DeliveryResult("failed", self.name, error=f"telegram_error:{type(exc).__name__}")
+        return self._result(resp)
+
+    def _result(self, resp) -> DeliveryResult:
         try:
             body = resp.json()
         except ValueError:
@@ -501,6 +533,7 @@ class CaptureNotificationTransport:
             "html": message.html,
             "data": message.data,
             "images": [cid for cid, _png in message.images],
+            "attachments": [{"filename": a.filename, "size": len(a.content)} for a in message.attachments],
         }
         with open(path, "a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")

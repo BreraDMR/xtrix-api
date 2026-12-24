@@ -96,11 +96,16 @@ def _cell(value) -> str:
     return str(value)
 
 
-def export_zip(db: Session, business_id: int):
-    """A spooled zip with one CSV per table; the caller streams and closes it."""
+def export_zip(db: Session, business_id: int, *, include_files: bool = True, skip: frozenset[str] = frozenset()):
+    """A spooled zip with one CSV per table; the caller streams and closes it.
+
+    `skip` leaves whole tables out, `include_files=False` the files themselves (D10 scheduled exports).
+    """
     out = tempfile.SpooledTemporaryFile(max_size=32 * 1024 * 1024)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, (table, condition) in sorted(_scopes(business_id).items()):
+            if name in skip:
+                continue
             columns = [c for c in table.c if not SECRET_COLUMN.search(c.name) and not isinstance(c.type, LargeBinary)]
             if not columns:
                 continue
@@ -113,10 +118,11 @@ def export_zip(db: Session, business_id: int):
             # BOM: Excel opens UTF-8 CSV with the right letters only with it
             archive.writestr(f"{name}.csv", "﻿" + text.getvalue())
         # R16: the files themselves, not only their rows
-        from app.api.core.client_privacy import FILE_TABLES, write_files
-        tables = Base.metadata.tables
-        write_files(db, archive, {name: (tables[name], tables[name].c.business_id == business_id)
-                                  for name in FILE_TABLES})
+        if include_files:
+            from app.api.core.client_privacy import FILE_TABLES, write_files
+            tables = Base.metadata.tables
+            write_files(db, archive, {name: (tables[name], tables[name].c.business_id == business_id)
+                                      for name in FILE_TABLES})
     out.seek(0)
     return out
 

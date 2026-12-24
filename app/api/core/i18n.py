@@ -617,6 +617,14 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Ten link do ankiety jest niedostępny",
         "de": "Dieser Link zum Fragebogen ist nicht verfügbar",
     },
+    # D10: the wording of plan D10, kept as it is (ru); the other languages say the same
+    "auto_export_paid_interval": {
+        "en": "Attention, you have chosen a paid service. Sorry, this is not possible at the moment. Choose any other interval among the free ones.",
+        "ru": "Внимание Вами была выбрана платная услуга. Извините, в актуальный момент это не возможно. Выберите любой другой интервал среди бесплатных.",
+        "cs": "Pozor, zvolili jste placenou službu. Omlouváme se, v tuto chvíli to není možné. Vyberte jakýkoli jiný z bezplatných intervalů.",
+        "pl": "Uwaga, wybrano płatną usługę. Przepraszamy, w tej chwili nie jest to możliwe. Wybierz dowolny inny z bezpłatnych interwałów.",
+        "de": "Achtung, Sie haben einen kostenpflichtigen Dienst gewählt. Leider ist das derzeit nicht möglich. Wählen Sie ein anderes der kostenlosen Intervalle.",
+    },
     "questionnaire_answers_invalid": {
         "en": "Some answers are invalid; check the marked fields",
         "ru": "Некоторые ответы некорректны; проверьте отмеченные поля",
