@@ -16,7 +16,7 @@ from app.api.v1.endpoints import (
     notification_settings, notification_deliveries, business_features, payroll_settings, payroll_rules, password_reset, client_portal, waitlist, gifts,
     campaigns, reviews, visit_series, calendar_feed, promo_codes, referrals, business_audit, business_imports, google_login, visitor_account, visitor_history, visitor_push, telegram, platform, payment_connect,
     channel_accounts, message_templates, salon_telegram, inbox, bulkgate_reports, client_fields, resources, business_owners, salon_roles, money_accounts, stock, salon_plan, client_tags, client_segments, client_duplicates,
-    twilio_webhooks,
+    twilio_webhooks, board,
 )
 from app.api.core import error_handlers
 from app.api.core.features import require_feature
@@ -188,6 +188,7 @@ async def root():
 # before /users/{user_id}
 app.include_router(calendar_feed.router, prefix="/users/me/calendar-feed", tags=["calendar"])
 app.include_router(users.router, prefix="/users", tags=["users"])
+app.include_router(board.router, prefix="/board", tags=["board"])
 app.include_router(calendar_feed.public_router, prefix="/public/calendar", tags=["calendar"])
 app.include_router(password_reset.router, prefix="/auth", tags=["auth"])
 app.include_router(clients.router, prefix="/clients", tags=["clients"])
