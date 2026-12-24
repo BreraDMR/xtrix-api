@@ -177,7 +177,7 @@ def reschedule_managed_booking(
     if len(staff) != len(master_ids):
         raise HTTPException(status_code=409, detail=_("booking_reschedule_unavailable", locale))
     if not booking_service.snapshot_chain_is_free(db, visit.business, lines, new_start, exclude_visit_id=visit.id):
-        raise HTTPException(status_code=409, detail=_("public_slot_unavailable", locale))
+        raise HTTPException(status_code=409, detail={"code": "slot_unavailable", "message": _("public_slot_unavailable", locale)})
 
     previous_start = visit.date_start
     released = released_slots.visit_slots(visit)
@@ -188,7 +188,7 @@ def reschedule_managed_booking(
         apply_chain(visit, lines, new_start)
     except ChainError:
         db.rollback()
-        raise HTTPException(status_code=409, detail=_("public_slot_unavailable", locale))
+        raise HTTPException(status_code=409, detail={"code": "slot_unavailable", "message": _("public_slot_unavailable", locale)})
     db.add(
         VisitEvent(
             business_id=visit.business_id,
