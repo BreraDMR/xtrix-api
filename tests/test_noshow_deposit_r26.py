@@ -4,7 +4,10 @@ from decimal import Decimal
 
 from app.db.models.business_audit_event import BusinessAuditEvent
 from tests.test_noshow_rule import _no_show, _relation, _rule, _visit
-from tests.test_service_payments import _attempt, _book, _ok, deposit_salon  # noqa: F401 (fixture)
+from tests import test_service_payments
+from tests.test_service_payments import _attempt, _book, _ok
+
+deposit_salon = test_service_payments.deposit_salon  # the fixture, used by name
 
 
 def _deposit_off(client, salon):
