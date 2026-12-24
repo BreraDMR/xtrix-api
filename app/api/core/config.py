@@ -171,6 +171,8 @@ class Settings(BaseSettings):
     twilio_token: str = Field("")
     twilio_from: str = Field("")
     twilio_whatsapp_from: str = Field("", description="Twilio WhatsApp sender (format: whatsapp:+1234567890)")
+    sms_plain_latin: bool = Field(
+        True, description="SMS without the diacritics the GSM alphabet lacks: 160 characters a part instead of 70 (W67)")
     sendpulse_client_id: str = Field("", description="SendPulse API Client ID")
     sendpulse_client_secret: str = Field("", description="SendPulse API Client Secret")
     sendpulse_address_book_id: int = Field(0, description="SendPulse Address Book ID for contacts")
