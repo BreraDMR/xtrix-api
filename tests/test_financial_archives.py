@@ -268,7 +268,7 @@ def test_downgrade_refuses_to_lose_documents_or_pending_work(db, world, kind):
     db.commit(); db.close()
     with pytest.raises(DBAPIError, match='Financial archive data exists'):
         command.downgrade(Config('alembic.ini'), '0087_package_coverage')
-    assert db.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == '0166_google_calendar'
+    assert db.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == '0167_client_field_roles'
     db.rollback()
 
 
