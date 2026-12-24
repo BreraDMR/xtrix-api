@@ -14,7 +14,7 @@ import secrets
 import socket
 from datetime import timedelta
 from typing import Callable, Iterable, Optional
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 from sqlalchemy import event, insert, inspect, select
 from sqlalchemy.orm import Session
@@ -132,23 +132,41 @@ def _resolve(host: str) -> list[str]:
     return [info[4][0] for info in socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)]
 
 
-def _post(url: str, body: bytes, headers: dict) -> int:
+def _pinned_target(url: str, address: str) -> tuple[str, str, str]:
+    """The URL with the checked address in place of the name, the Host header and the TLS name (SNI)."""
+    parts = urlsplit(url)
+    name = parts.hostname or ""
+    ip = f"[{address}]" if ":" in address else address
+    port = f":{parts.port}" if parts.port else ""
+    target = urlunsplit((parts.scheme, f"{ip}{port}", parts.path or "/", parts.query, ""))
+    return target, f"{name}{port}", name
+
+
+def _post(url: str, body: bytes, headers: dict, address: str, *, transport=None) -> int:
+    """POST to `address`, the one already checked to be public, so DNS can't swap it in between (rebinding).
+    The certificate is still checked against the name: it goes as SNI."""
     import httpx
 
-    response = httpx.post(url, content=body, headers=headers, timeout=TIMEOUT_SECONDS, follow_redirects=False)
-    return response.status_code
+    target, host, name = _pinned_target(url, address)
+    with httpx.Client(timeout=TIMEOUT_SECONDS, follow_redirects=False, transport=transport) as session:
+        request = session.build_request("POST", target, content=body, headers={**headers, "Host": host},
+                                        extensions={"sni_hostname": name})
+        return session.send(request).status_code
 
 
-def _host_is_public(url: str, resolve: Callable[[str], Iterable[str]]) -> bool:
+def _public_address(url: str, resolve: Callable[[str], Iterable[str]]) -> Optional[str]:
+    """One address of the URL's name when every address it has is public, else None."""
     host = urlsplit(url).hostname or ""
     try:
         addresses = list(resolve(host))
     except OSError:
-        return False
-    return bool(addresses) and not any(_private(address) for address in addresses)
+        return None
+    if not addresses or any(_private(address) for address in addresses):
+        return None
+    return addresses[0]
 
 
-def deliver_pending(db: Session, *, limit: int = 50, post: Callable[[str, bytes, dict], int] = _post,
+def deliver_pending(db: Session, *, limit: int = 50, post: Callable[[str, bytes, dict, str], int] = _post,
                     resolve: Callable[[str], Iterable[str]] = _resolve) -> dict:
     now = utcnow()
     stats = {"sent": 0, "retried": 0, "failed": 0}
@@ -163,7 +181,8 @@ def deliver_pending(db: Session, *, limit: int = 50, post: Callable[[str, bytes,
             continue
         code: Optional[int] = None
         error: Optional[str] = None
-        if url_problem(hook.url) or not _host_is_public(hook.url, resolve):
+        address = None if url_problem(hook.url) else _public_address(hook.url, resolve)
+        if address is None:
             error = "address is not public"
         else:
             body = json.dumps({"id": row.id, **row.payload}, separators=(",", ":"), ensure_ascii=False).encode()
@@ -172,7 +191,7 @@ def deliver_pending(db: Session, *, limit: int = 50, post: Callable[[str, bytes,
                        "X-Xtrix-Event": row.event, "X-Xtrix-Delivery": str(row.id),
                        "X-Xtrix-Timestamp": timestamp, "X-Xtrix-Signature": sign(hook.secret, timestamp, body)}
             try:
-                code = post(hook.url, body, headers)
+                code = post(hook.url, body, headers, address)
             except Exception as exc:  # network trouble is the receiver's state, not ours
                 error = type(exc).__name__
         row.attempts += 1
