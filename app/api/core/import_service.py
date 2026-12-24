@@ -42,6 +42,7 @@ from app.api.core.security import validate_email, validate_phone
 from app.db.models.business import Business
 from app.db.models.client import Client
 from app.db.models.client_business_relation import ClientBusinessRelation
+from app.db.models.client_note import ClientNote
 from app.db.models.client_specialist_relation import ClientSpecialistRelation
 from app.db.models.import_batch import ImportBatch, ImportRow
 from app.db.models.service import Service
@@ -103,6 +104,9 @@ _FIELD_ALIASES: dict[str, tuple[str, ...]] = {
     ),
     "gender": ("gender", "sex", "пол", "pohlavi"),
     "language": ("language", "locale", "язык", "jazyk"),
+    # "Comment" is guessed for the visit when the file has visits, else for the client (suggest_mapping)
+    "client_note": ("client note", "client comment", "note", "notes", "comment", "comments", "заметка",
+                    "комментарий", "poznamka", "komentar", "komentarz", "uwagi", "notiz", "kommentar"),
     "visit_date": (
         "visit date",
         "date",
@@ -126,6 +130,8 @@ _FIELD_ALIASES: dict[str, tuple[str, ...]] = {
     ),
     "visit_duration": ("duration", "visit duration", "service duration", "length", "длительность",
                        "продолжительность", "delka", "doba trvani", "trvani", "czas trwania", "dauer"),
+    "visit_note": ("visit note", "visit comment", "appointment comment", "note", "notes", "comment", "comments",
+                   "заметка", "комментарий", "poznamka", "komentar", "komentarz", "uwagi", "notiz", "kommentar"),
 }
 _HEADER_SPACES = re.compile(r"\s+")
 _DAY_MONTH_ONLY = re.compile(r"\d{1,2}[-./]\d{1,2}[-./]?")
@@ -274,6 +280,10 @@ def suggest_mapping(
             if header is not None:
                 result[target] = header
                 break
+    # one comment column: the visit's in a visit history file, otherwise the client's
+    if result.get("client_note") is not None and result.get("client_note") == result.get("visit_note"):
+        has_visits = any(target.startswith("visit_") and target != "visit_note" for target in result)
+        result.pop("client_note" if has_visits else "visit_note")
     used = set(result.values())
     for field_id, label in field_labels.items():
         target = f"{FIELD_TARGET_PREFIX}{field_id}"
@@ -1052,6 +1062,9 @@ def parse_client_values(
     language = _parse_choice(raw_language, LANGUAGES, "language")
     if language:
         data["language"] = language
+    note = (_row_value(values, mapping, headers, "client_note") or "").strip()
+    if note:
+        data["note"] = note
     field_values = _parse_field_values(values, mapping, headers, fields or {})
     if field_values:
         data["fields"] = field_values
@@ -1234,7 +1247,7 @@ def parse_visit_values(
     has_any = any(
         _row_value(values, mapping, headers, target)
         for target in ("visit_date", "visit_service", "visit_specialist", "visit_price", "visit_status",
-                       "visit_payment_method", "visit_duration")
+                       "visit_payment_method", "visit_duration", "visit_note")
     )
     if not has_any:
         return None
@@ -1266,6 +1279,7 @@ def parse_visit_values(
         "status": status,
         "payment_method": payment_method,
         "price_from_file": price is not None,
+        "note": (_row_value(values, mapping, headers, "visit_note") or "").strip() or None,
     }
     if len(names) > 1:
         prices = [_parse_price(part) for part in _split_parts(price_text)]
@@ -1573,6 +1587,23 @@ def _create_client(
     return client
 
 
+def _save_client_note(db: Session, scope: ImportScope, user: User, client_id: int, body: Optional[str]) -> None:
+    """The file's comment as a note on the card, once: importing the same file again adds no copy.
+
+    Notes belong to a salon, so a solo specialist's import (no business) keeps none.
+    """
+    if not body or scope.business_id is None:
+        return
+    exists = (
+        db.query(ClientNote.id)
+        .filter(ClientNote.client_id == client_id, ClientNote.business_id == scope.business_id,
+                ClientNote.body == body)
+        .first()
+    )
+    if exists is None:
+        db.add(ClientNote(client_id=client_id, business_id=scope.business_id, author_id=user.id, body=body))
+
+
 def _save_field_values(db: Session, scope: ImportScope, client_id: int, values: Optional[dict[str, Any]]) -> None:
     """Values checked at preview; a field archived since then is skipped, a changed one checked again."""
     if not values or scope.business_id is None:
@@ -1772,6 +1803,7 @@ def _execute_row(
         )
     outcome.phone_keys, outcome.email_keys = _client_keys(client)
     _save_field_values(db, scope, client.id, client_data.get("fields"))
+    _save_client_note(db, scope, user, client.id, client_data.get("note"))
 
     visit_data = row.visit_data
     if visit_data and not row.visit_id:
@@ -1825,6 +1857,7 @@ def _execute_row(
             price=price,
             status=visit_data.get("status") or "completed",
             payment_method=visit_data.get("payment_method"),
+            note=visit_data.get("note"),
             created_at=utcnow(),
         )
         # history: the items are laid out as the file says, without clash or room checks

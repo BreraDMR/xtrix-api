@@ -11115,7 +11115,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "maxProperties": 67,
+            "maxProperties": 69,
             "title": "Mapping",
             "type": "object"
           }
@@ -11200,6 +11200,17 @@
               }
             ],
             "title": "Language"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
           },
           "phone": {
             "anyOf": [
@@ -11350,6 +11361,17 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
           },
           "payment_method": {
             "anyOf": [
