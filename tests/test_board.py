@@ -280,3 +280,14 @@ def test_a_board_file_from_before_priorities_opens_as_it_was(client, board):
     assert (card["title"], card["number"], card["topic"], card["priority"], card["created_by"]) == (
         "old", 7, "web", "medium", None)
     assert _history(client, h, card) == []
+
+
+def test_photos_come_only_to_people_signed_in(client, board):
+    h = _login(client)
+    assert client.get("/board/people", headers=h).json() == {"photos": {}}
+    folder = board / "board" / "photos"
+    folder.mkdir(parents=True)
+    (folder / "damir.jpg").write_bytes(b"jpeg")
+    (folder / "stranger.jpg").write_bytes(b"no")
+    assert client.get("/board/people", headers=h).json() == {"photos": {"damir": "data:image/jpeg;base64,anBlZw=="}}
+    assert client.get("/board/people").status_code == 401

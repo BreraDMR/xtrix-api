@@ -4,13 +4,14 @@ Cards sit in a SQLite file under files_dir (the backed-up volume), not in the sa
 the board is not part of the product and needs no migration. There is no delete on purpose -
 finished work stays in Done. With no passwords in env the whole board answers 404.
 """
+import base64
 import hmac
 import sqlite3
 from contextlib import contextmanager
 import datetime as dt
 from datetime import timedelta
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Literal, Optional, get_args
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -201,6 +202,11 @@ class BoardCommentList(BaseModel):
     comments: list[BoardComment]
 
 
+class BoardPeople(BaseModel):
+    # data URLs: an <img> cannot send the board token, and the faces are not for the public site or repo
+    photos: dict[Assignee, str]
+
+
 class BoardEvent(BaseModel):
     id: int
     author: Author
@@ -297,6 +303,14 @@ def board_login(request: Request, body: BoardLogin):
         settings.jwt_secret, algorithm=settings.jwt_algorithm,
     )
     return BoardSession(access_token=token, username=body.username)
+
+
+@router.get("/people", response_model=BoardPeople)
+def board_people(_: str = Depends(_board_user)):
+    folder = _db_path().parent / "photos"
+    found = {who: folder / f"{who}.jpg" for who in get_args(Assignee)}
+    return BoardPeople(photos={who: "data:image/jpeg;base64," + base64.b64encode(path.read_bytes()).decode()
+                               for who, path in found.items() if path.is_file()})
 
 
 @router.get("/tasks", response_model=BoardTaskList)

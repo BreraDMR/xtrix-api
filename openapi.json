@@ -1391,6 +1391,28 @@
         "title": "BoardLogin",
         "type": "object"
       },
+      "BoardPeople": {
+        "properties": {
+          "photos": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "damir",
+                "alex"
+              ]
+            },
+            "title": "Photos",
+            "type": "object"
+          }
+        },
+        "required": [
+          "photos"
+        ],
+        "title": "BoardPeople",
+        "type": "object"
+      },
       "BoardSession": {
         "properties": {
           "access_token": {
@@ -33859,6 +33881,32 @@
           }
         },
         "summary": "Board Login",
+        "tags": [
+          "board"
+        ]
+      }
+    },
+    "/board/people": {
+      "get": {
+        "operationId": "board_people_board_people_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardPeople"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Board People",
         "tags": [
           "board"
         ]
