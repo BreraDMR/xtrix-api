@@ -200,6 +200,9 @@ class ClientListLoyalty(BaseModel):
 class ClientListItemOut(ClientOut):
     # None when the user works outside a business (platform admin)
     loyalty: Optional[ClientListLoyalty] = None
+    # completed visits in this salon (a solo specialist: their own), as "came" in the segments (W42)
+    last_visit_at: Optional[UtcDatetime] = None
+    visits_count: int = 0
 
 
 class BasicMedicalInfo(BaseModel):

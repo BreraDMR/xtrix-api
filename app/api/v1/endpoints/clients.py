@@ -144,7 +144,8 @@ def create_client(
             db.commit()
     logger.info(f"Client created: id={result.id}")
     return result.model_dump() if hasattr(result, 'model_dump') else result
-ClientSortField = Literal["id", "full_name", "contact_phone", "contact_email", "gender", "birth_date", "created_at"]
+ClientSortField = Literal["id", "full_name", "contact_phone", "contact_email", "gender", "birth_date", "created_at",
+                          "last_visit_at", "visits_count"]
 
 
 def _with_attendance(db: Session, current_user: User, clients) -> list[ClientOut]:
@@ -352,6 +353,7 @@ def list_clients(
         sort_by=sort_by,
         sort_order=sort_order,
         search_contacts=search_contacts,
+        visit_scope=_visit_scope(db, current_user),
         pagination=pagination,
         include_deleted=include_deleted,
         include_archived=include_archived,
@@ -365,6 +367,10 @@ def list_clients(
         summaries = list_summaries(db, [item["id"] for item in items], business_id)
         for item in items:
             item["loyalty"] = summaries[item["id"]]
+    from app.api.core import client_visit_stats
+    came = client_visit_stats.for_clients(db, [item["id"] for item in items], *_visit_scope(db, current_user))
+    for item in items:
+        item["last_visit_at"], item["visits_count"] = came.get(item["id"], (None, 0))
     return PaginatedResponse.create(
         items=items,
         total=total,
@@ -546,6 +552,13 @@ def update_client(
     )
     logger.info(f"Client updated successfully: id={result.id}")
     return result.model_dump() if hasattr(result, 'model_dump') else result
+def _visit_scope(db: Session, current_user: User) -> tuple[Optional[int], Optional[int]]:
+    """Whose completed visits the list counts (W42): the salon's, or a solo specialist's own."""
+    from app.api.core.permissions import get_user_business_id
+    business_id = get_user_business_id(current_user, db)
+    return (business_id, None) if business_id else (None, current_user.id)
+
+
 _CONTACT_SORTS = {"contact_phone", "contact_email"}
 
 
@@ -570,6 +583,7 @@ def _export_clients(db, current_user, phone, name, q, gender, sort_by, sort_orde
     clients, _total = crud_client.list_clients(
         db, **scope, phone=phone, name=name, search=q,
         gender=gender, sort_by=sort_by, sort_order=sort_order, search_contacts=search_contacts,
+        visit_scope=_visit_scope(db, current_user),
     )
     return clients
 @router.get("/export/csv", dependencies=[Depends(require_section("export"))])
