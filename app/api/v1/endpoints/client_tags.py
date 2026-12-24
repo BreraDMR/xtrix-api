@@ -2,7 +2,8 @@
 
 Everyone in the salon reads the list (counted over the clients they see). Tagging many clients needs the right to
 edit clients and only clients the user sees - any other id is 404 and nothing changes. Colours, rename and remove
-change the whole salon, so they are owner-level like the salon's client fields.
+change the whole salon, so they are owner-level like the salon's client fields - or a staff role's with "clients: edit"
+(W64; rename and remove not for staff limited to assigned clients).
 """
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -11,7 +12,7 @@ from app.api import deps
 from app.api.core import client_tags as tags_core
 from app.api.core.clock import utcnow
 from app.api.core.i18n import _
-from app.api.core.notification_access import notification_business_id
+from app.api.core.clients_section import clients_edit_business_id
 from app.api.core.permissions import can_edit_clients, get_accessible_client_ids, require_business_id
 from app.db.models.business import Business
 from app.db.models.client_tag import ClientTagColor
@@ -53,7 +54,7 @@ def set_color(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = clients_edit_business_id(db, current_user, locale)
     key = payload.name.casefold()
     row = tags_core.colors(db, business_id).get(key)
     if payload.color is None:
@@ -126,7 +127,7 @@ def rename_tag(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = clients_edit_business_id(db, current_user, locale, whole_salon=True)
     old, new = payload.name.casefold(), payload.new_name.casefold()
 
     def change(tags: list[str]) -> list[str]:
@@ -161,7 +162,7 @@ def remove_tag(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = clients_edit_business_id(db, current_user, locale, whole_salon=True)
     key = payload.name.casefold()
     changed = _rewrite(db, business_id, lambda tags: [tag for tag in tags if tag.casefold() != key])
     row = tags_core.colors(db, business_id).get(key)
