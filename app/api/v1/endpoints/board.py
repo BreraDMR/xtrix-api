@@ -1,4 +1,4 @@
-"""Internal task board for the two developers, behind its own logins.
+"""Internal task board for the two developers and the duty agent, behind its own logins.
 
 Cards sit in a SQLite file under files_dir (the backed-up volume), not in the salon database:
 the board is not part of the product and needs no migration. There is no delete on purpose -
@@ -24,7 +24,12 @@ from app.api.core.clock import utcnow
 
 Status = Literal["todo", "in_progress", "in_testing", "ready_to_release", "release", "done"]
 Assignee = Literal["damir", "alex"]
-# fixed list, the web keeps the labels: one topic per card
+# the duty agent signs its own moves and comments but owns no cards: it works on Damir's
+Author = Literal["damir", "alex", "dezhurny"]
+Priority = Literal["rush", "high", "medium", "low"]
+_DUTY = "dezhurny"
+_DUTY_STOPS_AT = ("release", "done")
+# fixed list, the web keeps the labels: one topic per card or none
 Topic = Literal["backend", "web", "app", "comms", "ai", "money", "legal", "infra", "business"]
 
 _AUDIENCE = "xtrix-board"
@@ -33,7 +38,8 @@ _bearer = HTTPBearer(auto_error=False)
 
 
 def _passwords() -> dict[str, str]:
-    return {"damir": settings.board_damir_password, "alex": settings.board_alex_password}
+    return {"damir": settings.board_damir_password, "alex": settings.board_alex_password,
+            _DUTY: settings.board_dezhurny_password}
 
 
 def _board_enabled() -> None:
@@ -50,6 +56,15 @@ def _db_path() -> Path:
     folder = Path(settings.files_dir) / "board"
     folder.mkdir(parents=True, exist_ok=True)
     return folder / "board.sqlite3"
+
+
+def _add_column(conn: sqlite3.Connection, name: str, kind: str) -> None:
+    try:
+        conn.execute(f"ALTER TABLE tasks ADD COLUMN {name} {kind}")
+    except sqlite3.OperationalError as error:
+        # two first requests at once: the other one has just added it
+        if "duplicate column" not in str(error):
+            raise
 
 
 @contextmanager
@@ -78,6 +93,22 @@ def _db():
             " created_at TEXT NOT NULL)"
         )
         conn.execute("CREATE INDEX IF NOT EXISTS comments_task ON comments (task_id, id)")
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS events ("
+            " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " task_id INTEGER NOT NULL REFERENCES tasks(id),"
+            " author TEXT NOT NULL,"
+            " created_at TEXT NOT NULL,"
+            " field TEXT NOT NULL,"
+            " old TEXT,"
+            " new TEXT)"
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS events_task ON events (task_id, id)")
+        # the file on prod is older than these two
+        known = {column["name"] for column in conn.execute("PRAGMA table_info(tasks)")}
+        for name, kind in (("priority", "TEXT NOT NULL DEFAULT 'medium'"), ("created_by", "TEXT")):
+            if name not in known:
+                _add_column(conn, name, kind)
         with conn:
             yield conn
     finally:
@@ -91,7 +122,7 @@ class BoardLogin(BaseModel):
 
 class BoardSession(BaseModel):
     access_token: str
-    username: Assignee
+    username: Author
 
 
 class BoardTask(BaseModel):
@@ -103,8 +134,11 @@ class BoardTask(BaseModel):
     assignee: Optional[Assignee]
     date: Optional[dt.date]
     status: Status
-    topic: Topic
+    topic: Optional[Topic]
+    priority: Priority
     position: int
+    # empty on the cards that came with the first upload
+    created_by: Optional[Author]
     comments_count: int = 0
 
 
@@ -118,7 +152,8 @@ class BoardTaskCreate(BaseModel):
     assignee: Optional[Assignee] = None
     date: Optional[dt.date] = None
     status: Status = "todo"
-    topic: Topic
+    topic: Optional[Topic] = None
+    priority: Priority = "medium"
 
     @field_validator("title")
     @classmethod
@@ -135,7 +170,9 @@ class BoardTaskUpdate(BaseModel):
     assignee: Optional[Assignee] = None
     date: Optional[dt.date] = None
     status: Optional[Status] = None
+    # null takes the topic off
     topic: Optional[Topic] = None
+    priority: Optional[Priority] = None
     # index inside the (new) column; past the end means last
     position: Optional[int] = Field(None, ge=0)
 
@@ -146,23 +183,29 @@ class BoardTaskUpdate(BaseModel):
             raise ValueError("Title is required")
         return value.strip() if value else value
 
-    @field_validator("topic")
-    @classmethod
-    def _topic_stays(cls, value: Optional[str]) -> str:
-        if value is None:
-            raise ValueError("A card always has a topic")
-        return value
-
 
 class BoardComment(BaseModel):
     id: int
-    author: Assignee
+    author: Author
     body: str
     created_at: dt.datetime
 
 
 class BoardCommentList(BaseModel):
     comments: list[BoardComment]
+
+
+class BoardEvent(BaseModel):
+    id: int
+    author: Author
+    created_at: dt.datetime
+    field: Literal["created", "title", "details", "assignee", "date", "topic", "priority", "status"]
+    old: Optional[str]
+    new: Optional[str]
+
+
+class BoardHistory(BaseModel):
+    events: list[BoardEvent]
 
 
 class BoardCommentCreate(BaseModel):
@@ -199,7 +242,22 @@ _SELECT_TASKS = ("SELECT tasks.*, (SELECT COUNT(*) FROM comments WHERE comments.
 
 
 def _row(row: sqlite3.Row) -> BoardTask:
-    return BoardTask(**dict(row))
+    # no topic is an empty string in the file, the column was NOT NULL from the start
+    return BoardTask(**{**dict(row), "topic": row["topic"] or None})
+
+
+def _log(conn: sqlite3.Connection, task_id: int, author: str, field: str, old=None, new=None) -> None:
+    conn.execute("INSERT INTO events (task_id, author, created_at, field, old, new) VALUES (?, ?, ?, ?, ?, ?)",
+                 (task_id, author, dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), field, old, new))
+
+
+def _duty_may(user: str, *columns: Optional[str], assignee: Optional[str] = None) -> None:
+    if user != _DUTY:
+        return
+    if any(column in _DUTY_STOPS_AT for column in columns):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Release and Done are moved by Damir")
+    if assignee == "alex":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This card is Alex's, leave a comment instead")
 
 
 def _task(conn: sqlite3.Connection, task_id: int) -> sqlite3.Row:
@@ -241,33 +299,44 @@ def board_tasks(_: str = Depends(_board_user)):
 
 
 @router.post("/tasks", response_model=BoardTask, status_code=status.HTTP_201_CREATED)
-def board_add_task(body: BoardTaskCreate, _: str = Depends(_board_user)):
+def board_add_task(body: BoardTaskCreate, user: str = Depends(_board_user)):
+    _duty_may(user, body.status)
     with _db() as conn:
         conn.execute("UPDATE tasks SET position = position + 1 WHERE status = ?", (body.status,))
         cursor = conn.execute(
-            "INSERT INTO tasks (title, details, assignee, date, status, topic, position, number)"
-            " VALUES (?, ?, ?, ?, ?, ?, 0, (SELECT COALESCE(MAX(number), 0) + 1 FROM tasks))",
+            "INSERT INTO tasks (title, details, assignee, date, status, topic, priority, created_by, position, number)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, (SELECT COALESCE(MAX(number), 0) + 1 FROM tasks))",
             (body.title, body.details, body.assignee, body.date.isoformat() if body.date else None, body.status,
-             body.topic),
+             body.topic or "", body.priority, user),
         )
+        _log(conn, cursor.lastrowid, user, "created")
         row = _task(conn, cursor.lastrowid)
     return _row(row)
 
 
 @router.patch("/tasks/{task_id}", response_model=BoardTask)
-def board_update_task(task_id: int, body: BoardTaskUpdate, _: str = Depends(_board_user)):
+def board_update_task(task_id: int, body: BoardTaskUpdate, user: str = Depends(_board_user)):
     changes = body.model_dump(exclude_unset=True)
     with _db() as conn:
         current = _task(conn, task_id)
-        for field in ("title", "details", "assignee", "date", "topic"):
-            if field in changes:
-                value = changes[field]
-                if field in ("title", "details", "topic") and value is None:
-                    continue
-                if field == "date" and value is not None:
-                    value = value.isoformat()
-                conn.execute(f"UPDATE tasks SET {field} = ? WHERE id = ?", (value, task_id))
         target = changes.get("status") or current["status"]
+        _duty_may(user, current["status"], target, assignee=current["assignee"])
+        for field in ("title", "details", "assignee", "date", "topic", "priority"):
+            if field not in changes:
+                continue
+            value = changes[field]
+            if field in ("title", "details", "priority") and value is None:
+                continue
+            if field == "date" and value is not None:
+                value = value.isoformat()
+            if field == "topic":
+                value = value or ""
+            if value == current[field]:
+                continue
+            conn.execute(f"UPDATE tasks SET {field} = ? WHERE id = ?", (value, task_id))
+            # only the fact for the text: a password pasted by mistake must not live on in the log
+            told = (None, None) if field == "details" else (current[field] or None, value or None)
+            _log(conn, task_id, user, field, *told)
         if target != current["status"] or changes.get("position") is not None:
             old_column = _column_ids(conn, current["status"], task_id)
             new_column = old_column if target == current["status"] else _column_ids(conn, target, task_id)
@@ -276,6 +345,7 @@ def board_update_task(task_id: int, body: BoardTaskUpdate, _: str = Depends(_boa
             conn.execute("UPDATE tasks SET status = ? WHERE id = ?", (target, task_id))
             if target != current["status"]:
                 _renumber(conn, old_column)
+                _log(conn, task_id, user, "status", current["status"], target)
             _renumber(conn, new_column)
         row = _task(conn, task_id)
     return _row(row)
@@ -299,3 +369,12 @@ def board_add_comment(task_id: int, body: BoardCommentCreate, author: str = Depe
         cursor = conn.execute("INSERT INTO comments (task_id, author, body, created_at) VALUES (?, ?, ?, ?)",
                               (task_id, author, body.body, created_at))
     return BoardComment(id=cursor.lastrowid, author=author, body=body.body, created_at=created_at)
+
+
+@router.get("/tasks/{task_id}/history", response_model=BoardHistory)
+def board_task_history(task_id: int, _: str = Depends(_board_user)):
+    with _db() as conn:
+        _task(conn, task_id)
+        rows = conn.execute("SELECT id, author, created_at, field, old, new FROM events WHERE task_id = ? ORDER BY id",
+                            (task_id,)).fetchall()
+    return BoardHistory(events=[BoardEvent(**dict(r)) for r in rows])

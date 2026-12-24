@@ -1227,7 +1227,8 @@
           "author": {
             "enum": [
               "damir",
-              "alex"
+              "alex",
+              "dezhurny"
             ],
             "title": "Author",
             "type": "string"
@@ -1286,6 +1287,90 @@
         "title": "BoardCommentList",
         "type": "object"
       },
+      "BoardEvent": {
+        "properties": {
+          "author": {
+            "enum": [
+              "damir",
+              "alex",
+              "dezhurny"
+            ],
+            "title": "Author",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "field": {
+            "enum": [
+              "created",
+              "title",
+              "details",
+              "assignee",
+              "date",
+              "topic",
+              "priority",
+              "status"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "new": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New"
+          },
+          "old": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old"
+          }
+        },
+        "required": [
+          "id",
+          "author",
+          "created_at",
+          "field",
+          "old",
+          "new"
+        ],
+        "title": "BoardEvent",
+        "type": "object"
+      },
+      "BoardHistory": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/BoardEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "title": "BoardHistory",
+        "type": "object"
+      },
       "BoardLogin": {
         "properties": {
           "password": {
@@ -1315,7 +1400,8 @@
           "username": {
             "enum": [
               "damir",
-              "alex"
+              "alex",
+              "dezhurny"
             ],
             "title": "Username",
             "type": "string"
@@ -1350,6 +1436,22 @@
             "title": "Comments Count",
             "type": "integer"
           },
+          "created_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "damir",
+                  "alex",
+                  "dezhurny"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
           "date": {
             "anyOf": [
               {
@@ -1378,6 +1480,16 @@
             "title": "Position",
             "type": "integer"
           },
+          "priority": {
+            "enum": [
+              "rush",
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Priority",
+            "type": "string"
+          },
           "status": {
             "enum": [
               "todo",
@@ -1395,19 +1507,26 @@
             "type": "string"
           },
           "topic": {
-            "enum": [
-              "backend",
-              "web",
-              "app",
-              "comms",
-              "ai",
-              "money",
-              "legal",
-              "infra",
-              "business"
+            "anyOf": [
+              {
+                "enum": [
+                  "backend",
+                  "web",
+                  "app",
+                  "comms",
+                  "ai",
+                  "money",
+                  "legal",
+                  "infra",
+                  "business"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Topic",
-            "type": "string"
+            "title": "Topic"
           }
         },
         "required": [
@@ -1419,7 +1538,9 @@
           "date",
           "status",
           "topic",
-          "position"
+          "priority",
+          "position",
+          "created_by"
         ],
         "title": "BoardTask",
         "type": "object"
@@ -1459,6 +1580,17 @@
             "title": "Details",
             "type": "string"
           },
+          "priority": {
+            "default": "medium",
+            "enum": [
+              "rush",
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Priority",
+            "type": "string"
+          },
           "status": {
             "default": "todo",
             "enum": [
@@ -1479,24 +1611,30 @@
             "type": "string"
           },
           "topic": {
-            "enum": [
-              "backend",
-              "web",
-              "app",
-              "comms",
-              "ai",
-              "money",
-              "legal",
-              "infra",
-              "business"
+            "anyOf": [
+              {
+                "enum": [
+                  "backend",
+                  "web",
+                  "app",
+                  "comms",
+                  "ai",
+                  "money",
+                  "legal",
+                  "infra",
+                  "business"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Topic",
-            "type": "string"
+            "title": "Topic"
           }
         },
         "required": [
-          "title",
-          "topic"
+          "title"
         ],
         "title": "BoardTaskCreate",
         "type": "object"
@@ -1569,6 +1707,23 @@
               }
             ],
             "title": "Position"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "enum": [
+                  "rush",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
           },
           "status": {
             "anyOf": [
@@ -33933,6 +34088,53 @@
           }
         ],
         "summary": "Board Add Comment",
+        "tags": [
+          "board"
+        ]
+      }
+    },
+    "/board/tasks/{task_id}/history": {
+      "get": {
+        "operationId": "board_task_history_board_tasks__task_id__history_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardHistory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Board Task History",
         "tags": [
           "board"
         ]
