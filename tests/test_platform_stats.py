@@ -5,6 +5,7 @@ from datetime import timedelta
 from app.api.core.clock import utcnow
 from app.db.models.ai_usage import AIUsage
 from app.db.models.notification_outbox import NotificationOutbox
+from app.db.models.subscription import Subscription
 from tests.tenant_world import build_tenant
 
 
@@ -26,6 +27,17 @@ def test_only_platform_admins_see_the_statistics(client, make_user, headers_for)
         assert client.get("/platform/stats", headers=headers_for(make_user(role))).status_code == 403
     assert client.get("/platform/stats").status_code == 401
     assert client.get("/platform/stats", headers=headers_for(make_user("admin"))).status_code == 200
+
+
+def test_a_platform_admin_needs_no_subscription_for_the_platform_pages(client, db, make_user, headers_for):
+    admin, owner = make_user("admin"), make_user("business_owner")
+    db.query(Subscription).filter(Subscription.user_id.in_([admin.id, owner.id])).delete()
+    db.commit()
+    assert client.get("/platform/stats", headers=headers_for(admin)).status_code == 200
+    assert client.get("/platform/invoices/unpaid", headers=headers_for(admin)).status_code == 200
+    # only these pages: salon data still asks for a subscription, and an owner gets nothing new
+    assert client.get("/visits/", headers=headers_for(admin)).status_code == 403
+    assert client.get("/platform/stats", headers=headers_for(owner)).status_code == 403
 
 
 def test_every_salon_with_its_load_for_the_period(client, db, make_user, headers_for):

@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     # internal task board at /board: its two logins; both empty = the board answers 404
     board_damir_password: str = Field("")
     board_alex_password: str = Field("")
+    board_dezhurny_password: str = Field("")
     stripe_api_key: str = Field("")
     stripe_webhook_secret: str = Field("")
     # Environments that share one Stripe account tell their objects apart by metadata.env.
