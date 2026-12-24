@@ -46,9 +46,10 @@ def test_existing_salons_keep_every_feature_on(client, ab):
     states = _states(client, a["headers"]).values()
     # group classes: off for everyone by decision 09.12, existing group services stay;
     # auto_export (D10) is new and sends the salon's data out, so it waits for the owner;
-    # web_analytics (I5) is new and loads third-party trackers, so it waits too
+    # web_analytics (I5) is new and loads third-party trackers, so it waits too;
+    # channel_chain (C4) and the questionnaire link in reminders (W69) change what clients receive
     assert {item["key"] for item in states if not item["paid"] and not item["enabled"]} == {
-        "group_classes", "auto_export", "web_analytics", "channel_chain"}
+        "group_classes", "auto_export", "web_analytics", "channel_chain", "questionnaire_reminder"}
     # a paid feature (C10 ai_admin) is new, off until the salon buys it - nothing was taken away
     assert not any(item["enabled"] for item in states if item["paid"])
     assert client.get("/loyalty/program", headers=a["headers"]).status_code != 403

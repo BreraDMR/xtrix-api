@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session
 
 from app.api.core import booking_manage_access
 from app.api.core import campaign_service, channel_accounts, notification_push, telegram_bot, telegram_join
-from app.api.core import login_devices, spd_payment, subscription_cancel_mail, subscription_prices, visit_reviews
+from app.api.core import login_devices, questionnaire_reminder, spd_payment, subscription_cancel_mail
+from app.api.core import subscription_prices, visit_reviews
 from app.api.core.availability import salon_zone
 from app.api.core.config import settings
 from app.api.core.notification_transport import DeliveryResult, OutboundMessage, get_notification_transport
@@ -376,6 +377,9 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
         wording = _BANK_PAYMENT_EPC if bank.qr_format == "epc" else _BANK_PAYMENT
         body = f"{body.rstrip()}\n\n" + fill(wording[language], {
             "iban": bank.iban, "amount": f"{bank.amount} {bank.currency}", "vs": bank.variable_symbol})
+    questionnaire = questionnaire_reminder.questionnaire_link(db, visit) if row.kind == "booking_reminder" else None
+    if questionnaire:
+        body = f"{body.rstrip()}\n\n{questionnaire_reminder.line(language, questionnaire)}"
     opt_out = _visit_opt_out(db, row, visit)
     if opt_out:
         body = f"{body.rstrip()}\n\n{_OPT_OUT[language].replace('{team}', team).replace('{link}', opt_out)}"
@@ -394,7 +398,7 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
         from app.api.core import inbox
         data = {"whatsapp": {"kind": row.kind, "window_open": inbox.window_open(db, row.business_id, "whatsapp", row.recipient),
                              "values": {key: values[key] for key in WHATSAPP_VALUES}}}
-    html = _html(body, link, opt_out or "")
+    html = _html(body, link, opt_out or "", questionnaire or "")
     images: tuple = ()
     png = bank.qr_png() if bank is not None and row.channel == "email" else None
     if png:

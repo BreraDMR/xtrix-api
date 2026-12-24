@@ -37,6 +37,8 @@ REGISTRY: dict[str, Feature] = {f.key: f for f in (
     Feature("reviews", default=True),
     Feature("visit_series", default=True),
     Feature("resources", default=True),
+    # W69: the questionnaire link in visit reminders - off by default, it changes what real clients receive
+    Feature("questionnaire_reminder", default=False, requires=("questionnaires",)),
     # decision 09.12: beauty salons don't need them, so off until a salon asks
     Feature("group_classes", default=False),
     # C4: visit messages fall back to the salon's WhatsApp / SMS; the order is in the config
