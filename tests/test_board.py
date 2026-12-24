@@ -122,3 +122,45 @@ def test_cards_live_in_a_sqlite_file_under_files_dir(client, board):
     _add(client, h, "on disk")
     with sqlite3.connect(board / "board" / "board.sqlite3") as conn:
         assert conn.execute("select title from tasks").fetchall() == [("on disk",)]
+
+
+def test_a_card_keeps_its_number_wherever_it_moves(client, board):
+    h = _login(client)
+    first, second = _add(client, h, "one"), _add(client, h, "two")
+    assert (first["number"], second["number"]) == (1, 2)
+    moved = client.patch(f"/board/tasks/{first['id']}", json={"status": "done", "position": 0}, headers=h).json()
+    assert moved["number"] == 1
+    assert _add(client, h, "three")["number"] == 3
+
+
+def test_the_next_number_follows_the_largest_one(client, board):
+    h = _login(client)
+    _add(client, h, "seeded")
+    with sqlite3.connect(board / "board" / "board.sqlite3") as conn:
+        conn.execute("update tasks set number = 994")
+    assert _add(client, h, "next")["number"] == 995
+
+
+def test_comments_carry_the_signed_in_author_oldest_first(client, board):
+    damir, alex = _login(client), _login(client, "alex", "alex-secret-password-5678")
+    card = _add(client, damir, "talk")
+    r = client.post(f"/board/tasks/{card['id']}/comments", json={"body": "first", "author": "alex"}, headers=damir)
+    assert r.status_code == 201, r.text
+    assert r.json()["author"] == "damir" and r.json()["body"] == "first" and r.json()["created_at"]
+    client.post(f"/board/tasks/{card['id']}/comments", json={"body": "second"}, headers=alex)
+    comments = client.get(f"/board/tasks/{card['id']}/comments", headers=damir).json()["comments"]
+    assert [(c["author"], c["body"]) for c in comments] == [("damir", "first"), ("alex", "second")]
+    listed = client.get("/board/tasks", headers=damir).json()["tasks"]
+    assert listed[0]["comments_count"] == 2 and "comments" not in listed[0]
+
+
+def test_comments_cannot_be_edited_deleted_or_left_blank(client, board):
+    h = _login(client)
+    card = _add(client, h, "talk")
+    comment = client.post(f"/board/tasks/{card['id']}/comments", json={"body": "stays"}, headers=h).json()
+    path = f"/board/tasks/{card['id']}/comments"
+    assert client.post(path, json={"body": "  "}, headers=h).status_code == 422
+    assert client.delete(f"{path}/{comment['id']}", headers=h).status_code in (404, 405)
+    assert client.patch(f"{path}/{comment['id']}", json={"body": "x"}, headers=h).status_code in (404, 405)
+    assert client.post("/board/tasks/999/comments", json={"body": "x"}, headers=h).status_code == 404
+    assert client.get(path).status_code == 401
