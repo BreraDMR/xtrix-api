@@ -11,6 +11,7 @@ def board(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "files_dir", str(tmp_path))
     monkeypatch.setattr(settings, "board_damir_password", "damir-secret-password-1234")
     monkeypatch.setattr(settings, "board_alex_password", "alex-secret-password-5678")
+    monkeypatch.setattr(settings, "board_dezhurny_password", "duty-secret-password-9012")
     return tmp_path
 
 
@@ -35,6 +36,7 @@ def test_without_passwords_in_env_the_board_does_not_exist(client, tmp_path, mon
     monkeypatch.setattr(settings, "files_dir", str(tmp_path))
     monkeypatch.setattr(settings, "board_damir_password", "")
     monkeypatch.setattr(settings, "board_alex_password", "")
+    monkeypatch.setattr(settings, "board_dezhurny_password", "")
     assert client.post("/board/login", json={"username": "damir", "password": ""}).status_code == 404
     assert client.get("/board/tasks").status_code == 404
 
@@ -166,12 +168,108 @@ def test_comments_cannot_be_edited_deleted_or_left_blank(client, board):
     assert client.get(path).status_code == 401
 
 
-def test_a_card_has_exactly_one_topic_from_the_fixed_list(client, board):
+def _duty(client):
+    return _login(client, "dezhurny", "duty-secret-password-9012")
+
+
+def _history(client, h, card):
+    r = client.get(f"/board/tasks/{card['id']}/history", headers=h)
+    assert r.status_code == 200, r.text
+    return [(e["author"], e["field"], e["old"], e["new"]) for e in r.json()["events"]]
+
+
+def test_a_topic_comes_from_the_fixed_list_or_is_absent(client, board):
     h = _login(client)
     card = _add(client, h, "topic", topic="legal")
     assert card["topic"] == "legal"
-    assert client.post("/board/tasks", json={"title": "x"}, headers=h).status_code == 422
     assert client.post("/board/tasks", json={"title": "x", "topic": "music"}, headers=h).status_code == 422
-    r = client.patch(f"/board/tasks/{card['id']}", json={"topic": "infra"}, headers=h)
-    assert r.status_code == 200 and r.json()["topic"] == "infra"
-    assert client.patch(f"/board/tasks/{card['id']}", json={"topic": None}, headers=h).status_code == 422
+    r = client.post("/board/tasks", json={"title": "no topic"}, headers=h)
+    assert r.status_code == 201 and r.json()["topic"] is None
+    r = client.patch(f"/board/tasks/{card['id']}", json={"topic": None}, headers=h)
+    assert r.status_code == 200 and r.json()["topic"] is None
+    assert client.patch(f"/board/tasks/{card['id']}", json={"title": "same"}, headers=h).json()["topic"] is None
+
+
+def test_priority_is_medium_until_somebody_sets_it(client, board):
+    h = _login(client)
+    card = _add(client, h, "plain")
+    assert card["priority"] == "medium"
+    assert _add(client, h, "now", priority="rush")["priority"] == "rush"
+    assert client.patch(f"/board/tasks/{card['id']}", json={"priority": "low"}, headers=h).json()["priority"] == "low"
+    # null means "not sent" here, a card always has a priority
+    assert client.patch(f"/board/tasks/{card['id']}", json={"priority": None}, headers=h).json()["priority"] == "low"
+    assert client.post("/board/tasks", json={"title": "x", "priority": "asap"}, headers=h).status_code == 422
+
+
+def test_history_says_who_created_moved_and_changed_a_card(client, board):
+    damir, duty = _login(client), _duty(client)
+    card = _add(client, damir, "log", assignee="damir")
+    assert card["created_by"] == "damir"
+    client.patch(f"/board/tasks/{card['id']}", json={"status": "in_progress", "position": 0}, headers=duty)
+    client.patch(f"/board/tasks/{card['id']}", json={"priority": "rush", "title": "log"}, headers=damir)
+    assert _history(client, damir, card) == [
+        ("damir", "created", None, None),
+        ("dezhurny", "status", "todo", "in_progress"),
+        ("damir", "priority", "medium", "rush"),
+    ]
+
+
+def test_history_does_not_keep_the_old_text_of_a_card(client, board):
+    # somebody may paste a password and take it out again, the log must not bring it back
+    h = _login(client)
+    card = _add(client, h, "text", details="password: hunter2")
+    client.patch(f"/board/tasks/{card['id']}", json={"details": "clean"}, headers=h)
+    assert _history(client, h, card)[-1] == ("damir", "details", None, None)
+
+
+def test_a_reorder_inside_a_column_is_not_history(client, board):
+    h = _login(client)
+    card = _add(client, h, "a")
+    _add(client, h, "b")
+    client.patch(f"/board/tasks/{card['id']}", json={"position": 0}, headers=h)
+    assert len(_history(client, h, card)) == 1
+
+
+def test_history_needs_a_login_and_a_card(client, board):
+    h = _login(client)
+    card = _add(client, h, "a")
+    assert client.get(f"/board/tasks/{card['id']}/history").status_code == 401
+    assert client.get("/board/tasks/999/history", headers=h).status_code == 404
+
+
+def test_the_duty_login_stops_at_ready_to_release(client, board):
+    damir, duty = _login(client), _duty(client)
+    card = _add(client, damir, "work", assignee="damir")
+    for column in ("in_progress", "in_testing", "ready_to_release"):
+        assert client.patch(f"/board/tasks/{card['id']}", json={"status": column}, headers=duty).status_code == 200
+    for column in ("release", "done"):
+        assert client.patch(f"/board/tasks/{card['id']}", json={"status": column}, headers=duty).status_code == 403
+        assert client.post("/board/tasks", json={"title": "x", "status": column}, headers=duty).status_code == 403
+    assert client.patch(f"/board/tasks/{card['id']}", json={"status": "release"}, headers=damir).status_code == 200
+    # released is out of its hands, back included
+    assert client.patch(f"/board/tasks/{card['id']}", json={"status": "todo"}, headers=duty).status_code == 403
+
+
+def test_the_duty_login_leaves_alex_cards_alone_but_may_comment(client, board):
+    damir, duty = _login(client), _duty(client)
+    card = _add(client, damir, "for alex", assignee="alex")
+    assert client.patch(f"/board/tasks/{card['id']}", json={"status": "in_progress"}, headers=duty).status_code == 403
+    r = client.post(f"/board/tasks/{card['id']}/comments", json={"body": "found something"}, headers=duty)
+    assert r.status_code == 201 and r.json()["author"] == "dezhurny"
+    assert client.post("/board/tasks", json={"title": "x", "assignee": "dezhurny"}, headers=damir).status_code == 422
+
+
+def test_a_board_file_from_before_priorities_opens_as_it_was(client, board):
+    (board / "board").mkdir()
+    with sqlite3.connect(board / "board" / "board.sqlite3") as conn:
+        conn.execute(
+            "CREATE TABLE tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,"
+            " details TEXT NOT NULL DEFAULT '', assignee TEXT, date TEXT, status TEXT NOT NULL,"
+            " position INTEGER NOT NULL, number INTEGER NOT NULL UNIQUE, topic TEXT NOT NULL)")
+        conn.execute("INSERT INTO tasks (title, assignee, status, position, number, topic)"
+                     " VALUES ('old', 'alex', 'done', 0, 7, 'web')")
+    h = _login(client)
+    [card] = client.get("/board/tasks", headers=h).json()["tasks"]
+    assert (card["title"], card["number"], card["topic"], card["priority"], card["created_by"]) == (
+        "old", 7, "web", "medium", None)
+    assert _history(client, h, card) == []
