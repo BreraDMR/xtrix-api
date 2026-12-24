@@ -327,8 +327,18 @@ def list_employees(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    # a payroll role (W51) lists its employer's staff to pay them; managers as before
-    payroll_owner = None if can_manage_employees(current_user) else _payroll_owner_id(db, current_user, locale, "view")
+    # a payroll role (W51) lists its employer's staff to pay them; managers as before; a settings role (W56) lists
+    # them to keep their schedules - without their pay
+    payroll_owner, pay_hidden = None, False
+    if not can_manage_employees(current_user):
+        try:
+            payroll_owner = _payroll_owner_id(db, current_user, locale, "view")
+        except HTTPException:
+            from app.api.core.section_access import settings_owner_id
+            payroll_owner = settings_owner_id(db, current_user, "view")
+            if not payroll_owner:
+                raise
+            pay_hidden = True
     business_owner_ids = None  
     if current_user.role == "admin":
         admin_business_id = current_user.business_id if hasattr(current_user, 'business_id') else None
@@ -394,6 +404,9 @@ def list_employees(
                 "specialist_type": getattr(emp.employee_user, 'specialist_type', None),
                 "business_id": getattr(emp.employee_user, 'business_id', None),
             }
+        if pay_hidden:
+            emp_dict.update(permissions=None, commission_percentage=None, base_salary=None,
+                            base_salary_currency=None, base_salary_exact=None, notes=None)
         result.append(EmployeeOut(**emp_dict))
     return result
 @router.get("/me/salary/current", response_model=Optional[SalaryCalculationDetail],
