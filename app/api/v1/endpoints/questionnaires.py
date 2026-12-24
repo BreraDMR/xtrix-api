@@ -19,6 +19,7 @@ from app.db.models.service import Service
 from app.db.models.user import User
 from app.db.models.visit import Visit
 from app.schemas.questionnaire import (
+    QuestionnaireAvailabilityOut,
     QuestionnaireFieldList,
     QuestionnairePublish,
     QuestionnaireTemplateCreate,
@@ -247,6 +248,38 @@ def publish_questionnaire(
     )
 
 
+def _accessible_visit(db: Session, visit_id: int, current_user: User, locale: str) -> Visit:
+    visit = (
+        db.query(Visit)
+        .filter(Visit.id == visit_id, Visit.deleted_at.is_(None))
+        .first()
+    )
+    if not visit:
+        raise HTTPException(status_code=404, detail=_("visit_not_found", locale))
+    if not check_visit_access(db, current_user, visit):
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    return visit
+
+
+@visit_router.get(
+    "/{visit_id}/questionnaire-availability",
+    response_model=QuestionnaireAvailabilityOut,
+    summary="Whether a questionnaire link can be issued for the visit",
+)
+def questionnaire_availability(
+    visit_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(
+        deps.role_required("admin", "business_owner", "specialist", "employee")
+    ),
+    locale: str = Depends(deps.get_locale),
+):
+    # staff cannot list templates; this tells them only what the token call would decide
+    visit = _accessible_visit(db, visit_id, current_user, locale)
+    version = questionnaire_access.latest_version_for_service(db, visit.business_id, visit.service_id)
+    return QuestionnaireAvailabilityOut(available=version is not None, version=version.version if version else None)
+
+
 @visit_router.post(
     "/{visit_id}/questionnaire-token",
     response_model=QuestionnaireTokenOut,
@@ -260,15 +293,7 @@ def create_questionnaire_token(
     ),
     locale: str = Depends(deps.get_locale),
 ):
-    visit = (
-        db.query(Visit)
-        .filter(Visit.id == visit_id, Visit.deleted_at.is_(None))
-        .first()
-    )
-    if not visit:
-        raise HTTPException(status_code=404, detail=_("visit_not_found", locale))
-    if not check_visit_access(db, current_user, visit):
-        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    visit = _accessible_visit(db, visit_id, current_user, locale)
     issued = questionnaire_access.issue_visit_token(db, visit, current_user.id)
     if not issued:
         raise HTTPException(status_code=404, detail=_("questionnaire_not_available", locale))
