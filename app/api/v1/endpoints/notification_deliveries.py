@@ -14,7 +14,7 @@ from app.api.core import notification_events, notification_preferences, notifica
 from app.api.core.client_portal_email import KIND as CLIENT_PORTAL_KIND
 from app.api.core.clock import utcnow
 from app.api.core.i18n import _
-from app.api.core.notification_access import notification_business_id
+from app.api.core.notification_access import section_business_id
 from app.api.core.pagination import PaginatedResponse, PaginationParams, MAX_PAGE
 from app.db.models.notification_outbox import NotificationOutbox
 from app.db.models.user import User
@@ -63,7 +63,7 @@ def list_notification_deliveries(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "campaigns", "view")
     pagination = PaginationParams(page=page, per_page=per_page)
     # phone reminders go through the visitor's own app, not in the salon's name: not the salon's log
     query = db.query(NotificationOutbox).filter(
@@ -99,7 +99,7 @@ def retry_notification_delivery(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "campaigns", "edit")
     row = (
         db.query(NotificationOutbox)
         .filter(
