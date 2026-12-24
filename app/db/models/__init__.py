@@ -68,6 +68,7 @@ from app.db.models.salon_api import SalonApiKey, SalonWebhook, SalonWebhookDeliv
 from app.db.models.subscription_price_lock import SubscriptionPriceLock
 from app.db.models.visit_series import VisitSeries
 from app.db.models.calendar_feed import CalendarFeed
+from app.db.models.google_calendar import GoogleCalendarEvent, GoogleCalendarLink
 from app.db.models.telegram_link import (
     TelegramJoinRequest, TelegramLink, TelegramLinkToken, TelegramLoginCode, TelegramUpdate,
 )
