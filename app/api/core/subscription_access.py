@@ -124,6 +124,9 @@ def enforce_subscription_request_access(db: Session, user: User, request) -> Non
     # Keep sign-in, account security, and billing available without exposing CRM data.
     if path.startswith("/auth/google/") or path.startswith("/subscriptions") or path in {"/users/me", "/users/logout", "/users/logout-all", "/users/change-password"} or path.startswith("/users/2fa"):
         return
+    # a platform admin runs the service and has no salon or plan of their own
+    if user.role == "admin" and (path == "/platform" or path.startswith("/platform/")):
+        return
     state = get_subscription_access_state(db, user.id)
     if state["reason"] in {"no_subscription", "no_payer"}:
         # No workspace entitlement (for example, after firing) is a scope denial,
