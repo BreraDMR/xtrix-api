@@ -532,6 +532,11 @@ def update_client(
     if not check_client_access(db, current_user, client_id):
         logger.warning(f"Client update denied: user_id={current_user.id}, client_id={client_id}")
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    if contacts_hidden(db, current_user):
+        # the role got the card without phone and e-mail (I1); an edit form sends that empty list back,
+        # so whatever contacts come from this role are not theirs to change - keep the client's ones
+        payload = ClientUpdate.model_validate(
+            payload.model_dump(exclude_unset=True, exclude={"contacts", "contact_phone", "contact_email"}))
     from app.api.core.permissions import get_user_business_id
 
     business_id = get_user_business_id(current_user, db)
