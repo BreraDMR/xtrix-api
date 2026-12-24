@@ -211,7 +211,10 @@ def test_wiping_a_salon_removes_its_field_files(client, db, make_user, headers_f
     assert len(_stored(files_dir)) == 2
     assert client.post("/businesses/me/deletion", json={"confirm_name": "Wfa Salon"},
                        headers=a["headers"]).status_code == 200
+    # the schedule only archives (W23); the files go when the owner asks for it in writing
     assert salon_exit.run(db, utcnow() + timedelta(days=91)) == 1
+    assert len(_stored(files_dir)) == 2
+    salon_exit.erase_now(db, a["business"]["id"], "Wfa Salon")
     left = _stored(files_dir)
     assert len(left) == 1 and f"/{b['business']['id']}/" in str(left[0])
     # the other salon still downloads its own

@@ -79,7 +79,7 @@ def test_an_answered_questionnaire_is_not_asked_again(client, db, salon):
     token = _link(_render(db, salon).text)
     db.commit()
     answered = client.post("/public/questionnaires/answers", headers={"X-Questionnaire-Token": token},
-                           json={"answers": ANSWERS})
+                           json={"health_consent": True, "answers": ANSWERS})
     assert answered.status_code == 200, answered.text
     assert "/questionnaire#token=" not in _render(db, salon).text
 
