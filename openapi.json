@@ -4215,6 +4215,14 @@
             "default": false,
             "title": "Required",
             "type": "boolean"
+          },
+          "visible_roles": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Visible Roles",
+            "type": "array"
           }
         },
         "required": [
@@ -4281,6 +4289,20 @@
           "required": {
             "title": "Required",
             "type": "boolean"
+          },
+          "visible_roles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible Roles"
           }
         },
         "required": [
@@ -4383,6 +4405,21 @@
               }
             ],
             "title": "Required"
+          },
+          "visible_roles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible Roles"
           }
         },
         "title": "ClientFieldUpdate",
