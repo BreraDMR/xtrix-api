@@ -3056,6 +3056,13 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Przed potwierdzeniem importu utwórz podgląd",
         "de": "Erstellen Sie vor der Bestätigung des Imports eine Vorschau",
     },
+    "import_currency_changed": {
+        "en": "The salon currency changed after the preview; build a new preview",
+        "ru": "Валюта салона изменилась после предпросмотра; постройте новый предпросмотр",
+        "cs": "Měna salonu se po náhledu změnila; vytvořte nový náhled",
+        "pl": "Waluta salonu zmieniła się po podglądzie; utwórz nowy podgląd",
+        "de": "Die Währung des Salons hat sich nach der Vorschau geändert; erstellen Sie eine neue Vorschau",
+    },
     "import_preview_outdated": {
         "en": "The file, mapping or duplicate policy changed; build a new preview",
         "ru": "Файл, сопоставление или политика дублей изменились; постройте новый предпросмотр",

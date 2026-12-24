@@ -118,6 +118,7 @@ class ImportBatchOut(BaseModel):
     suggested_mapping: dict[str, str] = Field(default_factory=dict)
     mapping_version: int
     preview_version: int
+    preview_currency: Optional[str] = Field(None, description="R27: the salon currency of the last preview")
     duplicate_policy: DuplicatePolicy
     row_count: int
     valid_count: int
