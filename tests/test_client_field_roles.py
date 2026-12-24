@@ -104,3 +104,18 @@ def test_staff_cannot_write_or_filter_by_a_hidden_field(client, salon):
     # the owner's value is untouched
     got = {v["field_id"]: v["value"] for v in client.get(f"/clients/{cid}/fields", headers=salon["h"]).json()}
     assert got[secret["id"]] == "psoriasis"
+
+
+def test_the_file_of_a_hidden_field_is_not_served(client, salon, tmp_path, monkeypatch):
+    from app.api.core.config import settings
+    monkeypatch.setattr(settings, "files_dir", str(tmp_path))
+    h, sh, cid = salon["h"], salon["sh"], salon["client"]["id"]
+    scan = _ok(client.post(BASE, json={"label": "Scan", "kind": "file", "visible_roles": ["admin"]}, headers=h))
+    path = f"/clients/{cid}/fields/{scan['id']}/file"
+    r = client.post(path, files={"file": ("scan.pdf", b"%PDF-1.4 scan", "application/pdf")}, headers=h)
+    assert r.status_code == 201, r.text
+    _role(client, salon, "master")
+    assert client.get(path, headers=sh).status_code == 404
+    assert client.delete(path, headers=sh).status_code == 404
+    assert client.post(path, files={"file": ("x.pdf", b"%PDF-1.4 x", "application/pdf")}, headers=sh).status_code == 404
+    assert client.get(path, headers=h).status_code == 200
