@@ -46,10 +46,24 @@ def section_writer(section: str):
         staff = get_staff_record(db, current_user)
         if staff is not None and getattr(staff, "role_ref", None):
             role = roles.resolve(db, staff.role_ref, staff_business_id(db, staff))
-            if role is not None and roles.allows(roles.normalize(dict(role.sections or {})), section, "edit"):
+            if role is not None and roles.allows(roles.normalize(dict(role.sections or {})), section, "edit") \
+                    and not (section == "money" and role.hide_amounts):
                 return current_user
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     return checker
+
+
+def money_business_id(db: Session, user: User, level: str) -> Optional[int]:
+    """The salon whose money a staff member keeps through their role (W53): "money" at `level` and amounts not
+    hidden. None for anyone else - the caller keeps its old rule."""
+    staff = get_staff_record(db, user)
+    if staff is None or not getattr(staff, "role_ref", None):
+        return None
+    business_id = staff_business_id(db, staff)
+    role = roles.resolve(db, staff.role_ref, business_id)
+    if role is None or role.hide_amounts or not roles.allows(roles.normalize(dict(role.sections or {})), "money", level):
+        return None
+    return business_id
 
 
 def contacts_hidden(db: Session, user: User) -> bool:
