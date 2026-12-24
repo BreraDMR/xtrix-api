@@ -268,7 +268,7 @@ def test_downgrade_refuses_to_lose_documents_or_pending_work(db, world, kind):
     db.commit(); db.close()
     with pytest.raises(DBAPIError, match='Financial archive data exists'):
         command.downgrade(Config('alembic.ini'), '0087_package_coverage')
-    assert db.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == '0168_client_preferred_channel'
+    assert db.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == '0169_noshow_rule_deposit'
     db.rollback()
 
 
