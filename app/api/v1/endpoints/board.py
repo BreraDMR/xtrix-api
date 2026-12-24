@@ -42,6 +42,12 @@ def _passwords() -> dict[str, str]:
             _DUTY: settings.board_dezhurny_password}
 
 
+def _password_mark(username: Optional[str]) -> str:
+    # goes into the token, so a changed password closes the sessions opened with the old one
+    password = _passwords().get(username) or ""
+    return hmac.new(settings.jwt_secret.encode(), f"board:{username}:{password}".encode(), "sha256").hexdigest()[:24]
+
+
 def _board_enabled() -> None:
     if not any(_passwords().values()):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not Found")
@@ -234,6 +240,8 @@ def _board_user(credentials: Optional[HTTPAuthorizationCredentials] = Depends(_b
     # a login whose password left env is closed at once, its old tokens too
     if payload.get("type") != "board" or not _passwords().get(username):
         raise unauthorized
+    if not hmac.compare_digest(str(payload.get("pwd")), _password_mark(username)):
+        raise unauthorized
     return username
 
 
@@ -285,7 +293,7 @@ def board_login(request: Request, body: BoardLogin):
     if not expected or not matches:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong login or password")
     token = jwt.encode(
-        {"sub": body.username, "type": "board", "aud": _AUDIENCE, "exp": utcnow() + timedelta(days=_TOKEN_DAYS)},
+        {"sub": body.username, "type": "board", "pwd": _password_mark(body.username), "aud": _AUDIENCE, "exp": utcnow() + timedelta(days=_TOKEN_DAYS)},
         settings.jwt_secret, algorithm=settings.jwt_algorithm,
     )
     return BoardSession(access_token=token, username=body.username)
