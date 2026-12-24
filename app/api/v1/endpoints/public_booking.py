@@ -34,7 +34,7 @@ from app.api.middleware.rate_limit import (
 from app.db.models.business import Business
 from app.db.models.public_booking import PublicBookingSettings
 from app.db.models.user import User
-from app.api.core import client_fields
+from app.api.core import client_fields, notification_preferences
 from app.api.core.web_analytics import public_analytics
 from app.api.core.booking_slots import first_free_day, free_slots, without_busy_resources
 from app.schemas.client_field import PublicClientFieldOut
@@ -73,6 +73,7 @@ def _settings_out(db: Session, settings: PublicBookingSettings) -> PublicBooking
     free_day = first_free_day(db, business) if has_service and has_schedule and business else None
     return PublicBookingSettingsOut(
         first_free_day=free_day,
+        guest_emails_on=notification_preferences.enabled_channel(db, settings.business_id) == "email",
         slug=settings.slug,
         is_enabled=settings.is_enabled,
         has_bookable_service=has_service,

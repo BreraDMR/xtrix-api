@@ -274,6 +274,13 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Wszystkie wizyty mają już walutę.",
         "de": "Alle Besuche haben bereits eine Währung.",
     },
+    "visit_client_fixed": {
+        "en": "The client of a booked visit can't be changed. Cancel this visit and book a new one.",
+        "ru": "Клиента в созданном визите сменить нельзя. Отмените этот визит и создайте новый.",
+        "cs": "Klienta u vytvořené návštěvy nelze změnit. Zrušte ji a vytvořte novou.",
+        "pl": "Nie można zmienić klienta w utworzonej wizycie. Odwołaj ją i utwórz nową.",
+        "de": "Der Kunde eines angelegten Termins kann nicht geändert werden. Sagen Sie ihn ab und legen Sie einen neuen an.",
+    },
     "visit_price_retry": {
         "en": "The visit is being updated. Please try again.",
         "ru": "Запись сейчас изменяется. Повторите попытку.",

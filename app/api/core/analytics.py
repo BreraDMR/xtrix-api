@@ -10,6 +10,7 @@ from app.db.models.client_business_relation import ClientBusinessRelation
 from app.api.core.clock import utcnow
 from app.api.core.money_slices import (
     as_float, average, currency_order, grouped_quotes, money_columns, money_slice, quote_cents, quote_currency,
+    received_cents,
     single_currency,
 )
 def get_visit_statistics(
@@ -279,7 +280,8 @@ def get_payment_statistics(
         filters.append(Visit.date_start >= date_from)
     if date_to:
         filters.append(Visit.date_start <= date_to)
-    methods = grouped_quotes(db, [func.coalesce(Visit.payment_method, 'unknown').label('method')], filters)
+    methods = grouped_quotes(db, [func.coalesce(Visit.payment_method, 'unknown').label('method')], filters,
+                             cents=received_cents)
     per_unit = {}
     for entry in methods:
         for value in entry['by_currency']:

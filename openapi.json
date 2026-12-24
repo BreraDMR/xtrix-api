@@ -20397,6 +20397,12 @@
       },
       "PublicBookingOut": {
         "properties": {
+          "confirmation_email": {
+            "default": false,
+            "description": "A confirmation e-mail to the guest is on its way",
+            "title": "Confirmation Email",
+            "type": "boolean"
+          },
           "currency": {
             "title": "Currency",
             "type": "string"
@@ -20540,6 +20546,12 @@
             ],
             "description": "First salon-local day in the next 14 days (within the booking horizon) when a guest could book some public service; null when the link would show no free time",
             "title": "First Free Day"
+          },
+          "guest_emails_on": {
+            "default": false,
+            "description": "Guests get a confirmation and a reminder by e-mail; off until the salon turns messages on",
+            "title": "Guest Emails On",
+            "type": "boolean"
           },
           "has_bookable_service": {
             "title": "Has Bookable Service",
@@ -32084,6 +32096,18 @@
       },
       "VisitUpdate": {
         "properties": {
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the visit's own client: another one is refused (409)",
+            "title": "Client Id"
+          },
           "date_end": {
             "anyOf": [
               {
@@ -32206,6 +32230,18 @@
               }
             ],
             "title": "Service Name"
+          },
+          "specialist_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The visit's new master; a multi-service visit changes its masters through items",
+            "title": "Specialist Id"
           },
           "status": {
             "anyOf": [
@@ -33484,6 +33520,12 @@
       },
       "WaitlistOfferAcceptOut": {
         "properties": {
+          "confirmation_email": {
+            "default": false,
+            "description": "A confirmation e-mail to the guest is on its way",
+            "title": "Confirmation Email",
+            "type": "boolean"
+          },
           "currency": {
             "title": "Currency",
             "type": "string"

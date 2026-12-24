@@ -173,6 +173,7 @@ def _queue(
     event_key: str,
     scheduled_at: Optional[datetime] = None,
     source: Optional[str] = None,
+    guest: Optional[tuple[str, str]] = None,
 ) -> None:
     channel = notification_preferences.enabled_channel(db, business.id)
     if client is None or channel is None:
@@ -183,6 +184,11 @@ def _queue(
                                      scheduled_at=scheduled_at):
         return
     email = _contact_email(client)
+    payload = _payload(business, visit, client, source)
+    if not email and guest:
+        # booked with a phone the salon knows, on a card without an address: this one letter goes where the guest
+        # asked, under the name they typed - the card's own name is not theirs to learn
+        email, payload = guest[1], {**payload, "client_name": guest[0]}
     if email:
         enqueue_notification(
             db,
@@ -193,7 +199,7 @@ def _queue(
             channel=channel,
             recipient=email,
             language=client.language,
-            payload=_payload(business, visit, client, source),
+            payload=payload,
             scheduled_at=scheduled_at,
         )
     chat_id = _telegram_chat(db, business.id, client)
@@ -292,10 +298,10 @@ def _ensure_email_reminder(db: Session, business: Business, visit: Visit, client
 
 def queue_booking_created(
     db: Session, business: Business, visit: Visit, client: Optional[Client] = None,
-    *, source: Optional[str] = None,
+    *, source: Optional[str] = None, guest: Optional[tuple[str, str]] = None,
 ) -> None:
     client = client or visit.client
-    _queue(db, business, visit, client, KIND_CREATED, f"visit:{visit.id}:created", source=source)
+    _queue(db, business, visit, client, KIND_CREATED, f"visit:{visit.id}:created", source=source, guest=guest)
     ensure_reminder(db, business, visit, client)
 
 

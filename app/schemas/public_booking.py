@@ -76,6 +76,8 @@ class PublicBookingSettingsOut(BaseModel):
         description="First salon-local day in the next 14 days (within the booking horizon) when a guest "
         "could book some public service; null when the link would show no free time",
     )
+    guest_emails_on: bool = Field(
+        False, description="Guests get a confirmation and a reminder by e-mail; off until the salon turns messages on")
     deposit_type: Literal["none", "fixed", "percentage"] = "none"
     deposit_value: float = 0
     deposit_hold_minutes: int = 30
@@ -292,6 +294,7 @@ class PublicBookingOut(BaseModel):
         None,
         description="One-time management token for this booking; put it in a link fragment and never log it",
     )
+    confirmation_email: bool = Field(False, description="A confirmation e-mail to the guest is on its way")
 
 
 class PublicBankPaymentOut(BaseModel):

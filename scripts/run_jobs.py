@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.api.core import delivery_alerts, expo_receipts, finance_tasks, import_service, notification_jobs, notification_tasks, subscription_tasks  # noqa: E402
 from app.api.core import auto_export, morning_digest, released_slot_queue, salon_exit, visitor_proof_mail  # noqa: E402
-from app.api.core import channel_chain, salon_webhooks, subscription_prices  # noqa: E402
+from app.api.core import channel_chain, google_calendar, salon_webhooks, subscription_prices  # noqa: E402
 from app.api.core.clock import utcnow  # noqa: E402
 from app.api.core.logger import logger  # noqa: E402
 
@@ -60,6 +60,8 @@ FREQUENT = {
     "channel_chain": channel_chain.run_scheduled,
     # R22: visit webhooks of the salons that set them up
     "salon_webhooks": salon_webhooks.run_scheduled,
+    # H3: masters' visits into their own Google Calendar; nothing to do without the OAuth client
+    "google_calendar": google_calendar.run_scheduled,
     # C10: chat messages waiting for the AI administrator, only in salons that have it
     "ai_admin": _ai_admin,
 }
