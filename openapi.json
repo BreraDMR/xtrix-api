@@ -30534,6 +30534,18 @@
             "title": "Specialist Id",
             "type": "integer"
           },
+          "specialist_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The visit's master (W41)",
+            "title": "Specialist Name"
+          },
           "status": {
             "anyOf": [
               {

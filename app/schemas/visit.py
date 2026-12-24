@@ -149,6 +149,8 @@ class VisitUpdate(InputModel):
 class VisitOut(VisitBase):
     loyalty_warning: Optional[str] = Field(None, description="Localized result warning; check bonus history before retrying")
     client_name: Optional[str] = Field(default=None, validation_alias=AliasChoices("client_name", AliasPath("client", "full_name")))
+    specialist_name: Optional[str] = Field(default=None, description="The visit's master (W41)",
+                                           validation_alias=AliasChoices("specialist_name", AliasPath("specialist", "full_name")))
     id: int
     created_at: UtcDatetime
     client_confirmed_at: Optional[UtcDatetime] = None
