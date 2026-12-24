@@ -88,6 +88,11 @@ class Settings(BaseSettings):
     google_service_account_json: str = Field("")
     google_client_id: str = Field("", description="Google Identity Services web client ID; empty disables Google login")
     google_webhook_token: str = Field("")
+    # H3: the OAuth client for writing masters' visits into their Google Calendar (scope calendar.app.created);
+    # empty client id or secret = the feature is off. The redirect URI is the web page that hands the code back.
+    google_calendar_client_id: str = Field("")
+    google_calendar_client_secret: SecretStr = SecretStr("")
+    google_calendar_redirect_uri: str = Field("")
     erl_webhook_token: str = Field("")
     smtp_host: str = Field("")
     smtp_port: int = Field(587)

@@ -1354,6 +1354,27 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Zwroty są chwilowo niedostępne",
         "de": "Erstattungen sind vorübergehend nicht verfügbar",
     },
+    "google_calendar_unavailable": {
+        "en": "Google Calendar is not available yet",
+        "ru": "Google Календарь пока недоступен",
+        "cs": "Kalendář Google zatím není k dispozici",
+        "pl": "Kalendarz Google nie jest jeszcze dostępny",
+        "de": "Google Kalender ist noch nicht verfügbar",
+    },
+    "google_calendar_state_invalid": {
+        "en": "The Google sign-in has expired or belongs to someone else; connect again",
+        "ru": "Вход в Google устарел или начат другим пользователем; подключите заново",
+        "cs": "Přihlášení ke Googlu vypršelo nebo patří někomu jinému; připojte se znovu",
+        "pl": "Logowanie do Google wygasło lub należy do kogoś innego; połącz ponownie",
+        "de": "Die Google-Anmeldung ist abgelaufen oder gehört jemand anderem; verbinden Sie erneut",
+    },
+    "google_calendar_connect_failed": {
+        "en": "Google did not let us connect the calendar; try again",
+        "ru": "Google не дал подключить календарь; попробуйте ещё раз",
+        "cs": "Google nepovolil připojit kalendář; zkuste to znovu",
+        "pl": "Google nie pozwolił połączyć kalendarza; spróbuj ponownie",
+        "de": "Google hat die Verbindung des Kalenders nicht erlaubt; versuchen Sie es erneut",
+    },
     "api_key_invalid": {
         "en": "Missing or revoked API key",
         "ru": "Нет ключа API или он отозван",
