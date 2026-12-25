@@ -65,3 +65,13 @@ def test_a_one_service_visit_without_items_still_counts(db, world):
     rows = by_service(get_service_and_specialist_analytics(db, business_id=w['business']['id']))
     assert rows[w['services'][1]['id']]['visit_count'] == 1
     assert Decimal(str(rows[w['services'][1]['id']]['total_revenue'])) == Decimal('250.00')
+
+
+def test_popular_services_count_every_service_of_a_visit(db, world):
+    from app.api.core.analytics import get_popular_services
+    w = world
+    visit(db, w, 900, [(0, Decimal('600')), (1, Decimal('300'))], datetime(2026, 10, 6, 9))
+    rows = {row['service_id']: row for row in get_popular_services(db, business_id=w['business']['id'])}
+    assert rows[w['services'][1]['id']]['visit_count'] == 1
+    assert Decimal(str(rows[w['services'][1]['id']]['total_revenue'])) == Decimal('300.00')
+    assert len(get_popular_services(db, business_id=w['business']['id'], limit=1)) == 1
