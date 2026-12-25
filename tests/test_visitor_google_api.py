@@ -127,3 +127,10 @@ def test_a_request_without_origin_is_refused_before_the_google_config_is_looked_
     monkeypatch.setattr(settings, "google_client_id", " ")
     response = client.post(BASE + "/login", json={"nonce": "vch_x", "credential": "x", "accepted_legal_versions": None})
     private(response, 403)
+
+
+def test_an_app_login_with_a_nonce_we_never_issued_is_401_even_with_google_off(client, monkeypatch):
+    monkeypatch.setattr(settings, "google_app_client_id_android", "")
+    monkeypatch.setattr(settings, "google_app_client_id_ios", "")
+    response = client.post(BASE + "/app/login", json={"nonce": "not-ours", "credential": "x"})
+    private(response, 401)
