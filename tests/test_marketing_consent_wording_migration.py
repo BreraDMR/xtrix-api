@@ -4,6 +4,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import inspect, text
 
+
 def test_upgrade_marks_the_old_wording_and_downgrade_keeps_the_consents(db, client, make_user, headers_for):
     headers = headers_for(make_user("business_owner"))
     business_id = client.post("/businesses/", json={"name": "Znění", "business_type": "salon"},

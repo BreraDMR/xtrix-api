@@ -456,6 +456,7 @@ def submit_booking(
             client_id=client.id,
             source="public_booking",
             source_ref=str(visit.id),
+            language=language,
         )
 
     claim.client_id = client.id
