@@ -102,6 +102,8 @@ README = """Xtrix - salon data export
 One CSV file per table. tables.json lists every table with its columns, their types and the number of rows.
 
 - Encoding: UTF-8 with a BOM (Excel opens it with the right letters), comma-separated, first row = column names.
+- Excel: where the list separator is a semicolon (Czech, Polish, German, Russian settings) a double click puts
+  every row into one column. Open the file through Data -> From Text/CSV and choose Comma as the delimiter.
 - Dates and times: ISO 8601 (2026-12-23T09:30:00), times in UTC unless a column says otherwise; the salon's
   own time zone is in businesses.csv (timezone).
 - Money and other decimals: a dot as the decimal separator, no thousands separator; the currency is in its own
@@ -118,7 +120,8 @@ Formát exportu (česky)
 ----------------------
 
 Jeden soubor CSV na tabulku; tables.json popisuje tabulky, sloupce, jejich typy a počet řádků.
-Kódování UTF-8 s BOM, oddělovač čárka, první řádek jsou názvy sloupců. Data a časy ve formátu ISO 8601, časy v UTC
+Kódování UTF-8 s BOM, oddělovač čárka, první řádek jsou názvy sloupců. V Excelu s českým nastavením (oddělovač
+seznamu středník) soubor neotvírejte dvojklikem, ale přes Data -> Z textu/CSV a jako oddělovač zvolte čárku. Data a časy ve formátu ISO 8601, časy v UTC
 (časové pásmo salonu je v businesses.csv). Desetinná tečka, měna ve vlastním sloupci. Seznamy a nastavení jako JSON
 v buňce. Prázdná buňka = bez hodnoty. Složka files/ obsahuje fotky prací a přílohy dotazníků, pokud jsou v exportu.
 Hesla, přihlašovací a jednorázové tokeny, tajemství dvoufázového ověření, fronty doručování a vlastní fakturace
