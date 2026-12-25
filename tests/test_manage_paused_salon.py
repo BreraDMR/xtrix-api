@@ -1,11 +1,19 @@
 """XT-1166: a guest's booking link of a paused salon speaks to the guest, keeps the booking and the salon's contacts."""
+import pytest
+
 from app.api.core.booking_manage_access import issue_token
+from app.api.core.config import settings
 from app.db.models.business import Business
 from app.db.models.visit import Visit
 from tests.tenant_world import build_tenant
-from tests.test_public_booking_paused import _expire, pilot  # noqa: F401 - the fixture
+from tests.test_public_booking_paused import _expire
 
 GUEST = "The salon isn't taking online changes right now"
+
+
+@pytest.fixture
+def pilot(monkeypatch):
+    monkeypatch.setattr(settings, "pilot_mode_enabled", True, raising=False)
 
 
 def _link(db, tenant):
