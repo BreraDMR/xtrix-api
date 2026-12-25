@@ -216,6 +216,7 @@ def create_visit(
         status=data.get("status") or "planned",
         payment_method=data.get("payment_method"),
         source="staff",
+        client_request_id=data.get("client_request_id"),
     )
     apply_chain(visit, lines, data["date_start"], db=db)
     try:

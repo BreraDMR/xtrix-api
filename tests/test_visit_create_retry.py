@@ -17,7 +17,7 @@ def test_a_repeated_create_returns_the_visit_already_made(client, db, salon):
     again = client.post('/visits/', headers=salon['headers'], json=_body(salon, 'crm-retry-0001'))
     assert again.status_code == 200, again.text
     assert again.json()['id'] == first['id']
-    assert db.query(Visit).filter(Visit.business_id == first['business_id']).count() == 1
+    assert db.query(Visit).filter(Visit.client_request_id == 'crm-retry-0001').count() == 1
 
 
 def test_another_key_is_another_visit(client, db, salon):
