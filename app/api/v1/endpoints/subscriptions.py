@@ -390,7 +390,8 @@ def get_usage_and_entitlements(
     crm_offer = get_offer_by_code(crm_subs[0].offer_code) if crm_subs and crm_subs[0].offer_code else None
     ai_offer = get_offer_by_code(ai_subs[0].offer_code) if ai_subs and ai_subs[0].offer_code else None
     crm_limit = crm_offer.entitlements.max_monthly_visits if crm_offer else None
-    if settings.pilot_mode_enabled and crm_subs and crm_subs[0].is_trial:
+    # XT-1171: a trial reports its own limits, the ones the trial banner and the pricing page promise
+    if crm_subs and crm_subs[0].is_trial:
         crm_limit = TRIAL_VISIT_LIMIT
     visits = count_monthly_visits(db, biz_id, period_str, usr_id)
     crm_code = crm_offer.code if crm_offer else None
@@ -404,7 +405,7 @@ def get_usage_and_entitlements(
         day_str=daily_period,
     )
     ai_limit = ai_offer.entitlements.daily_requests_limit if ai_offer else None
-    if settings.pilot_mode_enabled:
+    if settings.pilot_mode_enabled or (ai_limit is None and crm_subs and crm_subs[0].is_trial):
         ai_limit = get_subscription_access_state(db, current_user.id)["ai_daily_limit"]
     ai_code = ai_offer.code if ai_offer else None
     if settings.pilot_mode_enabled:
