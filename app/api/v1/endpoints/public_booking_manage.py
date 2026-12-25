@@ -176,8 +176,10 @@ def reschedule_managed_booking(
                                   User.archived_at.is_(None)).order_by(User.id).with_for_update().all())
     if len(staff) != len(master_ids):
         raise HTTPException(status_code=409, detail=_("booking_reschedule_unavailable", locale))
-    if not booking_service.snapshot_chain_is_free(db, visit.business, lines, new_start, exclude_visit_id=visit.id):
-        raise HTTPException(status_code=409, detail={"code": "slot_unavailable", "message": _("public_slot_unavailable", locale)})
+    # XT-1164: the guest hears why - too soon, too far ahead, outside the working hours or already booked
+    refusal = booking_service.snapshot_chain_refusal(db, visit.business, lines, new_start, exclude_visit_id=visit.id)
+    if refusal:
+        raise HTTPException(status_code=409, detail={"code": refusal, "message": _(refusal, locale)})
 
     previous_start = visit.date_start
     released = released_slots.visit_slots(visit)

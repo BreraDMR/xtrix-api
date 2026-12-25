@@ -56,7 +56,7 @@ def test_the_visitor_api_answers_with_the_reason_in_the_guests_language(client, 
     assert response.status_code == 409, response.text
     detail = response.json()['error']['detail']
     assert detail['code'] == 'booking_reschedule_outside_hours'
-    assert 'не работает' in detail['message']
+    assert 'не работает' in response.json()['error']['message']
     with Session(db.get_bind()) as observer:
         assert base.state(observer, w) == before
 

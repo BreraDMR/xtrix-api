@@ -176,13 +176,19 @@ def _chain_is_free(db: Session, business, services, staff_id: int, start) -> boo
     return snapshot_chain_is_free(db, business, lines, start)
 
 
-def snapshot_chain_is_free(db: Session, business, lines, start, exclude_visit_id=None) -> bool:
-    """Use the booked durations and buffers when moving an existing appointment.
+def snapshot_chain_refusal(db: Session, business, lines, start, exclude_visit_id=None) -> str | None:
+    """Why the booked chain can't move to ``start`` (None = it can), using the booked durations and buffers.
 
-    A group class may join the session already running at ``start`` (its seats are checked on write).
+    XT-1164: the guest is told which it is - too soon, too far ahead, outside the working hours (or the
+    master's time off) or already booked. A group class may join the session already running at ``start``
+    (its seats are checked on write).
     """
+    from app.api.core import availability
     session = group_key(lines[0], start) if len(lines) == 1 else None
     zone = salon_zone(business.timezone)
+    lead = max(0, business.booking_lead_time_minutes or 0)
+    if start < (availability.utcnow() + timedelta(minutes=lead)).replace(tzinfo=None):
+        return "booking_reschedule_too_soon"
     local_start = start.replace(tzinfo=timezone.utc).astimezone(zone)
     local_end = (
         start + timedelta(minutes=total_minutes(lines))
@@ -194,24 +200,34 @@ def snapshot_chain_is_free(db: Session, business, lines, start, exclude_visit_id
         business.booking_horizon_days,
     )
     if (first, last) != (local_start.date(), local_end.date()):
-        return False
+        return "booking_reschedule_too_far" if local_end.date() > last else "booking_reschedule_too_soon"
     schedules, exceptions, blocks, busy = crud_public_booking.availability_sources(
         db, sorted({line.specialist_id for line in lines}), first, last, business.timezone,
         exclude_visit_id=exclude_visit_id, ignore_group_key=session,
     )
     for line, (offset, _end) in zip(lines, layout(lines)):
-        if not chain_start_available(
+        check = dict(
             start=start + timedelta(minutes=offset),
             timings=[ChainTiming(line.duration_minutes, line.buffer_before_minutes, line.buffer_after_minutes)],
             timezone_name=business.timezone,
-            schedules=schedules, exceptions=exceptions, blocks=blocks, busy=busy,
+            schedules=schedules, exceptions=exceptions, blocks=blocks,
             staff_id=line.specialist_id,
             lead_time_minutes=business.booking_lead_time_minutes,
-        ):
-            return False
+        )
+        if not chain_start_available(busy=busy, **check):
+            # free once the other bookings are left out = it's the bookings; otherwise nobody works then
+            return ("booking_reschedule_slot_busy" if chain_start_available(busy={}, **check)
+                    else "booking_reschedule_outside_hours")
     from app.api.core import resources
-    return resources.check(db, spans_for(lines, start), exclude_visit_id=exclude_visit_id, lock=False,
-                           group_key=session)
+    if not resources.check(db, spans_for(lines, start), exclude_visit_id=exclude_visit_id, lock=False,
+                           group_key=session):
+        return "booking_reschedule_slot_busy"
+    return None
+
+
+def snapshot_chain_is_free(db: Session, business, lines, start, exclude_visit_id=None) -> bool:
+    """Use the booked durations and buffers when moving an existing appointment."""
+    return snapshot_chain_refusal(db, business, lines, start, exclude_visit_id=exclude_visit_id) is None
 
 
 def item_candidates(db: Session, business_id: int, services, staff_ids) -> list[list[int]]:
