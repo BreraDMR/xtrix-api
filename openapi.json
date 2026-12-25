@@ -4697,6 +4697,22 @@
               }
             ],
             "title": "Owner Id"
+          },
+          "preferred_channel": {
+            "anyOf": [
+              {
+                "enum": [
+                  "whatsapp",
+                  "sms"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Channel tried first for visit messages when the salon's chain offers it",
+            "title": "Preferred Channel"
           }
         },
         "required": [
@@ -5297,6 +5313,22 @@
             ],
             "title": "Owner Id"
           },
+          "preferred_channel": {
+            "anyOf": [
+              {
+                "enum": [
+                  "whatsapp",
+                  "sms"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Channel tried first for visit messages when the salon's chain offers it",
+            "title": "Preferred Channel"
+          },
           "visits_count": {
             "default": 0,
             "title": "Visits Count",
@@ -5734,6 +5766,22 @@
               }
             ],
             "title": "Owner Id"
+          },
+          "preferred_channel": {
+            "anyOf": [
+              {
+                "enum": [
+                  "whatsapp",
+                  "sms"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Channel tried first for visit messages when the salon's chain offers it",
+            "title": "Preferred Channel"
           }
         },
         "required": [
@@ -7355,6 +7403,21 @@
               }
             ],
             "title": "Location Lon"
+          },
+          "preferred_channel": {
+            "anyOf": [
+              {
+                "enum": [
+                  "whatsapp",
+                  "sms"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Channel"
           }
         },
         "title": "ClientUpdate",

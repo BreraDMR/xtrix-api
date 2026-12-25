@@ -195,3 +195,68 @@ def test_a_chain_message_leaves_only_through_the_salons_account(client, db, live
     db.commit()
     other = _rows(db, _visit(client, db, salon))
     assert other == {}  # nothing to chain to any more
+
+
+# C4: a client may prefer WhatsApp or SMS for visit messages (`clients.preferred_channel`). With the chain on,
+# such a client gets a visit message on the preferred channel first, then the rest of the chain, the e-mail last.
+# No preference, a channel the chain does not offer, or the chain off - everything as before.
+
+
+def _preferring_visit(client, db, salon, *, email="jana@seznam.cz", preferred=None):
+    phone = PHONE[:-1] + str(db.query(Visit).count())
+    payload = {"full_name": "Jana Nová", "contact_phone": phone, "contact_email": email,
+               **({"preferred_channel": preferred} if preferred else {})}
+    r = client.post("/clients/", json=payload, headers=salon["headers"])
+    assert r.status_code in (200, 201), r.text
+    assert r.json()["preferred_channel"] == preferred
+    start = utcnow() + timedelta(days=3, hours=db.query(Visit).count())
+    visit = Visit(business_id=salon["business_id"], client_id=r.json()["id"], specialist_id=salon["owner"].id,
+                  date_start=start, date_end=start + timedelta(hours=1), status="planned", price=500)
+    db.add(visit)
+    db.commit()
+    notification_events.queue_booking_created(db, db.get(Business, salon["business_id"]), visit,
+                                              db.get(Client, r.json()["id"]))
+    db.commit()
+    return visit
+
+
+def test_the_preference_is_kept_and_cleared_on_the_card(client, db, live, salon):
+    r = client.post("/clients/", json={"full_name": "Eva", "contact_phone": "+420777111222",
+                                       "preferred_channel": "sms"}, headers=salon["headers"])
+    assert r.status_code in (200, 201) and r.json()["preferred_channel"] == "sms"
+    cid = r.json()["id"]
+    r = client.put(f"/clients/{cid}", json={"preferred_channel": None}, headers=salon["headers"])
+    assert r.status_code == 200 and r.json()["preferred_channel"] is None
+    bad = client.put(f"/clients/{cid}", json={"preferred_channel": "pigeon"}, headers=salon["headers"])
+    assert bad.status_code == 422
+
+
+def test_a_preferred_channel_goes_first_then_the_chain_then_the_email(client, db, live, salon):
+    _account(client, db, salon, SMS)
+    _account(client, db, salon, WHATSAPP)
+    _chain(client, salon, ["whatsapp", "sms"])
+    visit = _preferring_visit(client, db, salon, preferred="sms")
+    rows = _rows(db, visit)
+    assert list(rows) == [":chain:sms"]
+    rows[":chain:sms"].status, rows[":chain:sms"].last_error = "failed", "provider_error"
+    db.commit()
+    assert _advance(db) == 1
+    whatsapp = _rows(db, visit)[":chain:whatsapp"]
+    whatsapp.status, whatsapp.last_error = "failed", "provider_error"
+    db.commit()
+    assert _advance(db) == 1
+    email = _rows(db, visit)[""]
+    assert email.channel == "email" and email.recipient == "jana@seznam.cz"
+    assert _advance(db) == 0
+
+
+def test_without_the_chain_the_preference_changes_nothing(client, db, live, salon):
+    _account(client, db, salon, SMS)
+    _chain(client, salon, ["sms"], enabled=False)
+    assert list(_rows(db, _preferring_visit(client, db, salon, preferred="sms"))) == [""]
+
+
+def test_a_channel_the_chain_does_not_offer_changes_nothing(client, db, live, salon):
+    _account(client, db, salon, SMS)
+    _chain(client, salon, ["sms"])
+    assert list(_rows(db, _preferring_visit(client, db, salon, preferred="whatsapp"))) == [""]
