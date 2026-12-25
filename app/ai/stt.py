@@ -104,7 +104,7 @@ def load_stt_config(env: Optional[Mapping[str, str]] = None) -> SttConfig:
     if provider not in STT_PROVIDERS:
         raise ValueError(f"STT_PROVIDER must be one of {', '.join(STT_PROVIDERS)}")
     environment = _get(env, "ENVIRONMENT", "development").lower()
-    slots = paid_only_in_production(_stt_slots(env), environment) if provider == "pool" else []
+    slots = paid_only_in_production(_stt_slots(env), environment, env) if provider == "pool" else []
     ai = AIConfig(
         provider=provider,
         environment=environment,

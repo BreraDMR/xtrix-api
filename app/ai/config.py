@@ -142,9 +142,10 @@ def _paid(env: Mapping[str, str], prefix: str, kind: str) -> bool:
             or _num(env, prefix + "PRICE_IN", 0.0) > 0 or _num(env, prefix + "PRICE_OUT", 0.0) > 0)
 
 
-def paid_only_in_production(slots: list, environment: str) -> list:
-    """XT-999: free models are for test data only, so production drops them (no AI rather than a free one)."""
-    if environment != "production":
+def paid_only_in_production(slots: list, environment: str, env: Optional[Mapping[str, str]] = None) -> list:
+    """XT-999: free models are for test data only, so production drops them (no AI rather than a free one).
+    Staging runs on production settings with test data only and says so with AI_FREE_MODELS_ALLOWED=true."""
+    if environment != "production" or _get(env or {}, "AI_FREE_MODELS_ALLOWED").lower() == "true":
         return slots
     dropped = [slot.name for slot in slots if not slot.paid]
     if dropped:
@@ -191,7 +192,7 @@ def load_ai_config(env: Optional[Mapping[str, str]] = None) -> AIConfig:
         raise ValueError(f"LLM_PROVIDER must be one of {', '.join(PROVIDERS)}")
     slots = _anthropic_slots(env) if provider == "anthropic" else _pool_slots(env) if provider == "pool" else []
     environment = _get(env, "ENVIRONMENT", "development").lower()
-    slots = paid_only_in_production(slots, environment)
+    slots = paid_only_in_production(slots, environment, env)
     return AIConfig(
         provider=provider,
         environment=environment,
