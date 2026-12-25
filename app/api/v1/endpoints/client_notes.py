@@ -66,6 +66,8 @@ def _profile_out(client_id: int, relation: ClientBusinessRelation | None) -> Cli
         preferences=relation.preferences if relation else None,
         online_booking_blocked=bool(relation and relation.online_booking_blocked_at),
         online_booking_blocked_at=relation.online_booking_blocked_at if relation else None,
+        deposit_required=bool(relation and relation.deposit_required_at),
+        deposit_required_at=relation.deposit_required_at if relation else None,
     )
 
 
@@ -158,6 +160,7 @@ def update_client_profile(
     relation = _relation(db, client_id, business_id)
     changes = payload.model_dump(exclude_unset=True)
     blocked = changes.pop("online_booking_blocked", None)
+    deposit = changes.pop("deposit_required", None)
     if relation is None:
         relation = ClientBusinessRelation(client_id=client_id, business_id=business_id)
         db.add(relation)
@@ -167,6 +170,10 @@ def update_client_profile(
         db.flush()
         attendance.set_online_booking_block(db, relation, blocked, actor=current_user,
                                             request_id=audit_service.request_id_for(request))
+    if deposit is not None:
+        db.flush()
+        attendance.set_deposit_requirement(db, relation, deposit, actor=current_user,
+                                           request_id=audit_service.request_id_for(request))
     db.commit()
     db.refresh(relation)
     return _profile_out(client_id, relation)

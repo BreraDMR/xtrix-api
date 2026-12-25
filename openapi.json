@@ -2350,6 +2350,14 @@
             "title": "Noshow Rule Block Online",
             "type": "boolean"
           },
+          "noshow_rule_deposit_percent": {
+            "default": 50,
+            "description": "R26: that deposit is at least this share of the price; a larger salon deposit stays",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Noshow Rule Deposit Percent",
+            "type": "integer"
+          },
           "noshow_rule_enabled": {
             "default": false,
             "description": "Apply the 'N no-shows within M months' rule",
@@ -2363,6 +2371,12 @@
             "minimum": 1.0,
             "title": "Noshow Rule Period Months",
             "type": "integer"
+          },
+          "noshow_rule_require_deposit": {
+            "default": false,
+            "description": "R26: also ask the client for a deposit when booking online (needs the salon's payment account)",
+            "title": "Noshow Rule Require Deposit",
+            "type": "boolean"
           },
           "noshow_rule_tag": {
             "default": "no-show",
@@ -2627,6 +2641,14 @@
             "title": "Noshow Rule Block Online",
             "type": "boolean"
           },
+          "noshow_rule_deposit_percent": {
+            "default": 50,
+            "description": "R26: that deposit is at least this share of the price; a larger salon deposit stays",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Noshow Rule Deposit Percent",
+            "type": "integer"
+          },
           "noshow_rule_enabled": {
             "default": false,
             "description": "Apply the 'N no-shows within M months' rule",
@@ -2640,6 +2662,12 @@
             "minimum": 1.0,
             "title": "Noshow Rule Period Months",
             "type": "integer"
+          },
+          "noshow_rule_require_deposit": {
+            "default": false,
+            "description": "R26: also ask the client for a deposit when booking online (needs the salon's payment account)",
+            "title": "Noshow Rule Require Deposit",
+            "type": "boolean"
           },
           "noshow_rule_tag": {
             "default": "no-show",
@@ -2996,6 +3024,19 @@
             ],
             "title": "Noshow Rule Block Online"
           },
+          "noshow_rule_deposit_percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Noshow Rule Deposit Percent"
+          },
           "noshow_rule_enabled": {
             "anyOf": [
               {
@@ -3019,6 +3060,17 @@
               }
             ],
             "title": "Noshow Rule Period Months"
+          },
+          "noshow_rule_require_deposit": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Noshow Rule Require Deposit"
           },
           "noshow_rule_tag": {
             "anyOf": [
@@ -6544,6 +6596,23 @@
             "title": "Client Id",
             "type": "integer"
           },
+          "deposit_required": {
+            "default": false,
+            "title": "Deposit Required",
+            "type": "boolean"
+          },
+          "deposit_required_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deposit Required At"
+          },
           "online_booking_blocked": {
             "default": false,
             "title": "Online Booking Blocked",
@@ -6589,6 +6658,18 @@
       "ClientProfileUpdate": {
         "additionalProperties": false,
         "properties": {
+          "deposit_required": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "R26: ask (true) or forgive (false) a deposit when this client books online here",
+            "title": "Deposit Required"
+          },
           "online_booking_blocked": {
             "anyOf": [
               {

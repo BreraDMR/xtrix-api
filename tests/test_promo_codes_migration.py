@@ -27,7 +27,7 @@ def test_promo_codes_roll_back_and_forth(db, client, make_user, headers_for):
         with pytest.raises(RuntimeError, match="promo code discounts"):
             command.downgrade(config, "0146_salon_plans")
         with db.get_bind().connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0168_client_preferred_channel"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0169_noshow_rule_deposit"
     finally:
         db.rollback()
         command.upgrade(config, "head")

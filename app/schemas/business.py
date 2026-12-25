@@ -41,7 +41,8 @@ def _rule_tag(v):
 
 
 NOSHOW_RULE_FIELDS = ("late_cancel_window_hours", "noshow_rule_enabled", "noshow_rule_threshold",
-                      "noshow_rule_period_months", "noshow_rule_tag", "noshow_rule_block_online")
+                      "noshow_rule_period_months", "noshow_rule_tag", "noshow_rule_block_online",
+                      "noshow_rule_require_deposit", "noshow_rule_deposit_percent")
 
 
 class BusinessBase(BaseModel):
@@ -68,6 +69,10 @@ class BusinessBase(BaseModel):
     noshow_rule_period_months: int = Field(default=6, ge=1, le=36, description="M: months to look back")
     noshow_rule_tag: str = Field(default="no-show", min_length=1, max_length=40, description="Tag added to the client")
     noshow_rule_block_online: bool = Field(default=False, description="Also stop the client's online booking")
+    noshow_rule_require_deposit: bool = Field(default=False,
+        description="R26: also ask the client for a deposit when booking online (needs the salon's payment account)")
+    noshow_rule_deposit_percent: int = Field(default=50, ge=1, le=100,
+        description="R26: that deposit is at least this share of the price; a larger salon deposit stays")
 
     @field_validator("timezone")
     @classmethod
@@ -111,6 +116,8 @@ class BusinessUpdate(InputModel):
     noshow_rule_period_months: Optional[int] = Field(None, ge=1, le=36)
     noshow_rule_tag: Optional[str] = Field(None, min_length=1, max_length=40)
     noshow_rule_block_online: Optional[bool] = None
+    noshow_rule_require_deposit: Optional[bool] = None
+    noshow_rule_deposit_percent: Optional[int] = Field(None, ge=1, le=100)
     specialist_type: Optional[SpecialistType] = Field(None, description=SPECIALTY_DESCRIPTION + "; null clears it")
     share_clients: Optional[bool] = Field(None, description="Share client cards with the owner's other salons that share too")
     billing_name: Optional[str] = Field(None, max_length=255, description="Legal name on invoices; empty = the salon name")

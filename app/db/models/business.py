@@ -44,6 +44,9 @@ class Business(Base):
     noshow_rule_period_months = Column(Integer, nullable=False, default=6, server_default="6")
     noshow_rule_tag = Column(String(40), nullable=False, default="no-show", server_default="no-show")
     noshow_rule_block_online = Column(Boolean, nullable=False, default=False, server_default="false")
+    # R26: reaching the rule asks the client for a deposit of at least this share of the price when booking online
+    noshow_rule_require_deposit = Column(Boolean, nullable=False, default=False, server_default="false")
+    noshow_rule_deposit_percent = Column(Integer, nullable=False, default=50, server_default="50")
     # C10: the AI administrator in chats - suggest (the staff send) or auto; the paid feature ai_admin switches it on
     ai_admin_mode = Column(String(8), nullable=False, default='suggest', server_default='suggest')
     # R14: inbox messages translated between the master's and the client's language; off until turned on
