@@ -27,6 +27,14 @@ def current() -> dict[str, Optional[str]]:
     }
 
 
+def urls() -> dict[str, Optional[str]]:
+    """The page of every published text (XT-1195); none for a text that is not published."""
+    pages = {"terms": settings.legal_terms_url, "dpa": settings.legal_dpa_url,
+             "visitor_terms": settings.legal_visitor_terms_url}
+    versions = current()
+    return {document: (page.strip() or None) if versions[document] else None for document, page in pages.items()}
+
+
 def check(accepted: Optional[dict[str, str]], documents: tuple[str, ...]) -> dict[str, str]:
     """The versions this sign-up accepts; 422 when one of the published ones is missing or outdated."""
     published = current()
