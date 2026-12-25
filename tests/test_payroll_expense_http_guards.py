@@ -35,9 +35,9 @@ def payment(value):
 
 
 MESSAGES = {
-    'ru': 'Расход связан с завершённой выплатой зарплаты. Используйте отдельную финансовую корректировку.',
-    'cz': 'Výdaj je spojen s dokončenou výplatou mzdy. Použijte samostatnou finanční opravu.',
-    'en': 'This expense belongs to a completed salary payment. Use a separate financial correction.',
+    'ru': 'Расход связан с завершённой выплатой зарплаты. Отмените (сторнируйте) саму выплату в зарплате мастера.',
+    'cz': 'Výdaj je spojen s dokončenou výplatou mzdy. Stornujte samotnou výplatu ve mzdě mistra.',
+    'en': 'This expense belongs to a completed salary payment. Reverse the salary payment itself.',
 }
 
 

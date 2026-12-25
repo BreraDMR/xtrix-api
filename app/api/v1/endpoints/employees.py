@@ -22,6 +22,7 @@ from app.schemas.salary import (
     SalaryAdjustmentOut,
     SalaryPaymentCreate,
     SalaryPaymentUpdate,
+    SalaryPaymentReverse,
     SalaryPaymentOut
 )
 from app.api.core.clock import utcnow
@@ -736,7 +737,8 @@ _SALARY_MESSAGES = {
         'payroll_currency_required': 'Выберите валюту расчёта зарплаты.',
         'payroll_visit_review': 'Проверьте валюту и суммы завершённых визитов.',
         'payroll_legacy_review': 'Старые денежные данные требуют проверки перед изменением.',
-        'payroll_correction_required': 'Завершённые выплаты требуют отдельной финансовой корректировки.',
+        'payroll_correction_required': 'Завершённую выплату нельзя изменить: отмените её (сторно) и запишите правильную.',
+        'payroll_payment_not_completed': 'Отменить можно только завершённую выплату.',
         'payroll_payment_required': 'Для изменения оплаты создайте выплату через журнал платежей.',
         'payroll_period_overlap': 'Период пересекается с существующим расчётом зарплаты.',
         'payroll_accrued': 'Расчёт уже начислен — пересчитайте явно, он снова станет черновиком.',
@@ -762,7 +764,8 @@ _SALARY_MESSAGES = {
         'payroll_currency_required': 'Vyberte měnu výpočtu mzdy.',
         'payroll_visit_review': 'Zkontrolujte měnu a částky dokončených návštěv.',
         'payroll_legacy_review': 'Původní finanční údaje vyžadují kontrolu.',
-        'payroll_correction_required': 'Dokončená výplata vyžaduje samostatnou finanční opravu.',
+        'payroll_correction_required': 'Dokončenou výplatu nelze změnit: stornujte ji a zapište správnou.',
+        'payroll_payment_not_completed': 'Stornovat lze jen dokončenou výplatu.',
         'payroll_payment_required': 'Platbu zadejte do evidence výplat.',
         'payroll_period_overlap': 'Období se překrývá s existujícím výpočtem mzdy.',
         'payroll_accrued': 'Výpočet je už zaúčtovaný — přepočítejte výslovně, stane se znovu konceptem.',
@@ -788,7 +791,8 @@ _SALARY_MESSAGES = {
         'payroll_currency_required': 'Wybierz walutę wyliczenia wynagrodzenia.',
         'payroll_visit_review': 'Sprawdź walutę i kwoty zakończonych wizyt.',
         'payroll_legacy_review': 'Dawne dane finansowe wymagają sprawdzenia przed zmianą.',
-        'payroll_correction_required': 'Zakończone wypłaty wymagają osobnej korekty finansowej.',
+        'payroll_correction_required': 'Zakończonej wypłaty nie można zmienić: wycofaj ją (storno) i zapisz właściwą.',
+        'payroll_payment_not_completed': 'Wycofać można tylko zakończoną wypłatę.',
         'payroll_payment_required': 'Aby zmienić płatność, utwórz wypłatę w rejestrze płatności.',
         'payroll_period_overlap': 'Okres pokrywa się z istniejącym wyliczeniem wynagrodzenia.',
         'payroll_payment_exceeds_remaining': 'Kwota wypłaty przekracza pozostałe wynagrodzenie.',
@@ -810,7 +814,8 @@ _SALARY_MESSAGES = {
         'payroll_currency_required': 'Wählen Sie die Währung der Gehaltsberechnung.',
         'payroll_visit_review': 'Prüfen Sie Währung und Beträge der abgeschlossenen Besuche.',
         'payroll_legacy_review': 'Ältere Finanzdaten müssen vor einer Änderung geprüft werden.',
-        'payroll_correction_required': 'Abgeschlossene Auszahlungen erfordern eine separate finanzielle Korrektur.',
+        'payroll_correction_required': 'Eine abgeschlossene Auszahlung kann nicht geändert werden: stornieren Sie sie (Storno) und erfassen Sie die richtige.',
+        'payroll_payment_not_completed': 'Nur eine abgeschlossene Auszahlung kann storniert werden.',
         'payroll_payment_required': 'Um die Zahlung zu ändern, legen Sie eine Auszahlung im Zahlungsjournal an.',
         'payroll_period_overlap': 'Der Zeitraum überschneidet sich mit einer bestehenden Gehaltsberechnung.',
         'payroll_payment_exceeds_remaining': 'Der Auszahlungsbetrag übersteigt das verbleibende Gehalt.',
@@ -832,7 +837,8 @@ _SALARY_MESSAGES = {
         'payroll_currency_required': 'Choose a payroll currency.',
         'payroll_visit_review': 'Review currency and amounts of completed visits.',
         'payroll_legacy_review': 'Review legacy financial data before changing it.',
-        'payroll_correction_required': 'Completed payments require a separate financial correction.',
+        'payroll_correction_required': 'A completed payment cannot be changed: reverse it and record the right one.',
+        'payroll_payment_not_completed': 'Only a completed payment can be reversed.',
         'payroll_payment_required': 'Create a payment through the payment ledger.',
         'payroll_period_overlap': 'The period overlaps an existing payroll calculation.',
         'payroll_accrued': 'The calculation is accrued - recount it on purpose and it becomes a draft again.',
@@ -1206,6 +1212,31 @@ def update_salary_payment(
         raise HTTPException(status_code=404, detail=_("payment_not_found", locale))
     result = crud_salary.update_salary_payment(db=db, payment=payment, update=update)
     return result
+@router.post("/{employee_id}/salary/{salary_id}/payments/{payment_id}/reverse", response_model=SalaryPaymentOut,
+             summary="Reverse a completed salary payment (XT-1159)")
+@_salary_operation
+def reverse_salary_payment(
+    employee_id: int,
+    salary_id: int,
+    payment_id: int,
+    body: SalaryPaymentReverse,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    """The payment stays in the history as reversed with the reason, its expense is removed and the period
+    counts it as unpaid again, so the right payment can be recorded."""
+    owner_id = _payroll_owner_id(db, current_user, locale, "edit", employee_id)
+    employee = crud_employee.get_employee(db=db, employee_id=employee_id, business_owner_id=owner_id)
+    if not employee:
+        raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
+    salary = crud_salary.get_salary_calculation(db=db, salary_id=salary_id, employee_id=employee_id)
+    if not salary:
+        raise HTTPException(status_code=404, detail=_("salary_calculation_not_found", locale))
+    payment = crud_salary.get_salary_payment(db=db, payment_id=payment_id, salary_calculation_id=salary_id)
+    if not payment:
+        raise HTTPException(status_code=404, detail=_("payment_not_found", locale))
+    return crud_salary.reverse_salary_payment(db, payment, body.reason)
 @router.delete("/{employee_id}/salary/{salary_id}/payments/{payment_id}", summary="Delete salary payment")
 @_salary_operation
 def delete_salary_payment(

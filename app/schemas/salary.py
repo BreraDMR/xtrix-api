@@ -140,7 +140,19 @@ class SalaryPaymentUpdate(InputModel):
     payment_method: Optional[PaymentMethod] = None
     status: Optional[PaymentStatus] = None
     notes: Optional[LongText] = None
+class SalaryPaymentReverse(InputModel):
+    reason: str = Field(..., min_length=1, max_length=1000, description="Why the completed payment is reversed (XT-1159)")
+
+    @model_validator(mode='after')
+    def _reason_text(self):
+        self.reason = self.reason.strip()
+        if not self.reason:
+            raise ValueError('reason is required')
+        return self
+
+
 class SalaryPaymentOut(SalaryPaymentBase):
+    status: Literal['completed', 'pending', 'failed', 'reversed'] = 'completed'
     currency: Optional[str] = None
     amount_exact: Optional[Decimal] = None
     id: int
