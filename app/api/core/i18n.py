@@ -1,6 +1,21 @@
 from typing import Dict, Any
 SUPPORTED_LOCALES = ("en", "ru", "cs", "pl", "de")
 messages: Dict[str, Dict[str, str]] = {
+    # XT-1201: paid plan names and features as the web shows them (plan.<code>, plan.features.<code>)
+    "plan.admin_up_to_3_employees": {"en": "Business: up to 3 employees", "ru": "Бизнес: до 3 сотрудников", "cs": "Firma: až 3 zaměstnanci", "pl": "Firma: do 3 pracowników", "de": "Unternehmen: bis zu 3 Mitarbeiter"},
+    "plan.admin_up_to_7_employees": {"en": "Business: up to 7 employees", "ru": "Бизнес: до 7 сотрудников", "cs": "Firma: až 7 zaměstnanců", "pl": "Firma: do 7 pracowników", "de": "Unternehmen: bis zu 7 Mitarbeiter"},
+    "plan.admin_up_to_15_employees": {"en": "Business: up to 15 employees", "ru": "Бизнес: до 15 сотрудников", "cs": "Firma: až 15 zaměstnanců", "pl": "Firma: do 15 pracowników", "de": "Unternehmen: bis zu 15 Mitarbeiter"},
+    "plan.admin_unlimited_monthly": {"en": "Business: unlimited (monthly)", "ru": "Бизнес: без ограничений (помесячно)", "cs": "Firma: neomezeně (měsíčně)", "pl": "Firma: bez limitu (miesięcznie)", "de": "Unternehmen: unbegrenzt (monatlich)"},
+    "plan.admin_unlimited_yearly": {"en": "Business: unlimited (yearly)", "ru": "Бизнес: без ограничений (за год)", "cs": "Firma: neomezeně (ročně)", "pl": "Firma: bez limitu (rocznie)", "de": "Unternehmen: unbegrenzt (jährlich)"},
+    "plan.solo_basic": {"en": "Solo Basic", "ru": "Solo Basic", "cs": "Solo Basic", "pl": "Solo Basic", "de": "Solo Basic"},
+    "plan.solo_pro": {"en": "Solo Pro", "ru": "Solo Pro", "cs": "Solo Pro", "pl": "Solo Pro", "de": "Solo Pro"},
+    "plan.features.admin_up_to_3_employees": {"en": "Up to 3 employees, all features", "ru": "До 3 сотрудников, все функции", "cs": "Až 3 zaměstnanci, všechny funkce", "pl": "Do 3 pracowników, wszystkie funkcje", "de": "Bis zu 3 Mitarbeiter, alle Funktionen"},
+    "plan.features.admin_up_to_7_employees": {"en": "Up to 7 employees, all features", "ru": "До 7 сотрудников, все функции", "cs": "Až 7 zaměstnanců, všechny funkce", "pl": "Do 7 pracowników, wszystkie funkcje", "de": "Bis zu 7 Mitarbeiter, alle Funktionen"},
+    "plan.features.admin_up_to_15_employees": {"en": "Up to 15 employees, all features", "ru": "До 15 сотрудников, все функции", "cs": "Až 15 zaměstnanců, všechny funkce", "pl": "Do 15 pracowników, wszystkie funkcje", "de": "Bis zu 15 Mitarbeiter, alle Funktionen"},
+    "plan.features.admin_unlimited_monthly": {"en": "Unlimited employees, monthly billing, all features", "ru": "Без ограничений по сотрудникам, оплата помесячно, все функции", "cs": "Neomezeně zaměstnanců, měsíční platba, všechny funkce", "pl": "Bez limitu pracowników, płatność miesięczna, wszystkie funkcje", "de": "Unbegrenzt Mitarbeiter, monatliche Zahlung, alle Funktionen"},
+    "plan.features.admin_unlimited_yearly": {"en": "Unlimited employees, yearly billing with bonus months, all features", "ru": "Без ограничений по сотрудникам, оплата за год с бонусными месяцами, все функции", "cs": "Neomezeně zaměstnanců, roční platba s bonusovými měsíci, všechny funkce", "pl": "Bez limitu pracowników, płatność roczna z bonusowymi miesiącami, wszystkie funkcje", "de": "Unbegrenzt Mitarbeiter, jährliche Zahlung mit Bonusmonaten, alle Funktionen"},
+    "plan.features.solo_basic": {"en": "Schedule, online booking, clients", "ru": "Расписание, онлайн-запись, клиенты", "cs": "Rozvrh, online rezervace, klienti", "pl": "Grafik, rezerwacje online, klienci", "de": "Zeitplan, Online-Buchung, Kunden"},
+    "plan.features.solo_pro": {"en": "Everything in Basic + reminders, reports, marketing", "ru": "Всё из Basic + напоминания, отчёты, маркетинг", "cs": "Vše z Basic + připomínky, přehledy, marketing", "pl": "Wszystko z Basic + przypomnienia, raporty, marketing", "de": "Alles aus Basic + Erinnerungen, Berichte, Marketing"},
     "visit_price_currency_explicit_required": {
         "en": "The visit uses a different saved currency. Changing its services or staff requires an explicit new price and currency.",
         "ru": "У визита сохранена другая валюта. Для смены услуги или мастера нужно явно задать новую цену и валюту.",
@@ -3356,3 +3371,13 @@ def language_code(value: str | None, default: str = "en") -> str:
 def _(key: str, locale: str | None = None) -> str:
     loc = normalize_locale(locale)
     return messages.get(key, {}).get(loc, messages.get(key, {}).get("en", key))
+
+
+def plan_text(plan, locale: str | None = None) -> tuple[str, str]:
+    """A plan's name and features in the locale, as the web shows them; a plan without a translation
+    (a custom one) keeps what is stored."""
+    loc = normalize_locale(locale)
+    name = messages.get(f"plan.{plan.code}", {})
+    features = messages.get(f"plan.features.{plan.code}", {})
+    return (name.get(loc) or name.get("en") or plan.name,
+            features.get(loc) or features.get("en") or plan.features or "")

@@ -7,7 +7,7 @@ from decimal import Decimal
 from app.api.core import stripe_billing, stripe_checkout
 import stripe
 from app.api import deps
-from app.api.core.i18n import _
+from app.api.core.i18n import _, normalize_locale, plan_text
 from app.api.core.config import settings
 from app.api.core.logger import logger
 from app.api.crud import crud_subscription
@@ -158,7 +158,8 @@ def create_checkout_session(
             plan = crud_subscription.get_plan_by_code(db, OFFER_PLAN_CODES[offer.code])
             if not plan or not plan.is_active or plan.is_trial or Decimal(str(plan.price)) <= 0:
                 raise HTTPException(status_code=400, detail="Offer plan is not available")
-            payload = build_checkout_payload_for_offer(current_user, offer, settings.frontend_url, plan.id)
+            payload = build_checkout_payload_for_offer(current_user, offer, settings.frontend_url, plan.id,
+                                                      locale=normalize_locale(locale))
             return stripe_checkout.create_session(db, current_user, plan.id, payload)
 
         plan = crud_subscription.get_plan(db, plan_id)
@@ -174,10 +175,8 @@ def create_checkout_session(
             line_items=[{
                 "price_data": {
                     "currency": plan.currency.lower(),
-                    "product_data": {
-                        "name": plan.name,
-                        "description": plan.features or "",
-                    },
+                    # XT-1201: Checkout makes this product per session, so it can speak the payer's language
+                    "product_data": dict(zip(("name", "description"), plan_text(plan, locale))),
                     "unit_amount": int((amount * 100).quantize(Decimal("1"))),
                     "recurring": {
                         "interval": "month" if plan.period_days == 30 else "year" if plan.period_days >= 365 else "month",
@@ -186,6 +185,7 @@ def create_checkout_session(
                 "quantity": 1,
             }],
             mode="subscription",
+            locale=normalize_locale(locale),
             success_url=f"{settings.frontend_url}/subscription?success=true&session_id={{CHECKOUT_SESSION_ID}}",
             cancel_url=f"{settings.frontend_url}/subscription?canceled=true",
             metadata={"user_id": str(current_user.id), "plan_id": str(plan_id)},
@@ -694,7 +694,7 @@ def change_subscription_plan(
     if plan is None:
         raise HTTPException(status_code=404, detail=_("plan_not_found", locale))
     try:
-        return stripe_billing.change_plan(db, sub, plan)
+        return stripe_billing.change_plan(db, sub, plan, locale=locale)
     except stripe.StripeError:
         db.rollback()
         raise HTTPException(status_code=503, detail="Stripe is temporarily unavailable")
