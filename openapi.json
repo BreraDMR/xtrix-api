@@ -15437,6 +15437,18 @@
             "title": "Created At",
             "type": "string"
           },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Language the text was shown in; null where unknown",
+            "title": "Language"
+          },
           "source": {
             "title": "Source",
             "type": "string"
@@ -15463,6 +15475,18 @@
             ],
             "description": "Translation key of the consent text the client ticked",
             "title": "Wording"
+          },
+          "wording_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Version of that text; null where unknown",
+            "title": "Wording Version"
           }
         },
         "required": [
