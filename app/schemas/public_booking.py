@@ -330,6 +330,8 @@ class PublicBookingManageOut(BaseModel):
     telegram_available: bool = False
     # R5: online cancel and reschedule close this many hours before the visit; 0 - when it starts
     cancel_window_hours: int = 24
+    # XT-1166: false while the salon is read-only (its subscription just ran out) - no online changes then
+    changes_available: bool = True
     # R21: null when the salon gave no IBAN, nothing is left to pay or the currency has no QR payment
     bank_payment: Optional[PublicBankPaymentOut] = None
 

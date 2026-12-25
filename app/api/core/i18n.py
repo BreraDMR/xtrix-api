@@ -1544,6 +1544,13 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Anulowanej rezerwacji nie można przełożyć",
         "de": "Eine stornierte Buchung kann nicht verschoben werden",
     },
+    "booking_manage_salon_paused": {
+        "en": "The salon isn't taking online changes right now. To cancel or move your visit, contact the salon.",
+        "ru": "Салон сейчас не принимает изменения онлайн. Чтобы отменить или перенести визит, свяжитесь с салоном.",
+        "cs": "Salon teď nepřijímá změny online. Chcete-li návštěvu zrušit nebo přeložit, kontaktujte salon.",
+        "pl": "Salon nie przyjmuje teraz zmian online. Aby anulować lub przełożyć wizytę, skontaktuj się z salonem.",
+        "de": "Der Salon nimmt gerade keine Online-Änderungen an. Um den Termin abzusagen oder zu verschieben, wenden Sie sich an den Salon.",
+    },
     "booking_reschedule_too_soon": {
         "en": "This time is too soon for the salon; pick a later time",
         "ru": "Это время слишком близко, салон не успеет; выберите время попозже",
