@@ -10,7 +10,7 @@ from app.db.models.client_business_relation import ClientBusinessRelation
 from app.api.core.clock import utcnow
 from app.api.core.money_slices import (
     as_float, average, currency_order, grouped_quotes, money_columns, money_slice, quote_cents, quote_currency,
-    received_cents,
+    received_cents, service_quotes,
     single_currency,
 )
 def get_visit_statistics(
@@ -349,8 +349,8 @@ def get_popular_services(
         service_filters.append(Visit.date_start >= date_from)
     if date_to:
         service_filters.append(Visit.date_start <= date_to)
-    services = grouped_quotes(db, [Visit.service_id.label('service_id'), Service.name.label('service_name')],
-                              service_filters, joins=[(Service, Visit.service_id == Service.id)], limit=limit)
+    # XT-1163: every service of a visit counts, its price split by the services' own prices
+    services = service_quotes(db, service_filters, limit=limit)
     clean = single_currency([value for entry in services for value in entry['by_currency']])
     result = []
     for entry in services:

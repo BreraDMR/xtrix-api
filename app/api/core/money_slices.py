@@ -163,6 +163,71 @@ def grouped_quotes(db, keys, filters, joins=(), limit=None, cents=quote_cents):
         -entry['visits'], tuple((part is None, '' if part is None else part) for part in entry['key'])))
 
 
+def split_cents(total, weights) -> list:
+    """total integer cents split by weights (equal parts when they carry nothing); the parts add up exactly."""
+    total = int(total)
+    weights = [max(Decimal(str(w)), Decimal(0)) if w is not None else Decimal(0) for w in weights]
+    if not sum(weights):
+        weights = [Decimal(1)] * len(weights)
+    whole = sum(weights)
+    exact = [Decimal(total) * w / whole for w in weights]
+    parts = [int(value) for value in exact]   # total >= 0, so int() floors
+    for index in sorted(range(len(exact)), key=lambda i: (-(exact[i] - parts[i]), i))[:total - sum(parts)]:
+        parts[index] += 1
+    return parts
+
+
+def service_quotes(db, filters, limit=None):
+    """grouped_quotes per service, but a visit of several services (visit_items) counts once for each of them
+    and its price is split by the items' own prices (XT-1163). A visit without items counts for its service."""
+    from sqlalchemy.orm import aliased
+    from app.db.models.service import Service
+    from app.db.models.visit_item import VisitItem
+    currency = quote_currency()
+    service = aliased(Service)
+    query = select(Visit.id.label('visit_id'), Visit.client_id, Visit.price, currency.label('currency'),
+                   quote_cents(currency).label('cents'), VisitItem.price.label('item_price'),
+                   service.id.label('service_id'), service.name.label('service_name')).select_from(Visit).outerjoin(
+        VisitItem, VisitItem.visit_id == Visit.id).outerjoin(
+        service, service.id == func.coalesce(VisitItem.service_id, Visit.service_id)).where(*filters).order_by(
+        Visit.id, VisitItem.position)
+    with db.no_autoflush:
+        rows = db.execute(query).all()
+    visits = {}
+    for row in rows:
+        visits.setdefault(row.visit_id, []).append(row)
+    result = {}
+    for lines in visits.values():
+        head = lines[0]
+        shares = split_cents(head.cents, [line.item_price for line in lines]) if head.cents is not None else [None] * len(lines)
+        for line, share in zip(lines, shares):
+            if line.service_id is None:
+                continue
+            key = (line.service_id, line.service_name)
+            entry = result.setdefault(key, {'key': key, 'visits': set(), 'clients': set(), 'money': {}})
+            entry['visits'].add(line.visit_id); entry['clients'].add(line.client_id)
+            if head.price is None:
+                continue
+            bucket = entry['money'].setdefault(head.currency, {'count': 0, 'valid': 0, 'cents': 0, 'clients': set()})
+            bucket['count'] += 1; bucket['clients'].add(line.client_id)
+            if share is not None:
+                bucket['valid'] += 1; bucket['cents'] += share
+    out = []
+    for entry in result.values():
+        by_currency = []
+        for unit, bucket in entry['money'].items():
+            value = priced_slice(unit, bucket['count'], bucket['valid'], bucket['cents'] if bucket['valid'] else None)
+            if value is not None:
+                value['client_count'] = len(bucket['clients'])
+                by_currency.append(value)
+        by_currency.sort(key=lambda item: currency_order(item['currency']))
+        out.append({'key': entry['key'], 'visits': len(entry['visits']), 'clients': len(entry['clients']),
+                    'by_currency': by_currency})
+    out = sorted(out, key=lambda entry: (
+        -entry['visits'], tuple((part is None, '' if part is None else part) for part in entry['key'])))
+    return out[:limit] if limit else out
+
+
 def per_client(value: dict) -> Decimal | None:
     """Money of one slice divided by its distinct clients."""
     return average(value['amount'], value['client_count'])
