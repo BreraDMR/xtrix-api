@@ -90,17 +90,8 @@ def list_businesses(
         businesses = []
     return [BusinessOut.model_validate(b) for b in businesses]
 def _owned_salons(db: Session, current_user: User):
-    from app.db.models.business import Business
-    from sqlalchemy import or_, select
-    if current_user.role != "business_owner":
-        return []
-    from app.db.models.business_owner import BusinessOwner
-    co_owned = select(BusinessOwner.business_id).where(BusinessOwner.user_id == current_user.id)
-    return (db.query(Business)
-            .filter(Business.deleted_at.is_(None),
-                    or_(Business.owner_user_id == current_user.id, Business.id == current_user.business_id,
-                        Business.id.in_(co_owned)))
-            .order_by(Business.id).all())
+    from app.api.core.owned_salons import owned_salons
+    return owned_salons(db, current_user)
 
 
 @router.get("/mine", response_model=List[OwnedSalonOut], summary="Salons of the owner")

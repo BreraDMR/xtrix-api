@@ -32,6 +32,7 @@ from app.api.core.visit_sources import source_report
 from app.api.core import booking_funnel
 from app.schemas.analytics import (
     StaffLoadResponse,
+    SalonsSummaryResponse,
     BookingFunnelResponse,
     SourceReportResponse,
     VisitStatisticsResponse,
@@ -137,6 +138,28 @@ def get_staff_load(
     timezone_name = db.get(Business, business_id).timezone or "UTC"
     return StaffLoadResponse(date_from=date_from, date_to=date_to, timezone=timezone_name,
                              masters=staff_load(db, business_id, timezone_name, date_from, date_to))
+
+
+@router.get("/salons-summary", response_model=SalonsSummaryResponse,
+            summary="Visits, revenue and new clients of every salon of the owner")
+def get_salons_summary(
+    date_from: Optional[date] = Query(None, description="First day, in each salon's time zone; default 29 days ago"),
+    date_to: Optional[date] = Query(None, description="Last day (inclusive), at most 366 days after date_from"),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    """R25 (I2): the owner's (or co-owner's) salons side by side; staff see only their own salon's reports."""
+    from datetime import timedelta
+    from app.api.core.clock import utcnow
+    from app.api.core.owned_salons import salons_summary
+    if current_user.role != "business_owner":
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    date_to = date_to or utcnow().date()
+    date_from = date_from or date_to - timedelta(days=29)
+    if date_to < date_from or (date_to - date_from).days > 366:
+        raise HTTPException(status_code=422, detail=_("salons_summary_period", locale))
+    return SalonsSummaryResponse(**salons_summary(db, current_user, date_from, date_to))
 
 
 @router.get("/sources", response_model=SourceReportResponse,

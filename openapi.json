@@ -24895,6 +24895,24 @@
         "title": "SalaryPeriodOut",
         "type": "object"
       },
+      "SalonMoney": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "amount"
+        ],
+        "title": "SalonMoney",
+        "type": "object"
+      },
       "SalonOwnerAdd": {
         "properties": {
           "email": {
@@ -25290,6 +25308,131 @@
           "roles"
         ],
         "title": "SalonRolesOut",
+        "type": "object"
+      },
+      "SalonSummaryNumbers": {
+        "properties": {
+          "new_clients": {
+            "title": "New Clients",
+            "type": "integer"
+          },
+          "revenue": {
+            "items": {
+              "$ref": "#/components/schemas/SalonMoney"
+            },
+            "title": "Revenue",
+            "type": "array"
+          },
+          "visits": {
+            "$ref": "#/components/schemas/SalonVisitCounts"
+          }
+        },
+        "required": [
+          "visits",
+          "revenue",
+          "new_clients"
+        ],
+        "title": "SalonSummaryNumbers",
+        "type": "object"
+      },
+      "SalonSummaryRow": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "new_clients": {
+            "title": "New Clients",
+            "type": "integer"
+          },
+          "revenue": {
+            "items": {
+              "$ref": "#/components/schemas/SalonMoney"
+            },
+            "title": "Revenue",
+            "type": "array"
+          },
+          "visits": {
+            "$ref": "#/components/schemas/SalonVisitCounts"
+          }
+        },
+        "required": [
+          "visits",
+          "revenue",
+          "new_clients",
+          "id",
+          "name",
+          "active"
+        ],
+        "title": "SalonSummaryRow",
+        "type": "object"
+      },
+      "SalonVisitCounts": {
+        "properties": {
+          "cancelled": {
+            "title": "Cancelled",
+            "type": "integer"
+          },
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "no_show": {
+            "title": "No Show",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "completed",
+          "no_show",
+          "cancelled"
+        ],
+        "title": "SalonVisitCounts",
+        "type": "object"
+      },
+      "SalonsSummaryResponse": {
+        "properties": {
+          "date_from": {
+            "format": "date",
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "format": "date",
+            "title": "Date To",
+            "type": "string"
+          },
+          "salons": {
+            "items": {
+              "$ref": "#/components/schemas/SalonSummaryRow"
+            },
+            "title": "Salons",
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/SalonSummaryNumbers"
+          }
+        },
+        "required": [
+          "date_from",
+          "date_to",
+          "salons",
+          "totals"
+        ],
+        "title": "SalonsSummaryResponse",
         "type": "object"
       },
       "SandboxPaymentOutcomeIn": {
@@ -35704,6 +35847,99 @@
           }
         ],
         "summary": "Get Retention Metrics Endpoint",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/analytics/salons-summary": {
+      "get": {
+        "description": "R25 (I2): the owner's (or co-owner's) salons side by side; staff see only their own salon's reports.",
+        "operationId": "get_salons_summary_analytics_salons_summary_get",
+        "parameters": [
+          {
+            "description": "First day, in each salon's time zone; default 29 days ago",
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First day, in each salon's time zone; default 29 days ago",
+              "title": "Date From"
+            }
+          },
+          {
+            "description": "Last day (inclusive), at most 366 days after date_from",
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last day (inclusive), at most 366 days after date_from",
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonsSummaryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Visits, revenue and new clients of every salon of the owner",
         "tags": [
           "analytics"
         ]

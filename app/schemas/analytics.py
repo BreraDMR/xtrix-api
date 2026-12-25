@@ -363,6 +363,37 @@ class StaffLoadResponse(BaseModel):
     masters: list[StaffLoadMaster]
 
 
+class SalonVisitCounts(BaseModel):
+    total: int
+    completed: int
+    no_show: int
+    cancelled: int
+
+
+class SalonMoney(BaseModel):
+    currency: str
+    amount: Decimal
+
+
+class SalonSummaryNumbers(BaseModel):
+    visits: SalonVisitCounts
+    revenue: list[SalonMoney]
+    new_clients: int
+
+
+class SalonSummaryRow(SalonSummaryNumbers):
+    id: int
+    name: str
+    active: bool
+
+
+class SalonsSummaryResponse(BaseModel):
+    date_from: date
+    date_to: date
+    salons: list[SalonSummaryRow]
+    totals: SalonSummaryNumbers
+
+
 class FunnelCounts(BaseModel):
     opened: int = 0
     service: int = 0
