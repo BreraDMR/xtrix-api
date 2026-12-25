@@ -29,11 +29,12 @@ router = APIRouter(route_class=NoStoreRoute)
 
 
 def _google_origin(request: Request, locale: str) -> str:
-    if not settings.google_client_id.strip():
-        raise HTTPException(status_code=503, detail=_("visitor_google_unavailable", locale))
+    # where the call came from first, as the CRM login does: a cross-site call is 403 either way
     origin = request.headers.get("origin")
     if not visitor_google_login.is_allowed_origin(origin):
         raise HTTPException(status_code=403, detail=_("visitor_google_origin_invalid", locale))
+    if not settings.google_client_id.strip():
+        raise HTTPException(status_code=503, detail=_("visitor_google_unavailable", locale))
     return origin
 
 
@@ -111,6 +112,9 @@ def google_app_login(request: Request, body: VisitorGoogleLoginIn,
                      locale: str = Depends(deps.get_locale)) -> VisitorLoginOut:
     """The same login as the web one, with a token for the app's native client id and the app's nonce."""
     raw_nonce = body.nonce.get_secret_value()
+    if visitor_challenges._token_hash(raw_nonce) is None:
+        # not a nonce we could have issued: no need to ask Google, and no 503 when app sign-in is off
+        raise HTTPException(status_code=401, detail=_("visitor_google_invalid", locale))
     try:
         claims = visitor_google_credentials.verify_credential(body.credential.get_secret_value(), raw_nonce, app=True)
         result = visitor_google_login.login(db, raw_nonce, visitor_google_login.APP_ORIGIN, claims, app=True,
