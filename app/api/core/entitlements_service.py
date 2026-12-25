@@ -33,6 +33,7 @@ def build_checkout_payload_for_offer(
     offer: OfferOut,
     frontend_url: str,
     plan_id: int,
+    locale: str = "en",
 ) -> Dict[str, Any]:
     """Construct Stripe line items and metadata strictly from approved server offer.
 
@@ -49,7 +50,8 @@ def build_checkout_payload_for_offer(
                     "currency": offer.currency.lower(),
                     "product_data": {
                         "name": offer.name,
-                        "description": offer.description or f"{offer.product.upper()} Plan",
+                        # XT-1201: tier names are brand words; the fallback says the product, not English "Plan"
+                        "description": offer.description or f"Xtrix {offer.product.upper()}",
                     },
                     "unit_amount": amount_in_cents,
                     "recurring": {
@@ -60,6 +62,7 @@ def build_checkout_payload_for_offer(
             }
         ],
         mode="subscription",
+        locale=locale,
         success_url=f"{frontend_url}/subscription?success=true&session_id={{CHECKOUT_SESSION_ID}}",
         cancel_url=f"{frontend_url}/subscription?canceled=true",
         metadata={

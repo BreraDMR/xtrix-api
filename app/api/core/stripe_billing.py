@@ -224,7 +224,7 @@ def reactivate(db: Session, sub: Subscription, *, plan_id=None):
     return sub
 
 
-def change_plan(db: Session, sub: Subscription, plan: SubscriptionPlan):
+def change_plan(db: Session, sub: Subscription, plan: SubscriptionPlan, locale: str | None = None):
     """XT-1158: move a live card subscription to another paid plan on the same Stripe subscription.
 
     The new price is the payer's price for that plan (locked, R23); Stripe settles the difference on the next
@@ -248,7 +248,9 @@ def change_plan(db: Session, sub: Subscription, plan: SubscriptionPlan):
     items = ((remote.get("items") or {}).get("data") or [])
     if remote.get("status") != "active" or remote.get("cancel_at_period_end") or len(items) != 1 or not items[0].get("id"):
         raise HTTPException(409, "The Stripe subscription is not in a state to change its plan")
-    product = as_dict(stripe.Product.create(name=plan.name, metadata={"plan_id": str(plan.id), "env": env_tag()}))
+    from app.api.core.i18n import plan_text
+    # XT-1201: the invoice line reads the new product name in the payer's language
+    product = as_dict(stripe.Product.create(name=plan_text(plan, locale)[0], metadata={"plan_id": str(plan.id), "env": env_tag()}))
     interval = "year" if plan.period_days >= 365 else "month"
     metadata = {**(remote.get("metadata") or {}), "plan_id": str(plan.id)}
     remote = stripe.Subscription.modify(

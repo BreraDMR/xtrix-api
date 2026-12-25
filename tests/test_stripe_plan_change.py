@@ -7,6 +7,7 @@ import copy
 import pytest
 import stripe
 
+from app.api.core.i18n import plan_text
 from app.db.models.subscription_plan import SubscriptionPlan
 from app.db.models.subscription_price_lock import SubscriptionPriceLock
 from tests.test_stripe_billing import billing, stripe_sub  # noqa: F401 - fixture
@@ -46,7 +47,7 @@ def test_the_plan_changes_on_the_same_stripe_subscription(client, db, billing, l
     assert item["id"] == "si_test" and item["price_data"]["product"] == "prod_new"
     assert item["price_data"]["currency"] == new.currency.lower()
     assert item["price_data"]["unit_amount"] == int(round(float(new.price) * 100))
-    assert seen["metadata"]["plan_id"] == str(new.id) and live[0]["name"] == new.name
+    assert seen["metadata"]["plan_id"] == str(new.id) and live[0]["name"] == plan_text(new, "en")[0]
     sub = stripe_sub(db)
     assert sub.plan_id == new.id and sub.current_period_end == end and sub.status == "active"
     assert db.query(SubscriptionPriceLock).filter_by(user_id=billing["owner"].id, plan_id=new.id).count() == 1
