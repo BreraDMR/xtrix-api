@@ -44,7 +44,7 @@ def _allowed(db, raw, locked, original, new_start):
         original, now=fresh.checked_at,
         window_hours=booking_manage_policy.salon_window_hours(db, fresh.business_id))
     if new_start <= fresh.checked_at:
-        raise booking_manage_policy.BookingActionNotAllowed('public_slot_unavailable')
+        raise booking_manage_policy.BookingActionNotAllowed('booking_reschedule_too_soon')
     return fresh
 
 
@@ -80,19 +80,22 @@ def _queue_fresh_change(db, business, visit, person):
         targets._busy_or_raise(error)
 
 
-def _slot_free(db, business, locked, new_start, visit_id):
+def _ensure_slot_free(db, business, locked, new_start, visit_id):
     # Schedule and occupancy reads must not inherit the caller's stale identity map.
     with Session(bind=db.connection(), autoflush=False, join_transaction_mode='rollback_only') as reads:
         try:
-            return public_booking_service.snapshot_chain_is_free(
+            reason = public_booking_service.snapshot_chain_refusal(
                 reads, business, locked.lines, new_start, exclude_visit_id=visit_id)
         except OverflowError:
             raise booking_manage_policy.BookingActionNotAllowed('public_slot_unavailable') from None
+    if reason:
+        # XT-1164: say why - too soon, too far ahead, outside the working hours or already booked
+        raise booking_manage_policy.BookingActionNotAllowed(reason)
 
 
 def _destination_window(business, lines, start, now):
     if start < now + timedelta(minutes=max(0, business.booking_lead_time_minutes)):
-        raise booking_manage_policy.BookingActionNotAllowed('public_slot_unavailable')
+        raise booking_manage_policy.BookingActionNotAllowed('booking_reschedule_too_soon')
     zone = availability.salon_zone(business.timezone)
     first = start.replace(tzinfo=timezone.utc).astimezone(zone).date()
     last = (start + timedelta(minutes=total_minutes(lines))).replace(
@@ -100,7 +103,8 @@ def _destination_window(business, lines, start, now):
     allowed_first, allowed_last, _ = availability.booking_window(
         first, last, business.timezone, business.booking_horizon_days, now=now)
     if (first, last) != (allowed_first, allowed_last):
-        raise booking_manage_policy.BookingActionNotAllowed('public_slot_unavailable')
+        raise booking_manage_policy.BookingActionNotAllowed(
+            'booking_reschedule_too_far' if last > allowed_last else 'booking_reschedule_too_soon')
 
 
 def reschedule_visit(db: Session, raw_session: str | None, visit_id: int,
@@ -127,8 +131,7 @@ def reschedule_visit(db: Session, raw_session: str | None, visit_id: int,
             .where(Business.id == original.business_id)).one()
         business.booking_horizon_days = window.booking_horizon_days
         business.booking_lead_time_minutes = window.booking_lead_time_minutes
-        if not _slot_free(db, business, locked, new_start, visit_id):
-            raise booking_manage_policy.BookingActionNotAllowed('public_slot_unavailable')
+        _ensure_slot_free(db, business, locked, new_start, visit_id)
         _allowed(db, raw_session, locked, original, new_start)
         if any(line.group for line in locked.lines):
             # a group class moves through the salon or the booking link, which re-key the session
@@ -139,7 +142,7 @@ def reschedule_visit(db: Session, raw_session: str | None, visit_id: int,
         if not resources.check(db, spans_for(locked.lines, new_start),
                                masters=[line.specialist_id for line in locked.lines if line.specialist_id],
                                exclude_visit_id=visit_id):
-            raise booking_manage_policy.BookingActionNotAllowed('public_slot_unavailable')
+            raise booking_manage_policy.BookingActionNotAllowed('booking_reschedule_slot_busy')
         delta = new_start - original.date_start
         moved = _moved(locked, new_start)
         values = {'date_start': new_start, 'date_end': moved.signature[0][8]}
@@ -162,8 +165,7 @@ def reschedule_visit(db: Session, raw_session: str | None, visit_id: int,
         _queue_fresh_change(db, business, visit, person)
         db.flush([booking_event])
         _allowed(db, raw_session, moved, original, new_start)
-        if not _slot_free(db, business, locked, new_start, visit_id):
-            raise booking_manage_policy.BookingActionNotAllowed('public_slot_unavailable')
+        _ensure_slot_free(db, business, locked, new_start, visit_id)
         fresh = _allowed(db, raw_session, moved, original, new_start)
         _destination_window(business, locked.lines, new_start, fresh.checked_at)
         return result

@@ -86,7 +86,7 @@ def test_real_busy_slot_is_rejected_even_if_current_catalog_duration_would_fit(d
         date_start=w['new_start']+timedelta(minutes=50),date_end=w['new_start']+timedelta(minutes=80),status='planned')
     db.add(other);db.commit();before=base.state(db,w);db.rollback()
     with pytest.raises(BookingActionNotAllowed) as exc:move(db,w)
-    assert exc.value.reason=='public_slot_unavailable';db.rollback();assert base.state(db,w)==before
+    assert exc.value.reason=='booking_reschedule_slot_busy';db.rollback();assert base.state(db,w)==before
 
 
 def test_expiry_after_actual_update_requires_rollback(db,world):
@@ -196,7 +196,7 @@ def test_final_lead_time_uses_clock_after_queue(db,world):
     event.listen(db.get_bind(),'after_cursor_execute',after)
     try:
         with pytest.raises(BookingActionNotAllowed) as exc:move(db,w)
-        assert exc.value.reason=='public_slot_unavailable'
+        assert exc.value.reason=='booking_reschedule_too_soon'
     finally:event.remove(db.get_bind(),'after_cursor_execute',after)
     db.rollback();assert base.state(db,w)==before
 
@@ -209,7 +209,7 @@ def test_committed_schedule_change_overrides_cached_caller_hours(db,world):
         worker.execute(update(WorkSchedule).where(WorkSchedule.id==schedule.id).values(end_time=time(10)));worker.commit()
     assert schedule.end_time==time(23,59)
     with pytest.raises(BookingActionNotAllowed) as exc:move(db,w)
-    assert exc.value.reason=='public_slot_unavailable';db.rollback()
+    assert exc.value.reason=='booking_reschedule_outside_hours';db.rollback()
 
 
 def test_two_sessions_serialize_one_move_and_one_event(db,world):
