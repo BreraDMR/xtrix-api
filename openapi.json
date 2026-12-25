@@ -32246,6 +32246,20 @@
             "description": "planned|completed|cancelled|in_progress|no_show",
             "title": "Status"
           },
+          "tip_amount": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tip of the visit (XT-1173); hidden like the price",
+            "title": "Tip Amount"
+          },
           "used_products": {
             "anyOf": [
               {
