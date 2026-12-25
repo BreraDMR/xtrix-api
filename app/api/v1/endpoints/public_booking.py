@@ -5,11 +5,11 @@ and every lookup below it is scoped to that business.
 """
 from datetime import date, timedelta
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from app.api import deps
-from app.api.core import booking_manage_access, notification_worker
+from app.api.core import booking_funnel, booking_manage_access, notification_worker
 from app.api.core import public_booking_service as booking_service
 from app.api.core import service_payment_service as payments
 from app.api.core.availability import (
@@ -34,11 +34,13 @@ from app.api.middleware.rate_limit import (
 from app.db.models.business import Business
 from app.db.models.public_booking import PublicBookingSettings
 from app.db.models.user import User
-from app.api.core import client_fields
-from app.api.core.booking_slots import free_slots, without_busy_resources
+from app.api.core import client_fields, notification_preferences
+from app.api.core.web_analytics import public_analytics
+from app.api.core.booking_slots import first_free_day, free_slots, without_busy_resources
 from app.schemas.client_field import PublicClientFieldOut
 from app.schemas.public_booking import (
     PublicBookingCreate,
+    PublicFunnelStep,
     PublicBookingOut,
     PublicBookingSettingsOut,
     PublicBookingSettingsUpdate,
@@ -67,7 +69,11 @@ def _resolve_published(db: Session, slug: str, locale: str) -> tuple[PublicBooki
 
 def _settings_out(db: Session, settings: PublicBookingSettings) -> PublicBookingSettingsOut:
     has_service, has_schedule = crud_public_booking.public_booking_readiness(db, settings.business_id)
+    business = settings.business
+    free_day = first_free_day(db, business) if has_service and has_schedule and business else None
     return PublicBookingSettingsOut(
+        first_free_day=free_day,
+        guest_emails_on=notification_preferences.enabled_channel(db, settings.business_id) == "email",
         slug=settings.slug,
         is_enabled=settings.is_enabled,
         has_bookable_service=has_service,
@@ -96,7 +102,9 @@ def _public_business(db: Session, settings: PublicBookingSettings, business: Bus
         deposit_type=deposit_type or "none",
         deposit_value=float(settings.deposit_value or 0) if deposit_type != "none" else 0,
         deposit_hold_minutes=int(settings.deposit_hold_minutes or 30),
+        cancel_window_hours=business.cancel_window_hours if business.cancel_window_hours is not None else 24,
         fields=[PublicClientFieldOut.model_validate(field) for field in client_fields.booking_fields(db, business.id)],
+        analytics=public_analytics(db, business.id),
     )
 
 
@@ -134,7 +142,9 @@ def update_public_booking_settings(
     return _settings_out(db, updated)
 
 
-@router.get("/{slug}", response_model=PublicBusinessOut, summary="Published salon card")
+@router.get("/{slug}", response_model=PublicBusinessOut, summary="Published salon card",
+            responses={402: {"description": "The salon's subscription ran out. `detail.salon` keeps the name and "
+                                            "contacts this card shows anyway, so the guest can reach the salon."}})
 @limiter.limit(PUBLIC_BOOKING_READ_LIMIT)
 def get_public_business(
     request: Request,
@@ -142,7 +152,19 @@ def get_public_business(
     db: Session = Depends(deps.get_db),
     locale: str = Depends(deps.get_locale),
 ):
-    settings, business = _resolve_published(db, slug, locale)
+    try:
+        settings, business = _resolve_published(db, slug, locale)
+    except HTTPException as exc:
+        if exc.status_code != 402:
+            raise
+        # Only a published, enabled link gets here: unknown and switched-off links stay a plain 404.
+        published = crud_public_booking.get_enabled_by_slug(db, normalize_slug(slug))
+        business = published.business
+        raise HTTPException(status_code=402, detail={
+            **(exc.detail if isinstance(exc.detail, dict) else {}),
+            "salon": {"name": business.name, "address": business.address,
+                      "phone": business.phone, "email": business.email},
+        }) from exc
     return _public_business(db, settings, business)
 
 
@@ -435,13 +457,30 @@ def _open_sessions(db: Session, business, service, master_ids, first: date, last
     ]
 
 
+@router.post("/{slug}/funnel", status_code=204, summary="Count a step on the booking page (R20)")
+@limiter.limit(PUBLIC_BOOKING_READ_LIMIT)
+def count_funnel_step(
+    request: Request,
+    slug: str,
+    payload: PublicFunnelStep,
+    db: Session = Depends(deps.get_db),
+    locale: str = Depends(deps.get_locale),
+):
+    """A counter only: nothing about the visitor is read or kept."""
+    _settings, business = _resolve_published(db, slug, locale)
+    booking_funnel.count(db, business, payload.step, payload.source)
+    db.commit()
+    return Response(status_code=204)
+
+
 @router.post(
     "/{slug}/bookings",
     response_model=PublicBookingOut,
     summary="Book an available slot",
     description=(
-        "Stores the visit as planned. No email confirmation is sent until the notification "
-        "relay is connected, so the guest sees only the stored booking."
+        "Stores the visit as planned and queues the guest's confirmation through the salon's notification "
+        "channel. When the salon asks for a deposit, the answer carries the checkout, the slot is held until "
+        "it expires, and the confirmation goes out only once the deposit clears."
     ),
 )
 @limiter.limit(PUBLIC_BOOKING_CREATE_LIMIT)
@@ -468,11 +507,11 @@ def create_public_booking(
     except booking_service.StaffUnavailable:
         raise HTTPException(status_code=404, detail=_("public_staff_unavailable", locale))
     except booking_service.RequestIdConflict:
-        raise HTTPException(status_code=409, detail=_("public_booking_request_conflict", locale))
+        raise HTTPException(status_code=409, detail={"code": "booking_request_conflict", "message": _("public_booking_request_conflict", locale)})
     except booking_service.SlotUnavailable:
-        raise HTTPException(status_code=409, detail=_("public_slot_unavailable", locale))
+        raise HTTPException(status_code=409, detail={"code": "slot_unavailable", "message": _("public_slot_unavailable", locale)})
     except booking_service.RequestInProgress:
-        raise HTTPException(status_code=409, detail=_("public_booking_in_progress", locale))
+        raise HTTPException(status_code=409, detail={"code": "booking_in_progress", "message": _("public_booking_in_progress", locale)})
     except booking_service.ClientBookingBlocked:
         raise HTTPException(status_code=403, detail={
             "code": "public_booking_client_blocked", "message": _("public_booking_client_blocked", locale)})

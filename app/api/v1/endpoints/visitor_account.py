@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.api import deps, visitor_deps
 from app.api.private_routes import NoStoreRoute
+from app.api.core import legal_terms
 from app.api.core import visitor_challenges, visitor_google_credentials, visitor_google_login
 from app.api.core import visitor_login_guard, visitor_passwords, visitor_registration, visitor_sessions
 from app.api.core import visitor_registration_mail, visitor_password_reset, visitor_reset_mail, visitor_manage_claim
@@ -21,18 +22,19 @@ from app.schemas.visitor_account import VisitorAccountOut, VisitorLoginIn, Visit
 from app.schemas.visitor_account import VisitorGoogleLoginIn, VisitorGoogleNonceIn
 from app.schemas.visitor_account import VisitorGoogleLinkIn, VisitorPasswordResetIn, VisitorManageClaimIn
 from app.schemas.visitor_account import VisitorRegistrationRequestIn, VisitorRegistrationRequestOut
-from app.schemas.google_identity import GoogleConfigOut, GoogleNonceOut
+from app.schemas.google_identity import GoogleAppConfigOut, GoogleConfigOut, GoogleNonceOut
 
 
 router = APIRouter(route_class=NoStoreRoute)
 
 
 def _google_origin(request: Request, locale: str) -> str:
-    if not settings.google_client_id.strip():
-        raise HTTPException(status_code=503, detail=_("visitor_google_unavailable", locale))
+    # where the call came from first, as the CRM login does: a cross-site call is 403 either way
     origin = request.headers.get("origin")
     if not visitor_google_login.is_allowed_origin(origin):
         raise HTTPException(status_code=403, detail=_("visitor_google_origin_invalid", locale))
+    if not settings.google_client_id.strip():
+        raise HTTPException(status_code=503, detail=_("visitor_google_unavailable", locale))
     return origin
 
 
@@ -63,7 +65,60 @@ def google_login(request: Request, body: VisitorGoogleLoginIn,
     raw_nonce = body.nonce.get_secret_value()
     try:
         claims = visitor_google_credentials.verify_credential(body.credential.get_secret_value(), raw_nonce)
-        result = visitor_google_login.login(db, raw_nonce, origin, claims)
+        result = visitor_google_login.login(db, raw_nonce, origin, claims,
+                                            accepted_legal_versions=body.accepted_legal_versions)
+    except visitor_google_credentials.GoogleVerificationUnavailable:
+        db.rollback()
+        raise HTTPException(status_code=503, detail=_("visitor_google_unavailable", locale)) from None
+    except (visitor_google_credentials.InvalidGoogleCredential, visitor_google_login.InvalidGoogleLogin):
+        db.rollback()
+        raise HTTPException(status_code=401, detail=_("visitor_google_invalid", locale)) from None
+    except visitor_google_login.GoogleEmailCollision:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=_("visitor_google_link_required", locale)) from None
+    except visitor_google_login.GoogleLoginConflict:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=_("visitor_google_retry", locale)) from None
+    db.commit()
+    return VisitorLoginOut(session_token=result.raw_session_token, expires_at=result.expires_at)
+
+
+@router.get("/auth/google/app/config", response_model=GoogleAppConfigOut)
+def google_app_config() -> GoogleAppConfigOut:
+    """W55: Google sign-in in the visitor app - on when a native client id is configured."""
+    android = settings.google_app_client_id_android.strip() or None
+    ios = settings.google_app_client_id_ios.strip() or None
+    return GoogleAppConfigOut(enabled=bool(android or ios), android_client_id=android, ios_client_id=ios)
+
+
+@router.post("/auth/google/app/nonce", response_model=GoogleNonceOut)
+@limiter.limit(LOGIN_LIMIT)
+def google_app_nonce(request: Request, body: VisitorGoogleNonceIn,
+                     db: Session = Depends(deps.get_db),
+                     locale: str = Depends(deps.get_locale)) -> GoogleNonceOut:
+    # the app sends no Origin: the proof is bound to the app marker instead
+    if not visitor_google_credentials.app_client_ids():
+        raise HTTPException(status_code=503, detail=_("visitor_google_unavailable", locale))
+    proof = visitor_challenges.issue_challenge(db, "google_login", origin=visitor_google_login.APP_ORIGIN)
+    expires_in = int((proof.row.expires_at - proof.row.created_at).total_seconds())
+    db.commit()
+    return GoogleNonceOut(nonce=proof.raw_token, expires_in=expires_in)
+
+
+@router.post("/auth/google/app/login", response_model=VisitorLoginOut)
+@limiter.limit(LOGIN_LIMIT)
+def google_app_login(request: Request, body: VisitorGoogleLoginIn,
+                     db: Session = Depends(deps.get_db),
+                     locale: str = Depends(deps.get_locale)) -> VisitorLoginOut:
+    """The same login as the web one, with a token for the app's native client id and the app's nonce."""
+    raw_nonce = body.nonce.get_secret_value()
+    if visitor_challenges._token_hash(raw_nonce) is None:
+        # not a nonce we could have issued: no need to ask Google, and no 503 when app sign-in is off
+        raise HTTPException(status_code=401, detail=_("visitor_google_invalid", locale))
+    try:
+        claims = visitor_google_credentials.verify_credential(body.credential.get_secret_value(), raw_nonce, app=True)
+        result = visitor_google_login.login(db, raw_nonce, visitor_google_login.APP_ORIGIN, claims, app=True,
+                                            accepted_legal_versions=body.accepted_legal_versions)
     except visitor_google_credentials.GoogleVerificationUnavailable:
         db.rollback()
         raise HTTPException(status_code=503, detail=_("visitor_google_unavailable", locale)) from None
@@ -186,6 +241,7 @@ def request_registration(request: Request, body: VisitorRegistrationRequestIn,
 def complete_registration(request: Request, body: VisitorRegistrationIn,
                           db: Session = Depends(deps.get_db),
                           locale: str = Depends(deps.get_locale)) -> VisitorLoginOut:
+    accepted = legal_terms.check(body.accepted_legal_versions, legal_terms.VISITOR)
     try:
         result = visitor_registration.complete_registration(
             db, body.token.get_secret_value(), body.new_password.get_secret_value())
@@ -199,6 +255,7 @@ def complete_registration(request: Request, body: VisitorRegistrationIn,
         db.rollback()
         raise HTTPException(status_code=409, detail=_("visitor_registration_unavailable", locale)) from None
     expires_at = result.session.expires_at
+    legal_terms.record(db, accepted, visitor_account_id=result.account.id)
     db.commit()
     return VisitorLoginOut(session_token=result.raw_session_token, expires_at=expires_at)
 

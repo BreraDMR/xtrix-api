@@ -40,6 +40,10 @@ class MarketingConsent(Base):
     )
     source = Column(String(32), nullable=False)
     source_ref = Column(String(64), nullable=True)
+    # LEGAL-02: the text of the last opt-in - translation key, its version and the language it was shown in
+    wording = Column(String(64), nullable=True)
+    wording_version = Column(String(16), nullable=True)
+    language = Column(String(5), nullable=True)
     revoked_source = Column(String(32), nullable=True)
     revoked_campaign_id = Column(
         Integer,

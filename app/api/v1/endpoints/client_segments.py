@@ -1,8 +1,8 @@
 """Client segments (D3).
 
 Ready-made ones: counts here, the list and the exports filter by `segment`. Saved ones: a named set of the list's
-filters, shared in the salon - the owner saves, renames and deletes them (owner-level, like the salon's client
-fields), everyone reads them counted over the clients they can see.
+filters, shared in the salon - the owner or a staff role with "clients: edit" (W64) saves, renames and deletes
+them, everyone reads them counted over the clients they can see.
 """
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
@@ -11,8 +11,9 @@ from app.api import deps
 from app.api.core import client_segments as segments_core
 from app.api.core.clock import utcnow
 from app.api.core.i18n import _
-from app.api.core.notification_access import notification_business_id
-from app.api.core.permissions import get_accessible_client_ids, get_user_business_id, require_business_id
+from app.api.core.clients_section import clients_edit_business_id
+from app.api.core.permissions import (can_view_financials, get_accessible_client_ids, get_user_business_id,
+                                      require_business_id)
 from app.db.models.client_field import ClientField
 from app.db.models.client_segment import ClientSegment
 from app.db.models.user import User
@@ -27,7 +28,8 @@ def builtin_counts(
     current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
 ):
     business_id = get_user_business_id(current_user, db)
-    members = segments_core.members_by_segment(db, business_id, None if business_id else current_user.id)
+    members = segments_core.members_by_segment(db, business_id, None if business_id else current_user.id,
+                                               with_debts=can_view_financials(current_user, db))
     visible = segments_core.narrowed(members, get_accessible_client_ids(db, current_user) or set())
     return [ClientSegmentCountOut(key=key, clients=len(visible[key])) for key in segments_core.SEGMENTS]
 
@@ -82,7 +84,7 @@ def create_segment(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = clients_edit_business_id(db, current_user, locale)
     filters = _checked(db, business_id, payload, locale)
     segment = ClientSegment(business_id=business_id, name=payload.name, name_key=payload.name.casefold(),
                             filters=filters)
@@ -100,7 +102,7 @@ def update_segment(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = clients_edit_business_id(db, current_user, locale)
     segment = _own(db, business_id, segment_id, locale)
     segment.filters = _checked(db, business_id, payload, locale, segment.id)
     segment.name, segment.name_key, segment.updated_at = payload.name, payload.name.casefold(), utcnow()
@@ -116,7 +118,7 @@ def delete_segment(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = clients_edit_business_id(db, current_user, locale)
     db.delete(_own(db, business_id, segment_id, locale))
     db.commit()
     return Response(status_code=204)

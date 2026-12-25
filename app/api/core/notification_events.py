@@ -26,6 +26,8 @@ KIND_REMINDER = "booking_reminder"
 PUSH_KEY_MARK = ":push:"
 # the copy of a visit message for the client's chat with the salon's bot (C2): the email key plus this
 TELEGRAM_KEY_SUFFIX = ":tg"
+# C4: a visit message handed on to the salon's WhatsApp / SMS - the message key plus this and the channel
+CHAIN_KEY_MARK = ":chain:"
 # messages about changes the staff made in the CRM carry this source and their own salon switch
 SOURCE_CRM = "crm"
 CRM_SWITCH = "crm_visit_messages_enabled"
@@ -50,8 +52,27 @@ def reminder_at(
     return local_reminder.astimezone(timezone.utc).replace(tzinfo=None)
 
 
+# R18: a reminder N hours before the visit is the visit reminder key plus this mark and N
+OFFSET_KEY_MARK = ":h"
+
+
 def reminder_base_key(event_key: str) -> str:
-    return event_key.partition(PUSH_KEY_MARK)[0].removesuffix(TELEGRAM_KEY_SUFFIX)
+    return event_key.partition(PUSH_KEY_MARK)[0].removesuffix(TELEGRAM_KEY_SUFFIX).partition(OFFSET_KEY_MARK)[0]
+
+
+def reminder_slots(db: Session, business: Business, visit: Visit) -> list[tuple[str, Optional[datetime]]]:
+    """(event key, UTC time) of each email reminder of the visit: N hours before, or the day before."""
+    key = reminder_event_key(visit)
+    offsets = notification_preferences.reminder_offsets(db, business.id)
+    if not offsets or not visit.date_start:
+        return [(key, reminder_at(visit, business, notification_preferences.reminder_time(db, business.id)))]
+    return [(f"{key}{OFFSET_KEY_MARK}{hours}", visit.date_start - timedelta(hours=hours)) for hours in offsets]
+
+
+def first_reminder_at(db: Session, business: Business, visit: Visit) -> Optional[datetime]:
+    """The earliest reminder - the one the phone gets too."""
+    times = [when for _key, when in reminder_slots(db, business, visit) if when is not None]
+    return min(times) if times else None
 
 
 def reminder_still_due(db: Session, row: NotificationOutbox) -> bool:
@@ -65,6 +86,36 @@ def reminder_still_due(db: Session, row: NotificationOutbox) -> bool:
         and visit.archived_at is None
         and reminder_event_key(visit) == reminder_base_key(row.event_key)
     )
+
+
+def _naive_utc(value) -> Optional[datetime]:
+    try:
+        parsed = datetime.fromisoformat(str(value)) if value else None
+    except ValueError:
+        return None
+    if parsed is not None and parsed.tzinfo is not None:
+        parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+    return parsed
+
+
+def retry_outdated(row: NotificationOutbox, visit: Optional[Visit], now: Optional[datetime] = None) -> bool:
+    """A manual retry of this visit message would tell the client what is no longer true.
+
+    "Booked" or "moved" with an old time, a reminder for a visit that has begun or moved, a
+    cancellation of a visit that is planned again. Other messages are never outdated here.
+    """
+    if row.visit_id is None or row.kind not in (KIND_CREATED, KIND_CHANGED, KIND_REMINDER, KIND_CANCELLED):
+        return False
+    if row.kind == KIND_CANCELLED:
+        # a deleted visit is still a cancelled one for the client
+        return visit is not None and visit.deleted_at is None and visit.status != "cancelled"
+    if visit is None or visit.deleted_at is not None or visit.archived_at is not None:
+        return True
+    if visit.status != "planned" or visit.date_start <= (now or utcnow()):
+        return True
+    if row.kind == KIND_REMINDER:
+        return reminder_event_key(visit) != reminder_base_key(row.event_key)
+    return _naive_utc((row.payload or {}).get("start")) != visit.date_start
 
 
 def cancel_pending_reminders(
@@ -83,6 +134,8 @@ def cancel_pending_reminders(
             NotificationOutbox.event_key != keep_key,
             NotificationOutbox.event_key != keep_key + TELEGRAM_KEY_SUFFIX,
             ~NotificationOutbox.event_key.startswith(keep_key + PUSH_KEY_MARK, autoescape=True),
+            ~NotificationOutbox.event_key.startswith(keep_key + OFFSET_KEY_MARK, autoescape=True),
+            ~NotificationOutbox.event_key.startswith(keep_key + CHAIN_KEY_MARK, autoescape=True),
         )
     return query.update(
         {NotificationOutbox.status: "cancelled", NotificationOutbox.updated_at: utcnow()},
@@ -120,11 +173,22 @@ def _queue(
     event_key: str,
     scheduled_at: Optional[datetime] = None,
     source: Optional[str] = None,
+    guest: Optional[tuple[str, str]] = None,
 ) -> None:
     channel = notification_preferences.enabled_channel(db, business.id)
     if client is None or channel is None:
         return
+    from app.api.core import channel_chain
+    if channel_chain.start_preferred(db, business_id=business.id, visit_id=visit.id, client=client, kind=kind,
+                                     event_key=event_key, payload=_payload(business, visit, client, source),
+                                     scheduled_at=scheduled_at):
+        return
     email = _contact_email(client)
+    payload = _payload(business, visit, client, source)
+    if not email and guest:
+        # booked with a phone the salon knows, on a card without an address: this one letter goes where the guest
+        # asked, under the name they typed - the card's own name is not theirs to learn
+        email, payload = guest[1], {**payload, "client_name": guest[0]}
     if email:
         enqueue_notification(
             db,
@@ -135,7 +199,7 @@ def _queue(
             channel=channel,
             recipient=email,
             language=client.language,
-            payload=_payload(business, visit, client, source),
+            payload=payload,
             scheduled_at=scheduled_at,
         )
     chat_id = _telegram_chat(db, business.id, client)
@@ -153,6 +217,12 @@ def _queue(
             payload=_payload(business, visit, client, source),
             scheduled_at=scheduled_at,
         )
+    if not email and chat_id is None:
+        # C4: neither e-mail nor the bot - the first channel of the salon's chain, if it has one
+        from app.api.core import channel_chain
+        channel_chain.start(db, business_id=business.id, visit_id=visit.id, client=client, kind=kind,
+                            event_key=event_key, payload=_payload(business, visit, client, source),
+                            scheduled_at=scheduled_at)
 
 
 def _telegram_chat(db: Session, business_id: int, client: Optional[Client]) -> Optional[int]:
@@ -164,7 +234,10 @@ def _telegram_chat(db: Session, business_id: int, client: Optional[Client]) -> O
 
 
 def _reachable(db: Session, business_id: int, client: Optional[Client]) -> bool:
-    return bool(_contact_email(client)) or _telegram_chat(db, business_id, client) is not None
+    if _contact_email(client) or _telegram_chat(db, business_id, client) is not None:
+        return True
+    from app.api.core import channel_chain
+    return channel_chain.can_reach(db, business_id, client)
 
 
 def ensure_reminder(
@@ -185,36 +258,50 @@ def _ensure_email_reminder(db: Session, business: Business, visit: Visit, client
     if notification_preferences.enabled_channel(db, business.id) is None:
         cancel_pending_reminders(db, visit.id, channel="email")
         return False
-    when = reminder_at(visit, business, notification_preferences.reminder_time(db, business.id))
-    if visit.status != "planned" or not _reachable(db, business.id, client) or when is None or when <= utcnow():
-        cancel_pending_reminders(db, visit.id, channel="email")
-        cancel_pending_reminders(db, visit.id, channel="telegram")
+    now = utcnow()
+    slots = [(key, when) for key, when in reminder_slots(db, business, visit) if when is not None and when > now]
+    if visit.status != "planned" or not _reachable(db, business.id, client) or not slots:
+        for channel in ("email", "telegram", "whatsapp", "sms"):
+            cancel_pending_reminders(db, visit.id, channel=channel)
         return False
-    key = reminder_event_key(visit)
-    existing = db.query(NotificationOutbox).filter(
-        NotificationOutbox.event_key.in_((key, key + TELEGRAM_KEY_SUFFIX))).all()
-    if existing:
-        # a visit moved back to an earlier time gets its cancelled reminders back
-        revived = False
-        for row in existing:
-            if row.status == "cancelled":
-                row.status = "pending"
-                row.scheduled_at = when
-                row.attempts = 0
-                row.last_error = None
-                row.updated_at = utcnow()
-                revived = True
-        return revived
-    _queue(db, business, visit, client, KIND_REMINDER, key, scheduled_at=when)
-    return True
+    from app.api.core.channel_chain import CHANNELS as CHAIN_CHANNELS
+    wanted = ({key for key, _when in slots} | {key + TELEGRAM_KEY_SUFFIX for key, _when in slots}
+              | {key + CHAIN_KEY_MARK + channel for key, _when in slots for channel in CHAIN_CHANNELS})
+    # R18: reminders of another setting (offsets changed or switched off) do not go out
+    db.query(NotificationOutbox).filter(
+        NotificationOutbox.visit_id == visit.id, NotificationOutbox.kind == KIND_REMINDER,
+        NotificationOutbox.status == "pending",
+        NotificationOutbox.channel.in_(("email", "telegram") + CHAIN_CHANNELS),
+        NotificationOutbox.event_key.notin_(wanted),
+    ).update({NotificationOutbox.status: "cancelled", NotificationOutbox.updated_at: now},
+             synchronize_session=False)
+    changed = False
+    for key, when in slots:
+        existing = db.query(NotificationOutbox).filter(
+            NotificationOutbox.event_key.in_((key, key + TELEGRAM_KEY_SUFFIX)
+                                             + tuple(key + CHAIN_KEY_MARK + channel for channel in CHAIN_CHANNELS))).all()
+        if existing:
+            # a visit moved back to an earlier time gets its cancelled reminders back
+            for row in existing:
+                if row.status == "cancelled":
+                    row.status = "pending"
+                    row.scheduled_at = when
+                    row.attempts = 0
+                    row.last_error = None
+                    row.updated_at = now
+                    changed = True
+            continue
+        _queue(db, business, visit, client, KIND_REMINDER, key, scheduled_at=when)
+        changed = True
+    return changed
 
 
 def queue_booking_created(
     db: Session, business: Business, visit: Visit, client: Optional[Client] = None,
-    *, source: Optional[str] = None,
+    *, source: Optional[str] = None, guest: Optional[tuple[str, str]] = None,
 ) -> None:
     client = client or visit.client
-    _queue(db, business, visit, client, KIND_CREATED, f"visit:{visit.id}:created", source=source)
+    _queue(db, business, visit, client, KIND_CREATED, f"visit:{visit.id}:created", source=source, guest=guest)
     ensure_reminder(db, business, visit, client)
 
 

@@ -18,7 +18,7 @@ from app.api.core.config import settings
 from app.api.core.logger import logger
 from app.api.core.notification_transport import (
     CHANNEL_CAPABILITIES, BulkGateConfig, BulkGateTransport, ChannelCapabilities, NotificationTransport, SmtpConfig,
-    SmtpEmailTransport, TelegramBotTransport, TwilioConfig, TwilioTransport,
+    InstagramTransport, SmtpEmailTransport, TelegramBotTransport, TwilioConfig, TwilioTransport,
 )
 from app.db.models.business_channel_account import BusinessChannelAccount
 
@@ -28,6 +28,7 @@ MAX_SECRET_LENGTH = 2048
 _EMAIL = re.compile(r"^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$")
 _PHONE = re.compile(r"^\+[1-9]\d{6,14}$")
 _BOT = re.compile(r"^@?[A-Za-z][A-Za-z0-9_]{3,31}$")
+_INSTAGRAM_ID = re.compile(r"^[0-9]{5,20}$")
 _TEXT_SENDER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ]{2,10}$")
 
 
@@ -54,6 +55,8 @@ PROVIDERS: tuple[Provider, ...] = (
     Provider("sms", "bulkgate", ("application_id", "application_token")),
     Provider("whatsapp", "twilio", ("account_sid", "auth_token")),
     Provider("telegram", "telegram_bot", ("bot_token",)),
+    # decision 23.12 (C12): until Xtrix has its own Meta app (C0) the salon plugs in its own one
+    Provider("instagram", "meta_instagram", ("access_token", "app_secret")),
 )
 
 
@@ -73,6 +76,9 @@ def normalize_sender(channel: str, sender: str, provider: str | None = None) -> 
         return sender if _PHONE.match(sender) else None
     if channel == "telegram":
         return "@" + sender.lstrip("@") if _BOT.match(sender) else None
+    if channel == "instagram":
+        # the professional account's numeric id (user_id of /me), not the @name: names change
+        return sender if _INSTAGRAM_ID.match(sender) else None
     return None
 
 
@@ -165,7 +171,7 @@ def credential_fields(row: BusinessChannelAccount) -> list[str]:
 
 # channels whose client messages may leave through the salon's account; on telegram only salon
 # kinds do (see notification_templates), other telegram rows are the service bot talking to staff
-SALON_SENT_CHANNELS = ("email", "sms", "whatsapp", "telegram")
+SALON_SENT_CHANNELS = ("email", "sms", "whatsapp", "telegram", "instagram")
 
 
 def transport_of(row: BusinessChannelAccount, business_name: str) -> NotificationTransport | None:
@@ -190,11 +196,32 @@ def transport_of(row: BusinessChannelAccount, business_name: str) -> Notificatio
                                             row.sender, f"whatsapp:{row.sender}", webhook_url(row) or "",
                                             (row.options or {}).get("whatsapp_templates") or {}),
                                name="salon_twilio")
+    if row.provider == "meta_instagram":
+        return InstagramTransport(row.sender, credentials["access_token"])
     return None
+
+
+def _business_transport(db: Session, business_id: int) -> NotificationTransport | None:
+    """C11: the salon's bot answering for the owner's account, once the owner accepted the connection."""
+    if settings.pilot_mode_enabled:
+        return None
+    from app.api.core import salon_telegram
+    row = salon_telegram.working_bot(db, business_id)
+    business = salon_telegram.business_of(row) if row else None
+    if row is None or not business or business.get("status") != "active" or not business.get("can_reply"):
+        return None
+    try:
+        token = credentials_of(row)["bot_token"]
+    except ChannelKeysUnavailable:
+        logger.error("Channel account %s of business %s can't be opened", row.id, business_id)
+        return None
+    return TelegramBotTransport(token, name="salon_tg_business", business_connection_id=business["connection_id"])
 
 
 def salon_transport(db: Session, business_id: int, channel: str) -> NotificationTransport | None:
     """The salon's verified account for this channel; None - the platform sends as before."""
+    if channel == "tg_business":
+        return _business_transport(db, business_id)
     if channel not in SALON_SENT_CHANNELS:
         return None
     # the pilot sends no SMS or WhatsApp at all, whoever's keys they would use

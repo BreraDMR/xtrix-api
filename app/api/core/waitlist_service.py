@@ -144,6 +144,7 @@ def join_waitlist(
                 client_id=client.id,
                 source="waitlist",
                 source_ref=str(entry.id),
+                language=entry.language,
             )
         db.commit()
     except IntegrityError:

@@ -51,7 +51,7 @@ def test_move_and_same_chain_payload_keep_settled_quote_despite_zero_input(clien
     response=client.put(f'/visits/{visit_id}',headers=salon['headers'],json={
         'date_start':(salon['start']+timedelta(days=1)).isoformat(),'items':items,'price':0,'note':'allowed move'})
     assert response.status_code==200,response.text
-    assert response.json()['price']==dict(before[0])['price']
+    assert response.json()['price']==float(dict(before[0])['price'])
     assert [i['price'] for i in response.json()['items']]==[float(dict(i)['price']) for i in before[1]]
 
 

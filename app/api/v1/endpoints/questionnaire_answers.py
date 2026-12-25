@@ -5,15 +5,16 @@ logs don't keep a usable link. The token itself decides the visit and the versio
 """
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api import deps
-from app.api.core import audit_service, questionnaire_access
+from app.api.core import audit_service, questionnaire_access, questionnaire_access_log
 from app.api.core.i18n import _
 from app.api.core.permissions import check_visit_access
 from app.api.core.questionnaire_answers import AnswersInvalid, answers_hash, normalize_answers
+from app.api.core.questionnaire_consent import QUESTIONNAIRE_CONSENT_VERSION
 from app.api.middleware.rate_limit import (
     PUBLIC_QUESTIONNAIRE_READ_LIMIT,
     PUBLIC_QUESTIONNAIRE_SUBMIT_LIMIT,
@@ -68,6 +69,7 @@ def get_questionnaire(
         fields=version.fields,
         expires_at=token.expires_at,
         submitted_at=response.created_at if response else None,
+        consent_version=QUESTIONNAIRE_CONSENT_VERSION,
     )
 
 
@@ -89,6 +91,14 @@ def submit_questionnaire(
             detail={
                 "message": _("questionnaire_answers_invalid", locale),
                 "fields": exc.fields,
+            },
+        )
+    if not payload.health_consent:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "questionnaire_consent_required",
+                "message": _("questionnaire_consent_required", locale),
             },
         )
     request_hash = answers_hash(answers)
@@ -121,6 +131,8 @@ def submit_questionnaire(
                 "version": version.version,
                 "fields_count": len(version.fields or []),
                 "answered_count": len(answers),
+                "health_consent": True,
+                "consent_version": QUESTIONNAIRE_CONSENT_VERSION,
             },
             actor_name="guest",
             actor_role="guest",
@@ -137,19 +149,8 @@ def submit_questionnaire(
     return QuestionnaireSubmittedOut(version=version.version, submitted_at=response.created_at)
 
 
-@staff_router.get(
-    "/{visit_id}/questionnaire",
-    response_model=QuestionnaireAnswersOut,
-    summary="Read a visit's questionnaire answers",
-)
-def get_visit_questionnaire(
-    visit_id: int,
-    db: Session = Depends(deps.get_db),
-    current_user: User = Depends(
-        deps.role_required("admin", "business_owner", "specialist", "employee")
-    ),
-    locale: str = Depends(deps.get_locale),
-):
+def _visit_answers(db: Session, current_user: User, visit_id: int, locale: str):
+    """(visit, response, version), or None while the questionnaire is not filled in."""
     visit = (
         db.query(Visit)
         .filter(Visit.id == visit_id, Visit.deleted_at.is_(None))
@@ -168,9 +169,7 @@ def get_visit_questionnaire(
         .first()
     )
     if not response:
-        raise HTTPException(
-            status_code=404, detail=_("questionnaire_response_not_found", locale)
-        )
+        return None   # not filled in yet is not an error (R4)
     version = (
         db.query(QuestionnaireVersion)
         .filter(QuestionnaireVersion.id == response.version_id)
@@ -180,11 +179,87 @@ def get_visit_questionnaire(
         raise HTTPException(
             status_code=404, detail=_("questionnaire_response_not_found", locale)
         )
-    return QuestionnaireAnswersOut(
+    return visit, response, version
+
+
+@staff_router.get(
+    "/{visit_id}/questionnaire",
+    response_model=Optional[QuestionnaireAnswersOut],
+    summary="Read a visit's questionnaire answers; null - not filled in yet",
+)
+def get_visit_questionnaire(
+    request: Request,
+    visit_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(
+        deps.role_required("admin", "business_owner", "specialist", "employee")
+    ),
+    locale: str = Depends(deps.get_locale),
+):
+    found = _visit_answers(db, current_user, visit_id, locale)
+    if found is None:
+        return None
+    visit, response, version = found
+    out = QuestionnaireAnswersOut(
         version=version.version,
         name=version.name,
         description=version.description,
         fields=version.fields,
         answers=response.answers,
         submitted_at=response.created_at,
+    )
+    questionnaire_access_log.record_access(
+        db, action="questionnaire.viewed", visit=visit, actor=current_user, request=request, response=response
+    )
+    return out
+
+
+@staff_router.get(
+    "/{visit_id}/questionnaire/pdf",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}},
+    summary="A visit's filled questionnaire as a PDF, with the drawn signature",
+)
+def get_visit_questionnaire_pdf(
+    request: Request,
+    visit_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(
+        deps.role_required("admin", "business_owner", "specialist", "employee")
+    ),
+    locale: str = Depends(deps.get_locale),
+):
+    from app.api.core.questionnaire_pdf import render_questionnaire_pdf
+    from app.db.models.business import Business
+    from app.db.models.client import Client
+
+    found = _visit_answers(db, current_user, visit_id, locale)
+    if found is None:
+        # the screen shows an empty state, but there is no file to give
+        raise HTTPException(status_code=404, detail=_("questionnaire_response_not_found", locale))
+    visit, response, version = found
+    business = db.get(Business, visit.business_id)
+    client = db.get(Client, visit.client_id) if visit.client_id else None
+    content = render_questionnaire_pdf(
+        name=version.name,
+        description=version.description,
+        version=version.version,
+        fields=version.fields or [],
+        answers=response.answers or {},
+        salon=business.name if business else "",
+        client=client.full_name if client else "",
+        visit_start=visit.date_start,
+        submitted_at=response.created_at,
+        timezone=getattr(business, "timezone", None),
+        locale=locale,
+    )
+    questionnaire_access_log.record_access(
+        db, action="questionnaire.downloaded", visit=visit, actor=current_user, request=request,
+        response=response, file="pdf",
+    )
+    filename = f"questionnaire-visit-{visit.id}.pdf"
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"},
     )

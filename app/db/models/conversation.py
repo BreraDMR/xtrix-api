@@ -23,6 +23,10 @@ class Conversation(Base):
     # C10: a staff member took over - the AI stays out until resumed; a client's message waiting for the AI
     ai_paused = Column(Boolean, nullable=False, default=False, server_default='false')
     ai_pending_since = Column(DateTime, nullable=True)
+    # R14: the language the client writes in, as the models recognised it
+    client_language = Column(String(5), nullable=True)
+    # C5: the last client's message the AI has read for health facts (not a FK: messages come and go)
+    health_read_id = Column(Integer, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
 
 
@@ -38,4 +42,11 @@ class ConversationMessage(Base):
     # outgoing: sent | captured | skipped | failed; incoming: received
     status = Column(String(16), nullable=False)
     error = Column(String(100), nullable=True)
+    # R14. `text` is always what the client wrote or got. An answer sent translated keeps what the
+    # person wrote; a client's message keeps its translation for the reader.
+    original_text = Column(Text, nullable=True)
+    original_language = Column(String(5), nullable=True)
+    translation = Column(Text, nullable=True)
+    # in: the reader's language; out: the language the client got
+    translation_language = Column(String(5), nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)

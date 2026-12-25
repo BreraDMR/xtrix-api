@@ -124,7 +124,7 @@ def _sync(db, calc):
     calc.paid_at = (calc.paid_at or utcnow()) if calc.is_paid else None
 
 
-PAYMENT_WARNINGS = ('payment_missing', 'payment_review', 'materials_currency', 'rule_currency')
+PAYMENT_WARNINGS = ('payment_missing', 'payment_review', 'materials_currency', 'rule_currency', 'sales_currency')
 # reasons that only say "a cash or card mark without an amount" - the amounts that are there still hold
 _PAYROLL_SOFT_REASONS = {'manual_amount_unknown', 'mixed_settlement_history'}
 
@@ -192,6 +192,44 @@ def _tips_line(db, calc, share, visits, created_by_id):
         _sync(db, calc)
 
 
+def _salon_sales_share(db, business_id):
+    """The master's part of product sales for a new period (R1); 0 - sales are not paid."""
+    from app.db.models.business import Business
+    return db.query(Business.payroll_sales_share).filter(Business.id == business_id).scalar() or Decimal(0)
+
+
+def _sales(db, business_id, user_id, period_start, period_end):
+    """The live product sales counted for this master in the period: {currency: [(sale_id, total)]}."""
+    from app.db.models.stock import ProductSale
+    rows = db.query(ProductSale.id, ProductSale.total, ProductSale.currency).filter(
+        ProductSale.business_id == business_id, ProductSale.specialist_id == user_id,
+        ProductSale.voided_at.is_(None), ProductSale.sold_at >= period_start, ProductSale.sold_at < period_end,
+    ).order_by(ProductSale.id).all()
+    found = {}
+    for row in rows:
+        found.setdefault(row.currency, []).append((row.id, amount(row.total)))
+    return found
+
+
+def _sales_line(db, calc, share, sales, created_by_id):
+    """The master's part of their product sales in the calculation's currency: one adjustment line of type
+    "product_sales", replaced on every recount. A period counted before R1 (share NULL) or at 0 % pays none."""
+    db.flush()
+    removed = db.query(SalaryAdjustment).filter(SalaryAdjustment.salary_calculation_id == calc.id,
+                                                SalaryAdjustment.type == 'product_sales').delete(synchronize_session=False)
+    total = Decimal(0)
+    if share:
+        sold = sum((value for _, value in sales.get(calc.currency, ())), Decimal(0))
+        total = (sold * rate(share) / 100).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
+    if total > 0:
+        db.add(SalaryAdjustment(salary_calculation_id=calc.id, type='product_sales', amount=float(total),
+                                amount_exact=total, currency=calc.currency,
+                                created_by_id=created_by_id or calc.calculated_by_id, description='Product sales'))
+        db.flush()
+    if removed or total > 0:
+        _sync(db, calc)
+
+
 def _materials_cost(db, business_id, currency, shares):
     """What the materials written off on these visits cost this master: each visit's cost in the visit's
     currency, split by the master's share of the services. Products priced in another currency can't be
@@ -200,17 +238,19 @@ def _materials_cost(db, business_id, currency, shares):
     from app.db.models.product_usage import ProductUsage
     if not shares:
         return Decimal(0), []
-    rows = db.query(ProductUsage.visit_id, ProductUsage.quantity, Product.price_per_unit, Product.currency).join(
+    # XT-1200: at the purchase price, the sale price where none is set
+    unit_cost = func.coalesce(Product.purchase_price, Product.price_per_unit).label('unit_cost')
+    rows = db.query(ProductUsage.visit_id, ProductUsage.quantity, unit_cost, Product.currency).join(
         Product, Product.id == ProductUsage.product_id).filter(
         ProductUsage.business_id == business_id, ProductUsage.visit_id.in_(list(shares))).all()
     cost = {}; foreign = set()
     for row in rows:
-        if row.price_per_unit is None or not row.quantity:
+        if row.unit_cost is None or not row.quantity:
             continue
         if row.currency != currency:
             foreign.add(row.visit_id)
             continue
-        cost[row.visit_id] = cost.get(row.visit_id, Decimal(0)) + Decimal(str(row.quantity)) * Decimal(str(row.price_per_unit))
+        cost[row.visit_id] = cost.get(row.visit_id, Decimal(0)) + Decimal(str(row.quantity)) * Decimal(str(row.unit_cost))
     total = Decimal(0)
     for visit_id, value in cost.items():
         own, whole = shares[visit_id]
@@ -545,6 +585,11 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
     units = set(gross)
     if base:
         units.add(base_currency)
+    sales_share = period.sales_share if period is not None else _salon_sales_share(db, business_id)
+    sales = _sales(db, business_id, employee.employee_user_id, period_start, period_end) if sales_share else {}
+    if not units and len(sales) == 1:
+        # only sales in the period: their currency is the calculation's
+        units.update(sales)
     rule_definition = (snapshot or {}).get('definition') or {}
     if snapshot and snapshot.get('currency') and (rule_definition.get('attendance')
                                                           or Decimal(str(rule_definition.get('minimum') or 0)) > 0):
@@ -563,6 +608,7 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
             period_start=period_start, period_end=period_end, base_salary_currency=base_currency,
             base_salary_exact=base, commission_percentage=commission_rate, created_by_id=calculated_by_id,
             materials_mode=_salon_materials_mode(db, business_id), tips_share=_salon_tips_share(db, business_id),
+            sales_share=sales_share,
             scheme_id=scheme_id, rule_snapshot=snapshot)
         db.add(period); db.flush()
     calc = db.query(SalaryCalculation).filter(SalaryCalculation.salary_period_id == period.id,
@@ -587,6 +633,9 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
                                          {visit_id: visit['share'] for visit_id, visit in counted.items()})
     if foreign:
         flagged.setdefault(currency, {})['materials_currency'] = foreign
+    elsewhere = sorted(sale_id for unit, rows in sales.items() if unit != currency for sale_id, _ in rows)
+    if elsewhere:
+        flagged.setdefault(currency, {})['sales_currency'] = elsewhere
     calc.total_visits = len(selected)
     calc.completed_visits = sum(v['status'] == 'completed' for v in selected)
     calc.cancelled_visits = sum(v['status'] == 'cancelled' for v in selected)
@@ -613,6 +662,7 @@ def calculate_salary(db: Session, employee_id: int, period_start: datetime,
                             period_start, period_end, calculated_by_id)
     # tips before materials: the materials deduction may only take what the pay with tips leaves
     _tips_line(db, calc, period.tips_share, counted.values(), calculated_by_id)
+    _sales_line(db, calc, period.sales_share, sales, calculated_by_id)
     _materials_line(db, calc, period.materials_mode, materials, commission_rate, calculated_by_id)
     if dry_run:
         from app.db.models.salary_calculation_line import SalaryCalculationLine
@@ -864,6 +914,34 @@ def update_salary_payment(db, payment, update):
         db.flush()
         if payment.status == 'completed':
             _expense(db, calc, payment)
+        _sync(db, calc); db.commit(); db.refresh(payment)
+        return payment
+    except PayrollError:
+        db.rollback()
+        raise
+    except Exception as exc:
+        logger.error('Payroll transaction failed (%s)', type(exc).__name__)
+        db.rollback()
+        raise PayrollError('payroll_transaction_failed') from None
+
+
+@_exact_context
+def reverse_salary_payment(db, payment, reason):
+    """XT-1159: a completed payment is not edited; it is reversed. It stays as 'reversed' with the reason in
+    its notes, its expense goes away and the period counts it as unpaid again."""
+    from app.db.models.expense import Expense
+    try:
+        calc = _lock_calc(db, payment.salary_calculation_id)
+        payment = db.query(SalaryPayment).filter(SalaryPayment.id == payment.id).populate_existing().with_for_update().one()
+        if payment.status != 'completed':
+            raise PayrollError('payroll_payment_not_completed')
+        if payment.currency != calc.currency or payment.amount_exact is None:
+            raise PayrollError('payroll_legacy_review')
+        db.query(Expense).filter(Expense.salary_payment_id == payment.id).delete(synchronize_session=False)
+        stamp = f'Reversed {utcnow():%Y-%m-%d}: {reason}'
+        payment.notes = f'{payment.notes}\n{stamp}' if payment.notes else stamp
+        payment.status = 'reversed'
+        db.flush()
         _sync(db, calc); db.commit(); db.refresh(payment)
         return payment
     except PayrollError:

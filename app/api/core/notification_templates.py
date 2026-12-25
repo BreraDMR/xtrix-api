@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session
 
 from app.api.core import booking_manage_access
 from app.api.core import campaign_service, channel_accounts, notification_push, telegram_bot, telegram_join
-from app.api.core import visit_reviews
+from app.api.core import login_devices, questionnaire_reminder, spd_payment, subscription_cancel_mail
+from app.api.core import subscription_prices, visit_reviews
 from app.api.core.availability import salon_zone
 from app.api.core.config import settings
 from app.api.core.notification_transport import DeliveryResult, OutboundMessage, get_notification_transport
@@ -216,6 +217,24 @@ def _visit_opt_out(db: Session, row: NotificationOutbox, visit: Visit) -> Option
     return campaign_service.unsubscribe_link(consent.id) if consent is not None else None
 
 
+# R21: under a reminder when the salon takes QR bank payments
+_BANK_PAYMENT = {
+    "en": "Pay by bank transfer: account {iban}, {amount}, variable symbol {vs}.",
+    "ru": "Оплата переводом: счёт {iban}, {amount}, вариабильный символ {vs}.",
+    "cs": "Platba převodem: účet {iban}, {amount}, variabilní symbol {vs}.",
+    "pl": "Płatność przelewem: konto {iban}, {amount}, symbol zmienny {vs}.",
+    "de": "Zahlung per Überweisung: Konto {iban}, {amount}, variables Symbol {vs}.",
+}
+# W44: an EPC transfer carries the visit number as its text, there is no variable symbol
+_BANK_PAYMENT_EPC = {
+    "en": "Pay by bank transfer: account {iban}, {amount}, reference {vs}.",
+    "ru": "Оплата переводом: счёт {iban}, {amount}, назначение платежа {vs}.",
+    "cs": "Platba převodem: účet {iban}, {amount}, zpráva pro příjemce {vs}.",
+    "pl": "Płatność przelewem: konto {iban}, {amount}, tytuł przelewu {vs}.",
+    "de": "Zahlung per Überweisung: Konto {iban}, {amount}, Verwendungszweck {vs}.",
+}
+
+
 class NotificationTemplateError(Exception):
     pass
 
@@ -314,6 +333,12 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
         return telegram_join.render_owner_email(row)
     if row.kind == PASSWORD_RESET_KIND:
         return render_password_reset(db, row)
+    if row.kind == login_devices.KIND:
+        return login_devices.render(db, row)
+    if row.kind == subscription_cancel_mail.KIND:
+        return subscription_cancel_mail.render(row)
+    if row.kind == subscription_prices.NOTICE_KIND:
+        return subscription_prices.render(row)
     if row.kind == CLIENT_PORTAL_KIND:
         return render_client_portal_login(db, row)
     if row.kind == WAITLIST_OFFER_KIND:
@@ -346,6 +371,15 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
     subject, body = salon_template(db, row.business_id, row.kind, language)
     subject = fill(subject, values)
     body = fill(body, values)
+    bank = spd_payment.for_visit(db, visit) if row.kind == "booking_reminder" and row.channel in ("email", "telegram") else None
+    if bank is not None:
+        # R21: the salon's account, what is left to pay and the visit number; the QR goes into the email only
+        wording = _BANK_PAYMENT_EPC if bank.qr_format == "epc" else _BANK_PAYMENT
+        body = f"{body.rstrip()}\n\n" + fill(wording[language], {
+            "iban": bank.iban, "amount": f"{bank.amount} {bank.currency}", "vs": bank.variable_symbol})
+    questionnaire = questionnaire_reminder.questionnaire_link(db, visit) if row.kind == "booking_reminder" else None
+    if questionnaire:
+        body = f"{body.rstrip()}\n\n{questionnaire_reminder.line(language, questionnaire)}"
     opt_out = _visit_opt_out(db, row, visit)
     if opt_out:
         body = f"{body.rstrip()}\n\n{_OPT_OUT[language].replace('{team}', team).replace('{link}', opt_out)}"
@@ -364,13 +398,21 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
         from app.api.core import inbox
         data = {"whatsapp": {"kind": row.kind, "window_open": inbox.window_open(db, row.business_id, "whatsapp", row.recipient),
                              "values": {key: values[key] for key in WHATSAPP_VALUES}}}
+    html = _html(body, link, opt_out or "", questionnaire or "")
+    images: tuple = ()
+    png = bank.qr_png() if bank is not None and row.channel == "email" else None
+    if png:
+        cid = f"spd-{visit.id}"
+        images = ((cid, png),)
+        html = html.replace("</body>", f'<p><img src="cid:{cid}" alt="QR" width="200" height="200"></p></body>')
     return OutboundMessage(
         channel=row.channel,
         recipient=row.recipient,
         subject=subject,
         text=body,
-        html=_html(body, link, opt_out or ""),
+        html=html,
         data=data,
+        images=images,
     )
 
 
@@ -404,6 +446,10 @@ def _transport_for(db: Session, row: NotificationOutbox):
     salon = channel_accounts.salon_transport(db, row.business_id, row.channel)
     if salon is not None:
         return salon
+    from app.api.core import channel_chain
+    if channel_chain.is_chain_row(row):
+        # C4: the chain goes through the salon's own accounts only, never a platform sender
+        return _Skip(transport.name, "salon_account_unavailable")
     if salon_chat:
         # a Telegram user id is the same for every bot: the Xtrix bot would reach the same person
         return _Skip(transport.name, "pilot_delivery_disabled" if settings.pilot_mode_enabled else "salon_bot_unavailable")

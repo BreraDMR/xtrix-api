@@ -118,7 +118,7 @@ class WaitlistOfferSummaryOut(BaseModel):
 class WaitlistEntryOut(BaseModel):
     id: int
     full_name: str
-    email: str
+    email: Optional[str] = None  # hidden from a role without contacts (W61)
     phone: Optional[str] = None
     language: str
     service_id: int

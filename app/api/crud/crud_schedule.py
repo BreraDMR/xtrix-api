@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.db.models.work_schedule import WorkSchedule
 from app.db.models.schedule_exception import ScheduleException
 from app.db.models.block_slot import BlockSlot
-from app.schemas.work_schedule import WorkScheduleCreate, WorkScheduleUpdate
+from app.schemas.work_schedule import WorkScheduleCopy, WorkScheduleCreate, WorkScheduleUpdate
 from app.schemas.schedule_exception import ScheduleExceptionCreate, ScheduleExceptionUpdate
 from app.schemas.block_slot import BlockSlotCreate, BlockSlotUpdate
 from app.api.core.date_validation import validate_time_range, validate_datetime_range
@@ -37,6 +37,32 @@ def create_work_schedule(db: Session, data: WorkScheduleCreate) -> WorkSchedule:
     db.commit()
     db.refresh(obj)
     return obj
+def copy_work_schedules(db: Session, data: WorkScheduleCopy) -> int:
+    """XT-1172: fill the target days with the source's windows in one transaction; returns how many were written."""
+    source = [row for row in list_work_schedules(db, data.from_specialist_id)
+              if data.from_weekday is None or row.weekday == data.from_weekday]
+    targets = data.to_specialist_ids or [data.from_specialist_id]
+    days = data.to_weekdays if data.from_weekday is not None else list(range(7))
+    copied = 0
+    for specialist_id in targets:
+        _check_specialist(db, specialist_id)
+        for day in days:
+            if specialist_id == data.from_specialist_id and day == data.from_weekday:
+                continue  # the source day itself stays as it is
+            if specialist_id == data.from_specialist_id and data.from_weekday is None:
+                continue  # a week copied onto its own master changes nothing
+            db.query(WorkSchedule).filter(WorkSchedule.specialist_id == specialist_id,
+                                          WorkSchedule.weekday == day).delete(synchronize_session=False)
+            for row in source:
+                if data.from_weekday is None and row.weekday != day:
+                    continue
+                db.add(WorkSchedule(specialist_id=specialist_id, weekday=day,
+                                    start_time=row.start_time, end_time=row.end_time))
+                copied += 1
+    db.commit()
+    return copied
+
+
 def list_work_schedules(db: Session, specialist_id: int) -> List[WorkSchedule]:
     return (
         db.query(WorkSchedule)

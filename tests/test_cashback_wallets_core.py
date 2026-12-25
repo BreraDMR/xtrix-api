@@ -44,14 +44,14 @@ def test_separate_currencies_and_unknown_balance_preserve_exact_history(db,world
     rows=balances(db,world['client'],world['business'])
     assert [(r.currency,r.amount,r.requires_review) for r in rows]==[
         ('CZK',Decimal('100.01'),False),('EUR',Decimal('2.99'),False),(None,Decimal('123.456789'),True)]
-    assert db.query(ClientBusinessRelation).one().loyalty_cashback==123.456789
+    assert db.query(ClientBusinessRelation).one().loyalty_cashback==Decimal('123.456789')
 
 
 def test_czk_or_unknown_money_cannot_pay_a_euro_debit(db,world):
     move(db,world,'CZK',100);db.commit()
     with pytest.raises(CashbackError,match='loyalty_balance_insufficient'):move(db,world,'EUR',-1)
     db.rollback();assert known_balance(db,world['client'],world['business'],'CZK')==100
-    assert db.query(ClientBusinessRelation).one().loyalty_cashback==123.456789
+    assert db.query(ClientBusinessRelation).one().loyalty_cashback==Decimal('123.456789')
 
 
 def test_caller_rollback_restores_wallet_amount(db,world):

@@ -19,6 +19,7 @@ from typing import Iterable, Optional
 from sqlalchemy.orm import Session
 
 from app.api.core.permissions import get_accessible_client_ids
+from app.api.core.section_access import staff_allows
 from app.db.models.client import Client
 
 MIN_WORD = 3  # shorter words ("на", "do", "к") only ever match a whole word
@@ -244,7 +245,7 @@ def own_clients(db: Session, user, *, phone: Optional[str] = None, email: Option
     """(id, full name) of the clients this user may see - same scope as the clients API,
     without deleted or archived ones."""
     ids = get_accessible_client_ids(db, user) or set()
-    if not ids:
+    if not ids or not staff_allows(db, user, "clients", "view"):
         return []
     if phone or email:
         # any of the card's numbers or emails; a shared family number can give several cards,

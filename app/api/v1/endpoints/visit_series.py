@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core.clock import utcnow
 from app.api.core.i18n import _
+from app.api.core.section_access import section_editor
 from app.api.core.permissions import get_user_business_id
 from app.api.v1.endpoints import visits as visit_endpoints
 from app.db.models.business import Business
@@ -75,6 +76,9 @@ def create_series(
     for k in range(payload.count):
         first = payload.visit
         update = {"date_start": _shift(first.date_start, k * step, zone)}
+        if first.client_request_id:
+            # XT-1169: each copy its own key, so a resent series gives back its visits instead of one visit 4 times
+            update["client_request_id"] = f"{first.client_request_id[:58]}-s{k}"
         if first.date_end is not None:
             update["date_end"] = _shift(first.date_end, k * step, zone)
         try:
@@ -114,7 +118,8 @@ def show_series(
             "visits": [{"id": v.id, "date_start": v.date_start, "status": v.status} for v in rows]}
 
 
-@router.post("/{series_id}/cancel", response_model=SeriesCancelOut, summary="Cancel this visit and the following")
+@router.post("/{series_id}/cancel", response_model=SeriesCancelOut, summary="Cancel this visit and the following",
+             dependencies=[Depends(section_editor("visits"))])
 def cancel_series(
     series_id: int,
     payload: SeriesCancelIn,

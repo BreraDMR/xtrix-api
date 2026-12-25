@@ -1,4 +1,4 @@
-"""A salon owner plugs in the salon's own SMTP, Twilio number or Telegram bot (C1)."""
+"""A salon owner plugs in the salon's own SMTP, Twilio number, Telegram bot (C1) or Instagram account (C12)."""
 from dataclasses import asdict
 import logging
 
@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api import deps
-from app.api.core import bulkgate_reports, channel_accounts, salon_telegram, twilio_webhooks
+from app.api.core import bulkgate_reports, channel_accounts, instagram_direct, salon_telegram, twilio_webhooks
 from app.api.core.config import settings
 from app.api.core.i18n import _
 from app.api.core.permissions import require_business_id
@@ -35,7 +35,11 @@ def _owned_business_id(db: Session, user: User, locale: str) -> int:
 def _out(row: BusinessChannelAccount) -> ChannelAccountOut:
     return ChannelAccountOut(id=row.id, channel=row.channel, provider=row.provider, sender=row.sender,
                              status=row.status, credential_fields=channel_accounts.credential_fields(row),
-                             last_error=row.last_error, delivery_report_url=bulkgate_reports.report_url(row) or twilio_webhooks.webhook_url(row),
+                             last_error=row.last_error,
+                             delivery_report_url=(bulkgate_reports.report_url(row) or twilio_webhooks.webhook_url(row)
+                                                  or instagram_direct.webhook_url(row)),
+                             webhook_verify_token=instagram_direct.verify_token(row),
+                             telegram_business=(salon_telegram.business_of(row) if row.channel == "telegram" else None),
                              whatsapp_templates=(row.options or {}).get("whatsapp_templates") if row.channel == "whatsapp" else None)
 
 
@@ -99,10 +103,26 @@ def _check_bot(row: BusinessChannelAccount) -> DeliveryResult:
     return salon_telegram.verify(row)
 
 
+def _check_instagram(row: BusinessChannelAccount) -> DeliveryResult:
+    platform = get_notification_transport()
+    if platform.name == "capture":
+        return DeliveryResult("captured", platform.name)
+    if platform.name != "live" or settings.pilot_mode_enabled:
+        return DeliveryResult("skipped", platform.name, error="pilot_delivery_disabled")
+    try:
+        credentials = channel_accounts.credentials_of(row)
+    except channel_accounts.ChannelKeysUnavailable:
+        return DeliveryResult("failed", row.provider, error="channel_keys_unavailable")
+    return instagram_direct.check_account(row, credentials)
+
+
 def _send_test(db: Session, row: BusinessChannelAccount, owner: User, locale: str) -> DeliveryResult:
     if row.channel == "telegram":
         # a bot can't write to the owner first; the test is Telegram confirming the bot and its webhook
         return _check_bot(row)
+    if row.channel == "instagram":
+        # Instagram never lets a business write first; the test is Meta confirming the token is this account's
+        return _check_instagram(row)
     recipient = owner.email if row.channel == "email" else owner.phone
     if not recipient:
         return DeliveryResult("skipped", row.provider, error="owner_has_no_contact")
@@ -179,3 +199,36 @@ def save_whatsapp_templates(
     db.commit()
     db.refresh(row)
     return _out(row)
+
+
+@router.post("/accounts/{channel_account_id}/telegram-business/accept", response_model=ChannelAccountOut,
+             summary="Accept the Telegram Business connection of the owner's own account (C11)")
+def accept_telegram_business(
+    channel_account_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    business_id = _owned_business_id(db, current_user, locale)
+    row = _own_account(db, business_id, channel_account_id, locale)
+    if row.channel != "telegram" or not salon_telegram.accept_business(row):
+        raise HTTPException(status_code=409, detail={"code": "telegram_business_not_pending",
+                                                     "message": _("telegram_business_not_pending", locale)})
+    db.commit()
+    db.refresh(row)
+    return _out(row)
+
+
+@router.delete("/accounts/{channel_account_id}/telegram-business", status_code=204,
+               summary="Forget the Telegram Business connection (C11); it stays connected in Telegram until removed there")
+def forget_telegram_business(
+    channel_account_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    business_id = _owned_business_id(db, current_user, locale)
+    row = _own_account(db, business_id, channel_account_id, locale)
+    salon_telegram.forget_business(row)
+    db.commit()
+    return Response(status_code=204)

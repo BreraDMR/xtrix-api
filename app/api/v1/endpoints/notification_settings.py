@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core import notification_preferences, notification_scheduler
 from app.api.core.i18n import _
-from app.api.core.notification_access import notification_business_id
+from app.api.core.notification_access import section_business_id
 from app.api.core.notification_transport import CaptureNotificationTransport, OutboundMessage
 from app.api.core.logger import mask_email
 from app.db.models.business import Business
@@ -28,6 +28,7 @@ def _out(row: NotificationSettings) -> NotificationSettingsOut:
     return NotificationSettingsOut(
         channel=row.channel,
         reminder_time=row.reminder_time,
+        reminder_hours_before=row.reminder_hours_before or None,
         is_enabled=row.is_enabled,
         birthday_greetings_enabled=row.birthday_greetings_enabled,
         visit_followups_enabled=row.visit_followups_enabled,
@@ -45,7 +46,7 @@ def get_notification_settings(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "settings", "view")
     row = notification_preferences.get_or_create_settings(db, business_id)
     return _out(row)
 
@@ -57,7 +58,7 @@ def update_notification_settings(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "settings", "edit")
     row = notification_preferences.get_or_create_settings(db, business_id)
     fields = payload.model_dump(exclude_unset=True)
 
@@ -83,6 +84,8 @@ def update_notification_settings(
 
     if "reminder_time" in fields:
         row.reminder_time = fields["reminder_time"]
+    if "reminder_hours_before" in fields:
+        row.reminder_hours_before = fields["reminder_hours_before"] or None
 
     for flag in notification_preferences.MESSAGE_SWITCHES:
         if flag in fields:
@@ -103,7 +106,7 @@ def test_notification_settings(
     locale: str = Depends(deps.get_locale),
 ):
     """Always uses the capture transport, so the test can never reach a real inbox."""
-    business_id = notification_business_id(db, current_user, locale)
+    business_id = section_business_id(db, current_user, locale, "settings", "edit")
     business = (
         db.query(Business)
         .filter(Business.id == business_id, Business.deleted_at.is_(None))

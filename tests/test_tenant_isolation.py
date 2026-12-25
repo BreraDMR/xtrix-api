@@ -13,7 +13,7 @@ import pytest
 from app.api.core.config import settings
 from app.main import app
 from tests.tenant_world import (
-    MARKER, add_channel_account, add_conversation, add_invoice, add_message_template, add_questionnaire_file, build_tenant,
+    MARKER, add_channel_account, add_conversation, add_salon_api, add_invoice, add_message_template, add_questionnaire_file, build_tenant,
 )
 
 SPEC = app.openapi()
@@ -55,6 +55,8 @@ def _ids(a):
         **({"series_id": a["visit_series"]["series_id"]} if "visit_series" in a else {}),
         **({"channel_account_id": a["channel_account"]["id"]} if "channel_account" in a else {}),
         **({"conversation_id": a["conversation"]["id"]} if "conversation" in a else {}),
+        **({"key_id": a["api_key"]["id"]} if "api_key" in a else {}),
+        **({"webhook_id": a["webhook"]["id"]} if "webhook" in a else {}),
     }
 
 
@@ -167,6 +169,7 @@ def world(client, db, make_user, headers_for, tmp_path, monkeypatch):
     add_channel_account(db, a)
     add_message_template(db, a)
     add_conversation(db, a)
+    add_salon_api(db, a)
     # H1: a series of A's, far ahead so it clashes with nothing
     start = (datetime.utcnow() + timedelta(days=400)).replace(hour=9, minute=0, second=0, microsecond=0)
     series = client.post("/visits/series", headers=a["headers"], json={
@@ -221,7 +224,8 @@ def test_tenant_isolation_sweep(world, db, make_user, headers_for):
         before[url] = r.json()
 
     # reads first, so a broken write check can't hide a read leak
-    ordered = sorted(OPERATIONS, key=lambda op: op[0] != "GET")
+    # and "sign out everywhere" last: after it every call is a 401 and proves nothing
+    ordered = sorted(OPERATIONS, key=lambda op: (op == ("POST", "/users/logout-all"), op[0] != "GET"))
     for method, path in ordered:
         if (method, path) in NOT_TENANT_DATA:
             continue

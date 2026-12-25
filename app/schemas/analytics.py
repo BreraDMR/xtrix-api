@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Literal, Optional, List, Dict, Any
 from decimal import Decimal
 from pydantic import ConfigDict, BaseModel, Field
@@ -329,3 +330,87 @@ class SourceReportRow(BaseModel):
 
 class SourceReportResponse(BaseModel):
     rows: list[SourceReportRow]
+
+
+class StaffLoadSlice(BaseModel):
+    available_minutes: int
+    booked_minutes: int
+
+
+class StaffLoadWeekday(StaffLoadSlice):
+    weekday: int = Field(description="0 = Monday, in the salon's time zone")
+
+
+class StaffLoadHour(StaffLoadSlice):
+    hour: int = Field(description="0-23, in the salon's time zone")
+
+
+class StaffLoadMaster(BaseModel):
+    specialist_id: int
+    name: Optional[str] = None
+    available_minutes: int = Field(description="Working time: schedule minus blocked time (breaks)")
+    booked_minutes: int = Field(description="Booked inside working time, overlaps counted once")
+    outside_minutes: int = Field(description="Booked outside working time")
+    load_percent: Optional[float] = Field(None, description="booked / available; null without working time")
+    by_weekday: list[StaffLoadWeekday]
+    by_hour: list[StaffLoadHour]
+
+
+class StaffLoadResponse(BaseModel):
+    date_from: date
+    date_to: date
+    timezone: str
+    masters: list[StaffLoadMaster]
+
+
+class SalonVisitCounts(BaseModel):
+    total: int
+    completed: int
+    no_show: int
+    cancelled: int
+
+
+class SalonMoney(BaseModel):
+    currency: str
+    amount: Decimal
+
+
+class SalonSummaryNumbers(BaseModel):
+    visits: SalonVisitCounts
+    revenue: list[SalonMoney]
+    new_clients: int
+
+
+class SalonSummaryRow(SalonSummaryNumbers):
+    id: int
+    name: str
+    active: bool
+
+
+class SalonsSummaryResponse(BaseModel):
+    date_from: date
+    date_to: date
+    salons: list[SalonSummaryRow]
+    totals: SalonSummaryNumbers
+
+
+class FunnelCounts(BaseModel):
+    opened: int = 0
+    service: int = 0
+    time: int = 0
+    booked: int = 0
+
+
+class FunnelDay(FunnelCounts):
+    day: date
+
+
+class FunnelSource(FunnelCounts):
+    source: str = Field(..., description='utm_source of the booking link, "" for the plain link')
+
+
+class BookingFunnelResponse(BaseModel):
+    """R20: online booking page, step by step, by salon-local day and link source."""
+    days: list[FunnelDay]
+    sources: list[FunnelSource]
+    totals: FunnelCounts

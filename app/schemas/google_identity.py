@@ -11,6 +11,13 @@ class GoogleConfigOut(BaseModel):
     client_id: str | None
 
 
+class GoogleAppConfigOut(BaseModel):
+    """Google sign-in in the visitor app (W55): the native client ids, none - off."""
+    enabled: bool
+    android_client_id: str | None
+    ios_client_id: str | None
+
+
 class GoogleNonceOut(BaseModel):
     nonce: str
     expires_in: int
@@ -25,3 +32,5 @@ class GoogleLoginIn(InputModel):
     totp_token: str | None = Field(default=None, min_length=6, max_length=6)
     # only used when this sign-in creates the account; an existing account keeps its own
     specialist_type: SpecialistType | None = None
+    accepted_legal_versions: dict[str, str] | None = Field(
+        default=None, description="Versions of the published legal texts accepted; used only when signing up")

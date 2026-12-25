@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.core import subscription_access, visitor_history
+from app.api.core import booking_manage_policy, subscription_access, visitor_history
 from app.api.core.visitor_booking_policy import (
     BookingManageEligibility,
     BookingManageFacts,
@@ -79,9 +79,11 @@ def read_booking_manage_eligibility(
     """
     writable = False
     catalog = False
+    window = None
     if _positive_id(target.visit_id) and _positive_id(target.business_id):
         with db.no_autoflush:
             with Session(bind=db.connection(), autoflush=False, join_transaction_mode="rollback_only") as reads:
+                window = booking_manage_policy.salon_window_hours(reads, target.business_id)
                 try:
                     subscription_access.enforce_business_access(reads, target.business_id, write=True)
                     writable = True
@@ -94,6 +96,7 @@ def read_booking_manage_eligibility(
         BookingManageFacts(
             status=target.status, start=target.start,
             business_write_available=writable, reschedule_catalog_available=catalog,
+            cancel_window_hours=window,
         ),
         now=now,
     )

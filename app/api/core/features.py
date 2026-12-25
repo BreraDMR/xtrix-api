@@ -37,10 +37,18 @@ REGISTRY: dict[str, Feature] = {f.key: f for f in (
     Feature("reviews", default=True),
     Feature("visit_series", default=True),
     Feature("resources", default=True),
+    # W69: the questionnaire link in visit reminders - off by default, it changes what real clients receive
+    Feature("questionnaire_reminder", default=False, requires=("questionnaires",)),
     # decision 09.12: beauty salons don't need them, so off until a salon asks
     Feature("group_classes", default=False),
+    # C4: visit messages fall back to the salon's WhatsApp / SMS; the order is in the config
+    Feature("channel_chain", default=False),
     # C10, decision 06.12: a separate paid feature; off until the platform turns it on for a salon
     Feature("ai_admin", default=False, paid=True),
+    # D10 (23.12): the salon's data to its owners on a schedule; interval and channel live in the row's config
+    Feature("auto_export", default=False),
+    # I5 (23.12): the salon's GA4 / Meta Pixel on its booking page; the ids live in the row's config
+    Feature("web_analytics", default=False),
 )}
 
 

@@ -8,7 +8,8 @@ from app.api.core import visit_settlement_guard
 from datetime import datetime, timedelta, time
 from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Path
-from app.api.core.section_access import require_section
+from app.api.core.section_access import require_section, section_editor, staff_allows
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core import attendance, audit_service, client_contacts
@@ -25,7 +26,7 @@ from app.api.crud import crud_visit, crud_schedule
 from app.api.core.visit_chain import ChainError
 from app.db.models.service import Service
 from app.db.models.user import User
-from app.schemas.visit import VisitCreate, VisitOut, VisitUpdate
+from app.schemas.visit import VisitCreate, VisitDayCountOut, VisitOut, VisitUpdate
 from app.schemas.visit_tip import VisitTipIn, VisitTipOut
 from app.api.core.clock import utcnow
 from app.api.middleware.rate_limit import limiter, EXPORT_LIMIT
@@ -41,6 +42,7 @@ def _visit_response(visit, include_financials: bool):
     return result.model_copy(update={
         "price": None,
         "payment_method": None,
+        "tip_amount": None,
         "items": [item.model_copy(update={"price": None}) for item in result.items],
     })
 
@@ -71,6 +73,15 @@ def _check_item_access(db, current_user, items, default_specialist_id, locale):
         specialist_id = item.specialist_id or default_specialist_id
         if not check_specialist_in_scope(db, current_user, specialist_id):
             raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+
+
+def _visit_by_request(db: Session, business_id: Optional[int], key: Optional[str]):
+    from app.db.models.visit import Visit
+    if not business_id or not key:
+        return None
+    return db.query(Visit).filter(Visit.business_id == business_id, Visit.client_request_id == key).first()
+
+
 @router.post("/", response_model=VisitOut)
 def create_visit(
     visit: VisitCreate,
@@ -97,6 +108,10 @@ def create_visit(
             raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     _check_item_access(db, current_user, visit.items, visit.specialist_id, locale)
     business_id = current_user.business_id if hasattr(current_user, 'business_id') else None
+    # XT-1169: the form sent this already and the answer got lost - give back that visit, not "time taken"
+    done = _visit_by_request(db, business_id, visit.client_request_id)
+    if done:
+        return _visit_response(done, can_view_financials(current_user, db))
     specialist_id_for_links = current_user.id
     if current_user.role == "employee":
         from app.api.crud import crud_employee
@@ -150,6 +165,13 @@ def create_visit(
         )
     except ChainError as exc:
         _chain_error(exc, locale)
+    except IntegrityError:
+        db.rollback()
+        # two copies of the same submit raced; the other one made the visit
+        done = _visit_by_request(db, business_id, visit.client_request_id)
+        if not done:
+            raise
+        return _visit_response(done, can_view_financials(current_user, db))
     if business_id and used_products:
         from app.api.crud import crud_product_usage
         from app.schemas.product_usage import ProductUsageCreate
@@ -204,6 +226,10 @@ def visits_list(
     calendar_overlap: bool = Query(False, description="Calendar interval overlap; date_to is exclusive"),
     include_deleted: bool = Query(False, description="Include soft-deleted visits"),
     include_archived: bool = Query(False, description="Include archived visits"),
+    unpaid: bool = Query(False, description="Only completed visits that are not fully paid (R2); "
+                                            "needs the right to see money"),
+    confirmed: Optional[bool] = Query(None, description="Only planned visits the client has (true) or has not "
+                                                        "(false) confirmed by link or button - who to call (W40)"),
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
     locale: str = Depends(deps.get_locale),
@@ -215,9 +241,18 @@ def visits_list(
     if current_user.role != "admin":
         include_deleted = False
         include_archived = False
+    visit_ids = None
+    if unpaid:
+        if not can_view_financials(current_user, db):
+            raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+        from app.api.core import debts
+        from app.api.core.permissions import get_user_business_id
+        visit_ids = set(debts.visit_debts(db, get_user_business_id(current_user, db)))
     pagination = PaginationParams(page=page, per_page=per_page)
     visits, total = crud_visit.list_visits(
         db,
+        visit_ids=visit_ids,
+        client_confirmed=confirmed,
         client_id=client_id,
         specialist_id=specialist_id,
         business_id=business_id,  
@@ -240,6 +275,38 @@ def visits_list(
         page=page,
         per_page=per_page,
     )
+
+
+# a month and a few days of the grid around it
+DAY_COUNTS_MAX_DAYS = 62
+
+
+@router.get("/day-counts", response_model=list[VisitDayCountOut],
+            summary="Visits per salon day, for the calendar month view")
+def visit_day_counts(
+    date_from: UtcDatetime,
+    date_to: UtcDatetime = Query(..., description="Exclusive"),
+    specialist_id: Optional[int] = None,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
+    locale: str = Depends(deps.get_locale),
+):
+    # Query(...) as the default skips UtcDatetime's own validator, so both ends are made naive UTC here
+    from app.schemas.datetimes import to_naive_utc
+    date_from, date_to = to_naive_utc(date_from), to_naive_utc(date_to)
+    if date_to <= date_from or date_to - date_from > timedelta(days=DAY_COUNTS_MAX_DAYS):
+        raise HTTPException(status_code=422, detail=_("date_range_invalid", locale))
+    # who sees whose visits - exactly as in the list
+    specialist_id, business_id = _visit_list_scope(db, current_user, specialist_id, None, date_from, date_to, locale)
+    from app.api.core.availability import salon_zone
+    from app.db.models.business import Business
+    zone_name = db.query(Business.timezone).filter(Business.id == business_id).scalar() if business_id else None
+    zone = salon_zone(zone_name or "UTC").key
+    rows = crud_visit.count_visits_by_day(db, business_id=business_id, specialist_id=specialist_id,
+                                          date_from=date_from, date_to=date_to, zone=zone)
+    return [VisitDayCountOut(day=day, count=count) for day, count in rows]
+
+
 @router.get("/next_slot")
 def next_available_slot(
     specialist_id: int,
@@ -301,7 +368,7 @@ def _due_visits(db, current_user):
         if v.date_start >= now and v.date_start <= horizon and v.status == "planned"
     ]
     return due
-@router.post("/reminders/send")
+@router.post("/reminders/send", dependencies=[Depends(section_editor("visits"))])
 def send_reminders(
     channel: str = "log",
     db: Session = Depends(deps.get_db),
@@ -339,6 +406,11 @@ def _build_breaks(start: Optional[str], end: Optional[str]):
     if start and end:
         return [( _parse_time(start), _parse_time(end))]
     return []
+def _export_rows(visits, include_financials: bool) -> list:
+    # through VisitOut either way: the names (client, master) live on the relations, not the visit's columns
+    return [_visit_response(VisitOut.model_validate(v), include_financials) for v in visits]
+
+
 def _export_visits(db, current_user, locale, *, client_id, specialist_id, date_from, date_to, **filters):
     # same rows as GET /visits/ with the same filters, just every page at once
     specialist_id, business_id = _visit_list_scope(db, current_user, specialist_id, client_id,
@@ -369,7 +441,7 @@ def export_visits_csv(
                             date_from=date_from, date_to=date_to, search=q, status=status,
                             sort_by=sort_by, sort_order=sort_order)
     include_financials = can_view_financials(current_user, db)
-    export_data = prepare_visit_export_data([_visit_response(v, include_financials) for v in visits])
+    export_data = prepare_visit_export_data(_export_rows(visits, include_financials))
     return export_to_csv(export_data, filename="visits_export.csv")
 @router.get("/export/excel", dependencies=[Depends(require_section("export"))])
 @limiter.limit(EXPORT_LIMIT)
@@ -392,7 +464,7 @@ def export_visits_excel(
                             date_from=date_from, date_to=date_to, search=q, status=status,
                             sort_by=sort_by, sort_order=sort_order)
     include_financials = can_view_financials(current_user, db)
-    export_data = prepare_visit_export_data([_visit_response(v, include_financials) for v in visits])
+    export_data = prepare_visit_export_data(_export_rows(visits, include_financials))
     return export_to_excel(export_data, filename="visits_export.xlsx", sheet_name="Visits")
 
 @router.get("/{visit_id}", response_model=VisitOut)
@@ -431,12 +503,22 @@ def update_visit(
     from app.api.core.permissions import check_visit_access
     if not check_visit_access(db, current_user, visit):
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    # here and not on the route: the assistant calls this function directly
+    if not staff_allows(db, current_user, "visits", "edit"):
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     if payload.service_id:
         from app.api.core.permissions import check_service_access
         service = db.query(Service).filter(Service.id == payload.service_id).first()
         if not service or not check_service_access(db, current_user, service):
             raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     _check_item_access(db, current_user, payload.items, visit.specialist_id, locale)
+    if payload.client_id is not None and payload.client_id != visit.client_id:
+        # the questionnaire, bonuses, payments and letters of this visit belong to its client
+        raise HTTPException(status_code=409, detail={"code": "visit_client_fixed", "message": _("visit_client_fixed", locale)})
+    if payload.specialist_id and payload.specialist_id != visit.specialist_id:
+        from app.api.core.permissions import check_specialist_in_scope
+        if not check_specialist_in_scope(db, current_user, payload.specialist_id):
+            raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     touches_attendance = payload.late_cancel is not None or (
         payload.status is not None and payload.status != visit.status
         and "no_show" in (payload.status, visit.status))
@@ -527,7 +609,7 @@ def _audit_visit_lifecycle(db, visit, action, actor, request):
     )
 
 
-@router.delete("/{visit_id}")
+@router.delete("/{visit_id}", dependencies=[Depends(section_editor("visits"))])
 def delete_visit(
     visit_id: int,
     request: Request,
@@ -563,7 +645,7 @@ def delete_visit(
         business = db.get(Business, old_business_id) if old_business_id else None
         released_slots.match_quietly(db, business, released)
     return {"message": message}
-@router.post("/{visit_id}/restore")
+@router.post("/{visit_id}/restore", dependencies=[Depends(section_editor("visits"))])
 def restore_visit(
     visit_id: int,
     request: Request,
@@ -598,12 +680,15 @@ def restore_visit(
 price_router = APIRouter(route_class=NoStoreRoute)
 
 
-def _price_target(db, current_user, visit_id, locale):
+def _price_target(db, current_user, visit_id, locale, write=False):
     from app.api.core.permissions import check_visit_access
     visit = crud_visit.get_visit(db, visit_id, business_id=current_user.business_id)
     if visit is None:
         raise HTTPException(404, detail=_("visit_not_found", locale))
     if not check_visit_access(db, current_user, visit) or not can_view_financials(current_user, db):
+        raise HTTPException(403, detail=_("not_allowed", locale))
+    if write and not (staff_allows(db, current_user, "visits", "edit") or staff_allows(db, current_user, "money", "edit")):
+        # "view only" reads the amounts; an accountant keeps the money without editing visits
         raise HTTPException(403, detail=_("not_allowed", locale))
     return visit
 
@@ -630,7 +715,7 @@ def write_visit_price(request: Request, payload: VisitPriceChange, visit_id: int
                       db: Session = Depends(deps.get_db),
                       current_user: User = Depends(deps.role_required('admin', 'business_owner', 'specialist', 'employee')),
                       locale: str = Depends(deps.get_locale)) -> VisitPriceQuoteOut:
-    target = _price_target(db, current_user, visit_id, locale)
+    target = _price_target(db, current_user, visit_id, locale, write=True)
     try:
         result = visit_reprice.reprice_visit(db, target, payload, actor=current_user,
                                             request_id=audit_service.request_id_for(request))
@@ -679,7 +764,7 @@ def correct_visit_price(request: Request, payload: VisitPriceCorrectionIn, visit
                         current_user: User = Depends(deps.role_required('admin', 'business_owner', 'specialist', 'employee')),
                         locale: str = Depends(deps.get_locale)) -> VisitPriceCorrectionResultOut:
     from app.api.core import visit_price_correction as corrections
-    target = _price_target(db, current_user, visit_id, locale)
+    target = _price_target(db, current_user, visit_id, locale, write=True)
     try:
         result = corrections.correct_visit_price(db, target, payload, actor=current_user,
                                                  request_id=audit_service.request_id_for(request))
@@ -752,7 +837,7 @@ def record_visit_settlement_entry(request: Request, payload: VisitSettlementEntr
                                   current_user: User = Depends(deps.role_required('admin', 'business_owner', 'specialist', 'employee')),
                                   locale: str = Depends(deps.get_locale)) -> VisitSettlementEntryResultOut:
     from app.api.core import visit_settlement_entries as entries
-    target = _price_target(db, current_user, visit_id, locale)
+    target = _price_target(db, current_user, visit_id, locale, write=True)
     try:
         result = entries.record_entry(db, target, payload, actor=current_user,
                                       request_id=audit_service.request_id_for(request))
@@ -866,7 +951,7 @@ def write_visit_tip(request: Request, payload: VisitTipIn, visit_id: int = Path(
     from decimal import Decimal
     from app.db.models.business import Business
     from app.db.models.visit import Visit
-    target = _price_target(db, current_user, visit_id, locale)
+    target = _price_target(db, current_user, visit_id, locale, write=True)
     salon = db.get(Business, target.business_id) if target.business_id else None
     if salon is None or not salon.tips_enabled:
         raise _correction_error('tips_disabled', locale)

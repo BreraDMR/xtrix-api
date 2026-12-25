@@ -1,4 +1,8 @@
-"""Values of the salon's own client fields (D1.1): one check per field kind."""
+"""Values of the salon's own client fields (D1.1): one check per field kind.
+
+A `file` field (W94) stores {key, filename, content_type, size_bytes, uploaded_at} as its value; the key is made
+by the server and never leaves it. Such a value comes only through the upload, not through the values form.
+"""
 import math
 from datetime import date, datetime
 from typing import Any
@@ -9,6 +13,7 @@ MAX_FIELDS = 50
 MAX_TEXT = 1000
 MAX_NUMBER = 1e12
 LIST_KINDS = ("select", "multiselect")
+FILE_KIND = "file"
 
 
 class FieldValueError(Exception):
@@ -58,7 +63,26 @@ def clean_value(field: ClientField, value: Any) -> Any:
         if not 1900 <= parsed.year <= 2100:
             raise FieldValueError("client_field_value_invalid")
         return parsed.isoformat()
+    # a file comes through the upload only (FILE_KIND), and an unknown kind takes nothing
     raise FieldValueError("client_field_value_invalid")
+
+
+def file_key(stored: Any) -> str | None:
+    """The storage key of a stored file value, if it is one."""
+    if isinstance(stored, dict) and isinstance(stored.get("key"), str) and stored["key"]:
+        return stored["key"]
+    return None
+
+
+def public_value(field: ClientField, stored: Any, client_id: int) -> Any:
+    """What the card gets: a file without its storage key, with the download address."""
+    if field.kind != FILE_KIND or not isinstance(stored, dict):
+        return stored
+    return {
+        "filename": stored.get("filename"), "content_type": stored.get("content_type"),
+        "size_bytes": stored.get("size_bytes"), "uploaded_at": stored.get("uploaded_at"),
+        "url": f"/clients/{client_id}/fields/{field.id}/file",
+    }
 
 
 def matches(field: ClientField, stored: Any, wanted: str | None) -> bool:
@@ -72,6 +96,8 @@ def matches(field: ClientField, stored: Any, wanted: str | None) -> bool:
         return isinstance(stored, list) and any(str(item).casefold() == wanted for item in stored)
     if field.kind == "checkbox":
         return isinstance(stored, bool) and ("true" if stored else "false") == wanted
+    if field.kind == FILE_KIND:
+        return isinstance(stored, dict) and wanted in str(stored.get("filename") or "").casefold()
     return str(stored).casefold() == wanted
 
 
@@ -82,6 +108,9 @@ def export_text(stored: Any) -> str:
         return "yes" if stored else "no"
     if isinstance(stored, list):
         return ", ".join(str(item) for item in stored)
+    if isinstance(stored, dict):
+        # a file: its name, never the storage key
+        return str(stored.get("filename") or "")
     return str(stored)
 
 
@@ -89,7 +118,7 @@ def booking_fields(db, business_id: int) -> list[ClientField]:
     """Active fields the public booking form asks, in the owner's order."""
     return (db.query(ClientField)
             .filter(ClientField.business_id == business_id, ClientField.archived_at.is_(None),
-                    ClientField.in_booking.is_(True))
+                    ClientField.in_booking.is_(True), ClientField.kind != FILE_KIND)
             .order_by(ClientField.position, ClientField.id).all())
 
 
@@ -121,3 +150,30 @@ def fill_empty(db, client_id: int, cleaned: dict[int, Any]) -> None:
     for field_id, value in cleaned.items():
         if field_id not in have:
             db.add(ClientFieldValue(field_id=field_id, client_id=client_id, value=value))
+
+
+def hidden_field_ids(db, user, business_id: int) -> set[int]:
+    """Fields of the salon this user may not see (D1.4): limited to roles they do not have.
+
+    Owners, co-owners and solo masters see every field; so does staff when a field has no roles.
+    Staff without a role see only the fields open to everyone.
+    """
+    from app.api.core.permissions import get_staff_record
+    staff = get_staff_record(db, user)
+    if staff is None:
+        return set()
+    ref = staff.role_ref or None
+    rows = db.query(ClientField.id, ClientField.visible_roles).filter(ClientField.business_id == business_id)
+    return {field_id for field_id, roles in rows if roles and ref not in roles}
+
+
+def clean_roles(db, business_id: int, refs: list[str]) -> list[str] | None:
+    """The refs without repeats, or None when one names no ready role and no live role of this salon."""
+    from app.api.core import roles
+    cleaned: list[str] = []
+    for ref in refs:
+        if roles.resolve(db, ref, business_id) is None:
+            return None
+        if ref not in cleaned:
+            cleaned.append(ref)
+    return cleaned

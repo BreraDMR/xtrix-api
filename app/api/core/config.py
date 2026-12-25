@@ -57,6 +57,25 @@ class Settings(BaseSettings):
     )
     # questionnaire files; a Docker volume in production, part of the backup. Empty = uploads off
     files_dir: str = Field("")
+    # LEGAL-03 (XT-647): versions of the published texts accepted at sign-up; empty = not published, nothing asked
+    legal_terms_version: str = Field("", description="Terms of use (VOP) for salons and specialists")
+    legal_dpa_version: str = Field("", description="Data processing agreement, accepted with the terms")
+    legal_visitor_terms_version: str = Field("", description="Terms of the visitor account")
+    # XT-1195: the pages of those texts the sign-up checkbox links to; offered only with a published version
+    legal_terms_url: str = Field("", description="Page of the terms of use")
+    legal_dpa_url: str = Field("", description="Page of the data processing agreement")
+    legal_visitor_terms_url: str = Field("", description="Page of the visitor account terms")
+    # XT-1208: «Write to us» in the CRM help panel e-mails here; empty = the form is off
+    support_email: str = Field("", description="Support address for messages from the help panel")
+    # XT-1209: keep the «up to N employees» of the plan when hiring and changing plans; off until switched on
+    plan_employee_limits_enabled: bool = False
+    # LEGAL-06 (XT-648): days to keep, then erase for good; 0 = keep (the default until the periods are agreed)
+    retention_outbox_days: int = Field(0, ge=0, description="Delivered or given-up outbox rows")
+    retention_audit_days: int = Field(0, ge=0, description="Security journal (audit_logs)")
+    retention_assistant_days: int = Field(0, ge=0, description="Assistant chats, counted from the last change")
+    retention_questionnaire_days: int = Field(0, ge=0, description="Questionnaire answers and their files")
+    # C4: visit messages falling back to the salon's WhatsApp / SMS write to real people at the salon's cost
+    channel_chain_delivery_enabled: bool = Field(False, description="Let salons' channel chains send (C4)")
     # internal task board at /board: its two logins; both empty = the board answers 404
     board_damir_password: str = Field("")
     board_alex_password: str = Field("")
@@ -91,7 +110,15 @@ class Settings(BaseSettings):
     apple_webhook_token: str = Field("")
     google_service_account_json: str = Field("")
     google_client_id: str = Field("", description="Google Identity Services web client ID; empty disables Google login")
+    # W55: native OAuth client ids of the visitor app; both empty keep Google sign-in in the app off
+    google_app_client_id_android: str = Field("", description="Google OAuth client ID of the visitor app on Android")
+    google_app_client_id_ios: str = Field("", description="Google OAuth client ID of the visitor app on iOS")
     google_webhook_token: str = Field("")
+    # H3: the OAuth client for writing masters' visits into their Google Calendar (scope calendar.app.created);
+    # empty client id or secret = the feature is off. The redirect URI is the web page that hands the code back.
+    google_calendar_client_id: str = Field("")
+    google_calendar_client_secret: SecretStr = SecretStr("")
+    google_calendar_redirect_uri: str = Field("")
     erl_webhook_token: str = Field("")
     smtp_host: str = Field("")
     smtp_port: int = Field(587)
@@ -108,6 +135,8 @@ class Settings(BaseSettings):
     # staging: real mail only to these, whatever the provider ("a@x.cz,@team.cz"; empty = everyone)
     email_allowed_recipients: str = ""
     pilot_email_delivery_enabled: bool = False
+    # D10: scheduled salon exports really leave only with this on; the salon's own switch alone sends nothing
+    auto_export_delivery_enabled: bool = False
     # live = encrypted durable jobs delivered through the notification transport (any environment)
     visitor_auth_mail_mode: Literal["disabled", "capture", "live"] = "disabled"
     # "key_id:base64url-32-bytes[,older_id:key...]" - the first one encrypts, all of them decrypt
@@ -122,6 +151,11 @@ class Settings(BaseSettings):
     telegram_bot_token: SecretStr = SecretStr("")
     telegram_bot_username: str = ""
     telegram_webhook_secret: SecretStr = SecretStr("")
+    # XT-1000 (B4): nightly encrypted database copy to this chat through the bot above; off without chat or key
+    backup_telegram_chat_id: str = ""
+    backup_public_key: str = Field("", description="base64 X25519 public key; the private one stays off the server")
+    backup_part_mb: int = Field(45, ge=1, le=49, description="Part size under the Bot API's 50 MB file limit")
+    backup_hour_utc: int = Field(2, ge=0, le=23)
     # where Telegram reaches this API (https://api.xtrix.cz); salons' bots get their webhook here (C2)
     public_api_url: str = ""
     # production never messages these (decision 22.11): extra domains and phone prefixes, comma-separated,
@@ -168,6 +202,8 @@ class Settings(BaseSettings):
     twilio_token: str = Field("")
     twilio_from: str = Field("")
     twilio_whatsapp_from: str = Field("", description="Twilio WhatsApp sender (format: whatsapp:+1234567890)")
+    sms_plain_latin: bool = Field(
+        True, description="SMS without the diacritics the GSM alphabet lacks: 160 characters a part instead of 70 (W67)")
     sendpulse_client_id: str = Field("", description="SendPulse API Client ID")
     sendpulse_client_secret: str = Field("", description="SendPulse API Client Secret")
     sendpulse_address_book_id: int = Field(0, description="SendPulse Address Book ID for contacts")

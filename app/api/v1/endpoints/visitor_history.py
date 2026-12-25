@@ -1,4 +1,5 @@
 """Visitor history, action hints and explicit commands from exact grants."""
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request, Response
@@ -16,7 +17,7 @@ from app.api.private_routes import NoStoreRoute
 from app.db.models.visitor_auth import VisitorSession
 from app.db.models.business import Business
 from app.schemas.datetimes import UtcDatetime
-from app.schemas.public_booking import PublicBookingRescheduleIn
+from app.schemas.public_booking import PublicBookingRescheduleIn, PublicSlotsOut
 from app.schemas.visitor_actions import VisitorBookingAction, VisitorBookingActions
 from app.schemas.visitor_history import VisitorHistoryCursor, VisitorHistoryPage, VisitorHistoryVisit
 
@@ -93,6 +94,31 @@ def read_visit_actions(request: Request, visit_id: int = Path(gt=0),
         name: VisitorBookingAction(allowed=decision.allowed, reason=decision.reason)
         for name, decision in (("confirm", result.confirm), ("cancel", result.cancel), ("reschedule", result.reschedule))
     })
+
+
+@router.get("/visits/{visit_id}/reschedule-slots", response_model=PublicSlotsOut,
+            summary="Free starts this visit can move to (XT-1199), by salon-local day, two weeks at most")
+@limiter.limit("60/minute")
+def read_reschedule_slots(request: Request, visit_id: int = Path(gt=0),
+                          date_from: date = Query(...), date_to: date | None = Query(None),
+                          session: VisitorSession = Depends(_get_action_session),
+                          x_visitor_token: str | None = Header(default=None, alias="X-Visitor-Token"),
+                          db: Session = Depends(deps.get_db), locale: str = Depends(deps.get_locale)) -> PublicSlotsOut:
+    from app.api.core import reschedule_slots
+    from app.db.models.visit import Visit
+    last = reschedule_slots.valid_range(date_from, date_to)
+    if last is None:
+        raise HTTPException(status_code=422, detail=_("public_invalid_date_range", locale))
+    actor = (session.account_id, session.id)
+    result = visitor_action_facts.get_visit_actions(db, actor[0], visit_id, now=utcnow())
+    _require_same_session(db, x_visitor_token, actor, locale)
+    if result is None:
+        raise HTTPException(status_code=404, detail=_("visitor_history_visit_unavailable", locale))
+    visit = db.get(Visit, visit_id)
+    business = db.get(Business, visit.business_id)
+    if not result.reschedule.allowed:
+        return PublicSlotsOut(timezone=business.timezone, days=[])
+    return reschedule_slots.free_starts(db, business, visit, date_from, last)
 
 
 @router.post("/visits/{visit_id}/confirm", status_code=204,

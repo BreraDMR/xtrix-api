@@ -103,7 +103,8 @@ def test_one_client_row_in_two_salons_keeps_each_card_separate(client, make_user
                       headers=beta["headers"]).status_code == 200
     alpha_profile = client.get(f"/clients/{shared['id']}/profile", headers=alpha["headers"]).json()
     assert alpha_profile == {"client_id": shared["id"], "tags": ["alpha-vip"], "preferences": "Alpha pref",
-                             "online_booking_blocked": False, "online_booking_blocked_at": None}
+                             "online_booking_blocked": False, "online_booking_blocked_at": None,
+                             "deposit_required": False, "deposit_required_at": None}
 
     # alpha's visit questionnaire stays closed to beta even though beta knows the client
     assert client.get(f"/visits/{alpha_visit['id']}/questionnaire", headers=beta["headers"]).status_code == 403
@@ -183,7 +184,8 @@ def test_assigned_staff_gets_questionnaires_only_for_reachable_visits(client, ma
                               permissions={"assigned_client_ids": [visible["id"]]})
 
     # reachable visit without answers: "not filled", not "forbidden"
-    assert client.get(f"/visits/{visible_visit['id']}/questionnaire", headers=staff_headers).status_code == 404
+    empty = client.get(f"/visits/{visible_visit['id']}/questionnaire", headers=staff_headers)
+    assert empty.status_code == 200 and empty.json() is None
     assert client.get(f"/visits/{visible_visit['id']}/questionnaire/attachments",
                       headers=staff_headers).json() == []
     assert client.get(f"/visits/{hidden_visit['id']}/questionnaire", headers=staff_headers).status_code == 403
@@ -203,4 +205,5 @@ def test_partial_profile_update_keeps_the_other_field(client, make_user, headers
     assert client.put(path, json={"preferences": "Window seat"}, headers=salon["headers"]).json()["tags"] == ["a", "b"]
     cleared = client.put(path, json={"preferences": "   "}, headers=salon["headers"]).json()
     assert cleared == {"client_id": person["id"], "tags": ["a", "b"], "preferences": None,
-                       "online_booking_blocked": False, "online_booking_blocked_at": None}
+                       "online_booking_blocked": False, "online_booking_blocked_at": None,
+                       "deposit_required": False, "deposit_required_at": None}

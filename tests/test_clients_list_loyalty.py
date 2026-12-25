@@ -54,7 +54,7 @@ def test_list_carries_points_level_and_each_cashback_wallet(client, db, make_use
         {"currency": "EUR", "amount": "2.00", "requires_review": False}]}
     assert loyalty[empty] == {"points": 0, "level_name": None, "cashback_balances": []}
     # money of unknown currency stays labelled for review, never added to a wallet
-    assert loyalty[legacy]["cashback_balances"] == [{"currency": None, "amount": "7.0", "requires_review": True}]
+    assert loyalty[legacy]["cashback_balances"] == [{"currency": None, "amount": "7", "requires_review": True}]
 
 
 def test_list_never_shows_a_balance_from_another_salon(client, db, make_user, headers_for):

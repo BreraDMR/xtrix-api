@@ -19,8 +19,12 @@ STAFF_PHONE = "+420777999{:03d}"
 CARD_KEYS = {
     "slug", "name", "business_type", "address", "phone", "email", "description",
     "currency", "timezone", "deposit_type", "deposit_value", "deposit_hold_minutes",
+    # the online cancel / move window, told before the guest confirms (XT-1165)
+    "cancel_window_hours",
     # the salon's booking fields: label, kind, choices, required - nothing about the salon itself (D1.4)
     "fields",
+    # I5: the salon's own GA4 / Meta Pixel ids, null unless the salon switched them on
+    "analytics",
 }
 
 
@@ -242,6 +246,20 @@ def test_marketing_consent_is_off_unless_ticked(client, make_user, headers_for, 
     _ok(_book(client, salon, _body(salon, start, "consent-default")), "booking")
     claim = db.query(PublicBookingRequest).filter(PublicBookingRequest.request_id == "consent-default").one()
     assert claim.marketing_consent is False and claim.processing_consent is True
+
+
+def test_a_ticked_consent_keeps_the_page_language_and_wording_version(client, make_user, headers_for, db):
+    # LEGAL-02 (XT-646)
+    from app.api.core.campaign_service import MARKETING_CONSENT_VERSION
+    from app.db.models.marketing_consent_event import MarketingConsentEvent
+    salon = _salon(client, make_user, headers_for, "Wording")
+    start, _day = _local_utc()
+    booked = client.post(f"/public/booking/{salon['slug']}/bookings", headers={"Accept-Language": "cs"},
+                         json=_body(salon, start, "consent-wording", marketing_consent=True))
+    _ok(booked, "booking")
+    event = db.query(MarketingConsentEvent).filter_by(business_id=salon["business"]["id"]).one()
+    assert (event.wording, event.wording_version, event.language) == (
+        "booking.marketingConsent", MARKETING_CONSENT_VERSION, "cs")
 
 
 def test_price_and_status_come_from_the_server(client, make_user, headers_for, db):

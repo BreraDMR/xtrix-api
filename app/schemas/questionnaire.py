@@ -127,6 +127,11 @@ class QuestionnaireBooleanField(QuestionnaireFieldBase):
     type: Literal["boolean"]
 
 
+class QuestionnaireSignatureField(QuestionnaireFieldBase):
+    """A drawn signature; the answer is a small PNG as a data URL."""
+    type: Literal["signature"]
+
+
 QuestionnaireField = Annotated[
     Union[
         QuestionnaireTextField,
@@ -134,6 +139,7 @@ QuestionnaireField = Annotated[
         QuestionnaireSingleChoiceField,
         QuestionnaireMultiChoiceField,
         QuestionnaireBooleanField,
+        QuestionnaireSignatureField,
     ],
     Field(discriminator="type"),
 ]
@@ -242,11 +248,21 @@ class QuestionnaireTokenOut(BaseModel):
     expires_at: UtcDatetime
 
 
+class QuestionnaireAvailabilityOut(BaseModel):
+    available: bool = Field(description="The visit's service has a published questionnaire, a link can be issued")
+    version: Optional[int] = Field(None, description="Version a link issued now would carry")
+
+
 class QuestionnaireAnswersIn(InputModel):
     model_config = ConfigDict(extra="forbid")
 
     answers: dict[Annotated[str, Field(max_length=64)], Any] = Field(
         ..., max_length=MAX_FIELDS
+    )
+    health_consent: bool = Field(
+        False,
+        description="The guest ticked the explicit consent to process these answers, "
+        "health data included, for the service (W34); required to submit",
     )
 
 
@@ -257,6 +273,7 @@ class QuestionnaireFormOut(BaseModel):
     fields: QuestionnaireFieldList
     expires_at: UtcDatetime
     submitted_at: Optional[UtcDatetime] = None
+    consent_version: str = Field(..., description="Version of the consent wording to show (W34)")
 
 
 class QuestionnaireSubmittedOut(BaseModel):

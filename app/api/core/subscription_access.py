@@ -17,12 +17,26 @@ from app.api.core.permissions import salon_owner_clause
 TRIAL_VISIT_LIMIT = 300
 TRIAL_AI_DAILY_LIMIT = 50
 READ_ONLY_DAYS = 3
+# The owner's way out (R12): works while viewing lasts, later only by a written request (decision 23.12)
+EXIT_PATHS = {"/businesses/me/export", "/businesses/me/deletion"}
+# Unpaid statuses (incomplete, past_due...) carry a period nobody paid for, so they open no viewing.
+ENDED_STATUSES = {"active", "pending_cancellation", "cancelled", "expired"}
 
 
 def _is_live(sub: Subscription, now) -> bool:
     return (sub.status in ("active", "pending_cancellation")
             and not (sub.current_period_end and sub.current_period_end <= now)
             and not (sub.is_trial and sub.trial_end and sub.trial_end <= now))
+
+
+def _ended_at(sub: Subscription):
+    """When the salon lost the plan; a plan cancelled at once stops before the end of its period."""
+    if sub.is_trial and sub.trial_end:
+        return sub.trial_end
+    if (sub.status == "cancelled" and not sub.cancel_at_period_end and sub.cancelled_at
+            and sub.current_period_end and sub.cancelled_at < sub.current_period_end):
+        return sub.cancelled_at
+    return sub.current_period_end
 
 
 def product_subscriptions(db: Session, payer_id: int, product: str, *, live_only=True):
@@ -58,7 +72,7 @@ def get_subscription_access_state(db: Session, user_id: int) -> dict[str, Any]:
     if sub is None:
         return state
     state["trial_end"] = sub.trial_end if sub.is_trial else None
-    expiry = sub.trial_end if sub.is_trial and sub.trial_end else sub.current_period_end
+    expiry = _ended_at(sub)
     if live:
         state.update(crm_mode="full", has_access=True, can_export=True,
                      can_mutate_paid_features=True, reason=None)
@@ -88,9 +102,9 @@ def get_subscription_access_state(db: Session, user_id: int) -> dict[str, Any]:
         state["is_trial_expired"] = bool(sub.is_trial)
         state["reason"] = "trial_expired" if sub.is_trial else "subscription_expired"
         state["read_only_until"] = expiry + timedelta(days=READ_ONLY_DAYS)
-        if sub.is_trial and utcnow() < state["read_only_until"]:
+        if (sub.is_trial or sub.status in ENDED_STATUSES) and utcnow() < state["read_only_until"]:
             state["crm_mode"] = "read_only"
-        elif not sub.is_trial:
+        if not sub.is_trial:
             from app.api.core.invoices import unpaid_after_due
             if unpaid_after_due(db, sub):
                 # a transfer invoice past due: the data stays readable until the money comes (I3)
@@ -121,6 +135,8 @@ def enforce_subscription_request_access(db: Session, user: User, request) -> Non
     if state["crm_mode"] == "full":
         if path.startswith("/assistant") and method not in {"GET", "HEAD", "OPTIONS"} and not state["can_use_ai"]:
             _deny("ai_subscription_required")
+        return
+    if state["crm_mode"] == "read_only" and path in EXIT_PATHS:
         return
     segments = path.lower().split("/")
     download = any(segment in {"export", "download", "attachments", "files", "qr"} or segment.endswith((".csv", ".xlsx", ".pdf")) for segment in segments)

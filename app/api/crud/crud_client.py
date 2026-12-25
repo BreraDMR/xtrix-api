@@ -135,7 +135,7 @@ def create_client_for(
             raise
     if business_id:
         from sqlalchemy import inspect
-        inspector = inspect(db.bind)
+        inspector = inspect(db.connection())
         has_business_relations = 'client_business_relations' in inspector.get_table_names()
         if has_business_relations:
             from app.db.models.client_business_relation import ClientBusinessRelation
@@ -252,7 +252,10 @@ def list_clients(
     sort_by: str = "id",
     sort_order: str = "asc",
     attendance: Optional[str] = None,
+    search_contacts: bool = True,
+    visit_scope: Optional[tuple[Optional[int], Optional[int]]] = None,
 ) -> Tuple[list[Client], int]:
+    """visit_scope - (salon id, solo specialist id) whose completed visits order by last_visit_at / visits_count."""
     cache_filters = {
         'owner_id': owner_id,
         'phone': phone,
@@ -270,7 +273,7 @@ def list_clients(
         q = q.filter(Client.archived_at.is_(None))
     if business_id:
         from sqlalchemy import inspect
-        inspector = inspect(db.bind)
+        inspector = inspect(db.connection())
         table_names = inspector.get_table_names()
         has_business_relations = 'client_business_relations' in table_names
         has_specialist_relations = 'client_specialist_relations' in table_names
@@ -311,7 +314,7 @@ def list_clients(
             q = q.filter(Client.owner_id == owner_id)
     elif owner_id:
         from sqlalchemy import inspect
-        inspector = inspect(db.bind)
+        inspector = inspect(db.connection())
         table_names = inspector.get_table_names()
         has_specialist_relations = 'client_specialist_relations' in table_names
         has_specialist_business_id = False
@@ -345,10 +348,13 @@ def list_clients(
     if search:
         escaped = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         pattern = f"%{escaped}%"
-        q = q.filter(or_(Client.full_name.ilike(pattern, escape="\\"),
-                         Client.contact_phone.ilike(pattern, escape="\\"),
-                         Client.contact_email.ilike(pattern, escape="\\"),
-                         client_contacts.search_filter(pattern)))
+        if search_contacts:
+            q = q.filter(or_(Client.full_name.ilike(pattern, escape="\\"),
+                             Client.contact_phone.ilike(pattern, escape="\\"),
+                             Client.contact_email.ilike(pattern, escape="\\"),
+                             client_contacts.search_filter(pattern)))
+        else:
+            q = q.filter(Client.full_name.ilike(pattern, escape="\\"))
     if gender:
         q = q.filter(Client.gender == gender)
     if attendance:
@@ -362,6 +368,12 @@ def list_clients(
         "id", "full_name", "contact_phone", "contact_email", "gender", "birth_date", "created_at",
     )}
     column = columns.get(sort_by, Client.id)
+    from app.api.core import client_visit_stats
+    # a client who never came has no last visit: last either way (nulls_last below)
+    column = client_visit_stats.sort_column(sort_by, *(visit_scope or (None, None))) if sort_by in (
+        "last_visit_at", "visits_count") else column
+    if column is None:
+        column = Client.id
     if sort_by in {"full_name", "contact_phone", "contact_email", "gender"}:
         column = func.lower(column)
     order = column.desc() if sort_order == "desc" else column.asc()

@@ -23,9 +23,10 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Callable, Optional
 
-from app.api.core import finance_tasks, import_service, notification_scheduler, notification_tasks
+from app.api.core import delivery_alerts, expo_receipts, finance_tasks, import_service, notification_scheduler, notification_tasks
 from app.api.core import notification_templates, notification_worker, released_slot_queue
-from app.api.core import subscription_tasks, visitor_proof_mail
+from app.api.core import google_calendar, salon_webhooks, subscription_prices, subscription_tasks, visitor_proof_mail
+from app.api.core import auto_export, channel_chain, morning_digest, offsite_backup, retention, salon_exit
 from app.api.core.clock import utcnow
 from app.api.core.logger import logger
 from app.db.session import SessionLocal
@@ -48,13 +49,32 @@ FREQUENT: dict[str, Callable[[], object]] = {
     # before the reminder sweep, so waitlist offers from freed slots go out in the same round
     "released_slots": released_slot_queue.run_scheduled,
     "reminder_sync": _sync_reminders,
+    # each salon's own hour in its own time zone, once a day (R11)
+    "morning_digest": morning_digest.run_scheduled,
+    # D10: sends nothing while AUTO_EXPORT_DELIVERY_ENABLED is off
+    "auto_export": auto_export.run_scheduled,
     "followups": lambda: notification_tasks.send_visit_followups(CHANNEL),
+    "review_requests": notification_tasks.queue_review_requests,
+    # W13: the owner hears about messages that stopped going out without waiting for the morning
+    "delivery_alerts": delivery_alerts.run_scheduled,
+    # W19: what Apple and Google did with the pushes Expo took
+    "expo_receipts": expo_receipts.run_scheduled,
+    # C4: visit messages that reached nobody go on to the salon's next channel
+    "channel_chain": channel_chain.run_scheduled,
+    # B4: the nightly encrypted copy outside the server; off without the bot, the chat and the key
+    "offsite_backup": offsite_backup.run_scheduled,
 }
 DAILY: dict[str, Callable[[], object]] = {
     "birthdays": lambda: notification_tasks.send_birthday_greetings(CHANNEL),
     "subscriptions": subscription_tasks.run_all_subscription_tasks,
+    # R23: a told price reaches Stripe a few days before the renewal that brings it
+    "subscription_prices": subscription_prices.run_scheduled,
     "low_stock": subscription_tasks.process_product_notifications,
     "finance_archive": finance_tasks.check_and_run_monthly_archive,
+    # salons whose owner asked to close them 90 days ago go to the archive, nothing is erased (R12)
+    "salon_deletion": salon_exit.run_scheduled,
+    # LEGAL-06: erases nothing while every RETENTION_*_DAYS is 0
+    "retention": retention.run_scheduled,
 }
 
 
@@ -73,6 +93,10 @@ def deliver_batch(limit: int) -> dict:
         )
     finally:
         db.close()
+    # R22: the salons' visit webhooks, as often as the outbox; a failure stays inside its own round
+    salon_webhooks.run_scheduled()
+    # H3: masters' visits into their Google Calendar; off without a Google OAuth client
+    google_calendar.run_scheduled()
     # C10: clients' chat messages waiting for the AI administrator, as often as the outbox is drained
     try:
         from app.ai import chat_admin

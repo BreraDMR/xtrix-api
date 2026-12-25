@@ -61,9 +61,15 @@ def record_consent(
     source_ref: Optional[str] = None,
     channel: str = "email",
     now: Optional[datetime] = None,
+    language: Optional[str] = None,
 ) -> MarketingConsent:
-    """Explicit opt-in only. Repeating it after a revocation subscribes the client again."""
+    """Explicit opt-in only. Repeating it after a revocation subscribes the client again.
+
+    `language` is the one the consent text was shown in (LEGAL-02); a new opt-in replaces the text it records."""
     now = now or utcnow()
+    wording = CONSENT_WORDING.get(source)
+    shown = {"wording": wording, "wording_version": MARKETING_CONSENT_VERSION if wording else None,
+            "language": (language or "")[:5] or None}
     values = {
         "business_id": business_id,
         "client_id": client_id,
@@ -77,6 +83,7 @@ def record_consent(
         "revoked_campaign_id": None,
         "created_at": now,
         "updated_at": now,
+        **shown,
     }
     stmt = (
         pg_insert(MarketingConsent)
@@ -96,11 +103,12 @@ def record_consent(
                 "revoked_source": None,
                 "revoked_campaign_id": None,
                 "updated_at": now,
+                **shown,
             },
         )
     )
     db.execute(stmt)
-    _journal(db, business_id, client_id, channel, "subscribed", source, source_ref, now=now)
+    _journal(db, business_id, client_id, channel, "subscribed", source, source_ref, now=now, **shown)
     return (
         db.query(MarketingConsent)
         .filter(
@@ -114,16 +122,19 @@ def record_consent(
 
 # the consent text the client ticked, by where it was ticked (translation keys of the web)
 CONSENT_WORDING = {"public_booking": "booking.marketingConsent", "waitlist": "booking.marketingConsent"}
+# the version of that text (LEGAL-02): the date it last changed in meaning; a new wording gets a new date here
+MARKETING_CONSENT_VERSION = "2026-10-20"
 
 
 def _journal(db: Session, business_id: int, client_id: int, channel: str, action: str, source: str,
              source_ref: Optional[str] = None, campaign_id: Optional[int] = None,
-             now: Optional[datetime] = None) -> None:
+             now: Optional[datetime] = None, wording: Optional[str] = None,
+             wording_version: Optional[str] = None, language: Optional[str] = None) -> None:
     """D6: every opt-in and opt-out goes into the journal next to the consent's current state."""
     from app.db.models.marketing_consent_event import MarketingConsentEvent
     db.add(MarketingConsentEvent(
         business_id=business_id, client_id=client_id, channel=channel, action=action, source=source,
-        source_ref=source_ref, wording=CONSENT_WORDING.get(source) if action == "subscribed" else None,
+        source_ref=source_ref, wording=wording, wording_version=wording_version, language=language,
         campaign_id=campaign_id or None, created_at=now or utcnow()))
 
 

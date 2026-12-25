@@ -33,6 +33,7 @@ from app.db.models.salary_adjustment import SalaryAdjustment
 from app.db.models.salary_payment import SalaryPayment
 from app.db.models.product import Product
 from app.db.models.product_usage import ProductUsage
+from app.db.models.service_material import ServiceMaterial
 from app.db.models.expense import Expense
 from app.db.models.expense_category import ExpenseCategory
 from app.db.models.loyalty_program import (
@@ -61,9 +62,14 @@ from app.db.models.client_tag import ClientTagColor
 from app.db.models.client_segment import ClientSegment
 from app.db.models.client_merge import ClientMerge
 from app.db.models.marketing_consent_event import MarketingConsentEvent
+from app.db.models.legal_acceptance import LegalAcceptance
 from app.db.models.visit_review import VisitReview
+from app.db.models.booking_funnel import BookingFunnelDay
+from app.db.models.salon_api import SalonApiKey, SalonWebhook, SalonWebhookDelivery
+from app.db.models.subscription_price_lock import SubscriptionPriceLock
 from app.db.models.visit_series import VisitSeries
 from app.db.models.calendar_feed import CalendarFeed
+from app.db.models.google_calendar import GoogleCalendarEvent, GoogleCalendarLink
 from app.db.models.telegram_link import (
     TelegramJoinRequest, TelegramLink, TelegramLinkToken, TelegramLoginCode, TelegramUpdate,
 )
@@ -120,3 +126,6 @@ from app.db.models.visitor_proof_mail_job import VisitorProofMailJob
 from app.db.models.visitor_push_token import VisitorPushToken
 
 from app.db.models.invoice import Invoice, InvoiceSeries
+from app.db.models.staff_task import StaffTask
+from app.db.models.visit_work import VisitPhoto, VisitWorkRecord
+from app.db.models.leave_request import LeaveRequest

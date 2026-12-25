@@ -93,6 +93,9 @@ def sync_subscription(db: Session, remote, metadata=None):
         sub = Subscription(user_id=user_id, plan_id=plan_id, provider="stripe", external_id=external_id,
                            is_trial=False, offer_code=_offer_code(metadata))
         db.add(sub)
+        from app.api.core import subscription_prices
+        # R23: the card pays what checkout charged - the payer's price at that moment
+        subscription_prices.lock_price(db, user_id, plan, subscription_prices.price_for(db, user_id, plan))
     else:
         current = remote.get("metadata") or metadata or {}
         if current.get("offer_code") and not sub.offer_code:
@@ -216,6 +219,58 @@ def reactivate(db: Session, sub: Subscription, *, plan_id=None):
     remote = stripe.Subscription.modify(sub.external_id, cancel_at_period_end=False)
     sync_subscription(db, remote)
     sub.reactivated_at = utcnow()
+    db.commit()
+    db.refresh(sub)
+    return sub
+
+
+def change_plan(db: Session, sub: Subscription, plan: SubscriptionPlan, locale: str | None = None):
+    """XT-1158: move a live card subscription to another paid plan on the same Stripe subscription.
+
+    The new price is the payer's price for that plan (locked, R23); Stripe settles the difference on the next
+    invoice (create_prorations, its default) and the paid period stays where it is."""
+    from decimal import Decimal
+
+    from app.api.core import subscription_prices
+    configured()
+    if not sub.external_id:
+        raise HTTPException(400, "Stripe subscription id is missing")
+    lock_subscription(db, sub.external_id)
+    db.refresh(sub)
+    if sub.status != "active" or sub.cancel_at_period_end or sub.offer_code:
+        raise HTTPException(400, "Only an active plan subscription can change its plan; undo a cancellation first")
+    if plan.id == sub.plan_id or not plan.is_active or plan.is_trial or plan.currency != sub.plan.currency:
+        raise HTTPException(400, "Choose another paid plan in the same currency")
+    # XT-1197: Stripe moves the billing date and invoices at once when the interval changes; the change promised
+    # neither, so monthly <-> yearly stays a new checkout after the current period (or support)
+    if subscription_prices.interval_of(plan) != subscription_prices.interval_of(sub.plan):
+        raise HTTPException(400, detail={"code": "plan_interval_change",
+                                         "message": "Monthly and yearly billing cannot be switched in place"})
+    from app.api.core import plan_limits
+    plan_limits.ensure_plan_fits_staff(db, sub.user_id, plan)
+    amount = subscription_prices.price_for(db, sub.user_id, plan)
+    if not amount.is_finite() or amount < Decimal("0.01"):
+        raise HTTPException(400, "Choose another paid plan in the same currency")
+    remote = as_dict(stripe.Subscription.retrieve(sub.external_id))
+    items = ((remote.get("items") or {}).get("data") or [])
+    if remote.get("status") != "active" or remote.get("cancel_at_period_end") or len(items) != 1 or not items[0].get("id"):
+        raise HTTPException(409, "The Stripe subscription is not in a state to change its plan")
+    from app.api.core.i18n import plan_text
+    # XT-1201: the invoice line reads the new product name in the payer's language
+    product = as_dict(stripe.Product.create(name=plan_text(plan, locale)[0], metadata={"plan_id": str(plan.id), "env": env_tag()}))
+    interval = subscription_prices.interval_of(plan)
+    metadata = {**(remote.get("metadata") or {}), "plan_id": str(plan.id)}
+    remote = stripe.Subscription.modify(
+        sub.external_id,
+        items=[{"id": items[0]["id"], "price_data": {
+            "currency": plan.currency.lower(), "product": product["id"],
+            "unit_amount": int((amount * 100).quantize(Decimal("1"))), "recurring": {"interval": interval}}}],
+        proration_behavior="create_prorations",
+        metadata=metadata,
+    )
+    sync_subscription(db, remote)
+    sub.plan_id = plan.id
+    subscription_prices.lock_price(db, sub.user_id, plan, amount)
     db.commit()
     db.refresh(sub)
     return sub

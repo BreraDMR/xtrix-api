@@ -388,13 +388,14 @@ def read_settlement(db, scope: SettlementScope) -> SettlementFacts | None:
     if gift_units and gift_package is None:
         reasons.add('gift_package_value_unknown')
     manual = row['manual_payment_recorded_at'] is not None
-    if manual:
-        reasons.add('manual_amount_unknown')
     if sum((bool(attempts), bool(gifts), bool(loyalty_active), manual)) > 1:
         reasons.add('mixed_settlement_history')
     entries = _entries(entry_rows, scope.business_id, currency)
     if entries is None:
         reasons.add('settlement_entry_review')
+    if manual and not (entries and entries['manual_receipt'] > entries['charge']):
+        # the paid mark alone has no amount; receipts written down for the visit itself say how much came in
+        reasons.add('manual_amount_unknown')
     prior_facts = []
     for code in sorted(prior_rows):
         part = prior_rows[code]

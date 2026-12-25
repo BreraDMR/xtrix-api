@@ -13,6 +13,8 @@ class PayrollWarnings(BaseModel):
     materials_currency: List[int] = Field(default_factory=list)
     # a fixed sum of the rule is in another currency than these visits and was left out (F1.2a)
     rule_currency: List[int] = Field(default_factory=list)
+    # product sales (ids, not visits) in another currency than this calculation, left out of the sales line (R1)
+    sales_currency: List[int] = Field(default_factory=list)
 
     @model_validator(mode='before')
     @classmethod
@@ -42,6 +44,7 @@ class SalaryPeriodOut(BaseModel):
     materials_mode: Literal['none', 'full', 'commission'] = 'none'
     # the master's part of tips, %; null - tips were off when the period was first counted
     tips_share: Optional[float] = None
+    sales_share: Optional[float] = None
     # F1.2a: the scheme and the snapshot of its rule the period is counted by; null - the employee's percent
     scheme_id: Optional[int] = None
     rule_snapshot: Optional[dict] = None
@@ -137,7 +140,19 @@ class SalaryPaymentUpdate(InputModel):
     payment_method: Optional[PaymentMethod] = None
     status: Optional[PaymentStatus] = None
     notes: Optional[LongText] = None
+class SalaryPaymentReverse(InputModel):
+    reason: str = Field(..., min_length=1, max_length=1000, description="Why the completed payment is reversed (XT-1159)")
+
+    @model_validator(mode='after')
+    def _reason_text(self):
+        self.reason = self.reason.strip()
+        if not self.reason:
+            raise ValueError('reason is required')
+        return self
+
+
 class SalaryPaymentOut(SalaryPaymentBase):
+    status: Literal['completed', 'pending', 'failed', 'reversed'] = 'completed'
     currency: Optional[str] = None
     amount_exact: Optional[Decimal] = None
     id: int

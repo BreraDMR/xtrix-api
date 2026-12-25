@@ -106,6 +106,7 @@ class RuleResult:
     tagged: bool = False
     blocked: bool = False
     unblocked: bool = False
+    deposit_required: bool = False
 
 
 def apply_no_show_rule(
@@ -118,8 +119,8 @@ def apply_no_show_rule(
 ) -> Optional[RuleResult]:
     """Re-check the salon's rule for this visit's client after a no-show was set or undone.
 
-    Reaching the threshold adds the tag and (if the salon wants it) blocks online booking.
-    Dropping back under it lifts a block, but leaves the tag: staff may have added it by hand.
+    Reaching the threshold adds the tag and (if the salon wants it) blocks online booking and asks for a deposit.
+    Dropping back under it lifts a block and the deposit, but leaves the tag: staff may have added it by hand.
     """
     if visit.business_id is None:
         return None
@@ -131,7 +132,7 @@ def apply_no_show_rule(
     count = no_show_count(db, business.id, visit.client_id, months_ago(now, business.noshow_rule_period_months))
     reached = count >= business.noshow_rule_threshold
     relation = _relation(db, business.id, visit.client_id)
-    tagged = blocked = unblocked = False
+    tagged = blocked = unblocked = deposit = False
     if reached:
         new_tags = _with_tag(relation.tags, business.noshow_rule_tag)
         if new_tags is not None:
@@ -140,13 +141,26 @@ def apply_no_show_rule(
         if business.noshow_rule_block_online and relation.online_booking_blocked_at is None:
             relation.online_booking_blocked_at = now
             blocked = True
-        if tagged or blocked:
+        if business.noshow_rule_require_deposit and relation.deposit_required_at is None:
+            relation.deposit_required_at = now
+            deposit = True
+        if tagged or blocked or deposit:
             audit_service.record_event(
                 db, action="client.no_show_rule_applied", entity_type="client", entity_id=visit.client_id,
                 business_id=business.id, actor=actor, request_id=request_id,
-                changes={"no_show_count": count, "tag_added": tagged, "online_booking_blocked": blocked},
+                changes={"no_show_count": count, "tag_added": tagged, "online_booking_blocked": blocked,
+                         **({"deposit_required": deposit} if business.noshow_rule_require_deposit else {})},
             )
-    elif relation.online_booking_blocked_at is not None and visit.status != NO_SHOW:
+        return RuleResult(count, reached, tagged, blocked, unblocked, deposit)
+    if relation.deposit_required_at is not None and visit.status != NO_SHOW:
+        # R26: like the block below, only an undone no-show lifts the deposit
+        relation.deposit_required_at = None
+        audit_service.record_event(
+            db, action="client.deposit_unrequired", entity_type="client", entity_id=visit.client_id,
+            business_id=business.id, actor=actor, request_id=request_id,
+            changes={"no_show_count": count},
+        )
+    if relation.online_booking_blocked_at is not None and visit.status != NO_SHOW:
         # only an undone no-show lifts the block, a fresh one never does
         relation.online_booking_blocked_at = None
         unblocked = True
@@ -174,9 +188,35 @@ def set_online_booking_block(
     return True
 
 
-# What the online booking flow should do for this client. Today the only answer besides
-# "go ahead" is a refusal; a future "deposit required" answer would be returned from here
-# too and handled by the booking flow next to the refusal.
+def set_deposit_requirement(
+    db: Session, relation: ClientBusinessRelation, required: bool, *, actor=None,
+    request_id: Optional[str] = None,
+) -> bool:
+    """R26: staff ask for a deposit by hand or forgive it on the client card. True when something changed."""
+    if required == (relation.deposit_required_at is not None):
+        return False
+    relation.deposit_required_at = utcnow() if required else None
+    audit_service.record_event(
+        db, action="client.deposit_required" if required else "client.deposit_unrequired",
+        entity_type="client", entity_id=relation.client_id, business_id=relation.business_id,
+        actor=actor, request_id=request_id, changes={},
+    )
+    return True
+
+
+def required_deposit_percent(db: Session, business: Business, client_id: int) -> Optional[int]:
+    """R26: the least share of the price this client pays up front online, or None. Off with the salon's switch."""
+    if not business.noshow_rule_require_deposit:
+        return None
+    required_at = db.query(ClientBusinessRelation.deposit_required_at).filter(
+        ClientBusinessRelation.business_id == business.id,
+        ClientBusinessRelation.client_id == client_id,
+    ).scalar()
+    return int(business.noshow_rule_deposit_percent or 100) if required_at is not None else None
+
+
+# What the online booking flow should do for this client: go ahead or refuse. A required
+# deposit (R26) is not a refusal - see required_deposit_percent.
 BOOKING_ALLOWED = None
 BOOKING_REFUSED = "online_booking_blocked"
 

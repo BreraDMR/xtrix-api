@@ -15,7 +15,8 @@ from typing import Mapping, Optional
 import httpx
 from sqlalchemy.orm import Session
 
-from app.ai.config import AIConfig, KEYLESS, SlotConfig, _env, _get, _num, _provider_name, load_ai_config
+from app.ai.config import (AIConfig, KEYLESS, SlotConfig, _env, _get, _num, _provider_name, load_ai_config,
+                           paid_only_in_production)
 from app.ai.errors import AIBusy, AIError, AINotConfigured, AIUnavailable
 from app.ai.providers.base import ProviderError, error_from_response
 from app.ai.router import LLMRouter, Slot
@@ -86,7 +87,8 @@ def _stt_slots(env: Mapping[str, str]) -> list[SlotConfig]:
         slots.append(SlotConfig(index=i, kind="stt", base_url=base_url.rstrip("/"),
                                 api_key=None if key.lower() == KEYLESS else key,
                                 model_fast=model, model_smart=model,
-                                name=_get(env, p + "NAME") or _provider_name(base_url)))
+                                name=_get(env, p + "NAME") or _provider_name(base_url),
+                                paid=_get(env, p + "PAID").lower() == "true"))
     return slots
 
 
@@ -101,12 +103,14 @@ def load_stt_config(env: Optional[Mapping[str, str]] = None) -> SttConfig:
     provider = _get(env, "STT_PROVIDER", "pool").lower()
     if provider not in STT_PROVIDERS:
         raise ValueError(f"STT_PROVIDER must be one of {', '.join(STT_PROVIDERS)}")
+    environment = _get(env, "ENVIRONMENT", "development").lower()
+    slots = paid_only_in_production(_stt_slots(env), environment, env) if provider == "pool" else []
     ai = AIConfig(
         provider=provider,
-        environment=_get(env, "ENVIRONMENT", "development").lower(),
+        environment=environment,
         timeout_seconds=_num(env, "STT_TIMEOUT_SECONDS", 60.0),
         cooldown_seconds=_num(env, "LLM_COOLDOWN_SECONDS", 60, int),
-        slots=tuple(_stt_slots(env)) if provider == "pool" else (),
+        slots=tuple(slots),
     )
     return SttConfig(ai=ai, fake_text=_get(env, "STT_FAKE_TEXT"))
 

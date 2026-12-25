@@ -56,3 +56,22 @@ def test_compose_worker_names_its_jobs():
     names = [arg for arg in args[2:] if not arg.startswith("-")]
     assert names, "the worker command must name its jobs, e.g. `--loop all`"
     assert set(names) <= {*jobs.JOBS, "all"}
+
+
+def test_both_schedulers_run_every_scheduled_job():
+    """Production runs scripts/run_jobs.py --loop, compose runs app.worker. A job added to only one of them silently
+    never runs on the other: salon webhooks, price notices and the AI administrator were missing from the first,
+    the morning digest, review requests, exports and salon closing from the second."""
+    import re
+    root = Path(__file__).resolve().parents[1]
+    modules = {path.stem for path in (root / "app").rglob("*.py")
+               if re.search(r"^def run_scheduled\(", path.read_text(encoding="utf-8"), re.M)}
+    assert len(modules) > 8, modules
+    for scheduler in ("scripts/run_jobs.py", "app/worker.py"):
+        called = set(re.findall(r"(\w+)\.run_scheduled\b", (root / scheduler).read_text(encoding="utf-8")))
+        assert modules - called == set(), scheduler
+
+
+def test_the_worker_queues_review_requests_too():
+    from app import worker
+    assert "review_requests" in worker.FREQUENT and "review_requests" in _load().FREQUENT

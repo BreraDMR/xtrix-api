@@ -1,3 +1,6 @@
+from datetime import date
+from decimal import Decimal
+
 from pydantic import BaseModel
 
 from app.schemas.datetimes import UtcDatetime
@@ -44,3 +47,33 @@ class PlatformStatsOut(BaseModel):
     page: int
     per_page: int
     pages: int
+
+
+class PlatformSignupDay(BaseModel):
+    day: date
+    salons: int
+
+
+class PlatformRevenue(BaseModel):
+    currency: str
+    amount: Decimal
+
+
+class PlatformGrowthOut(BaseModel):
+    """XT-1154: how the platform grows over the last `days` days. Demo salons are left out of the sign-ups."""
+    days: int
+    signups: list[PlatformSignupDay]
+    signups_total: int
+    trials_started: int
+    trials_ended: int
+    # of the trials that ended in the period, the people who pay now or paid after the trial
+    trials_converted: int
+    conversion_rate: float | None = None
+    # people whose first paid subscription started in the period
+    new_paying: int
+    active_paying: int
+    # people whose paid subscription was cancelled in the period and who pay for nothing now
+    churned: int
+    churn_rate: float | None = None
+    # successful subscription payments in the period, per currency, never converted
+    revenue: list[PlatformRevenue]

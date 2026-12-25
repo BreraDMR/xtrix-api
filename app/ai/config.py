@@ -45,6 +45,8 @@ class SlotConfig:
     data_collection: str = "allow"  # OpenRouter only: "deny" skips providers that keep prompts
     price_in: float = 0.0  # USD per 1M tokens, for the cost estimate
     price_out: float = 0.0
+    # XT-999: a paid plan - the only kind production may send real salons' data to
+    paid: bool = False
 
     @property
     def label(self) -> str:
@@ -129,8 +131,27 @@ def _pool_slots(env: Mapping[str, str]) -> list[SlotConfig]:
             data_collection=data_collection,
             price_in=_num(env, p + "PRICE_IN", 0.0),
             price_out=_num(env, p + "PRICE_OUT", 0.0),
+            paid=_paid(env, p, kind),
         ))
     return slots
+
+
+def _paid(env: Mapping[str, str], prefix: str, kind: str) -> bool:
+    """Anthropic is paid; any other slot only with a declared price or PAID=true."""
+    return (kind == "anthropic" or _get(env, prefix + "PAID").lower() == "true"
+            or _num(env, prefix + "PRICE_IN", 0.0) > 0 or _num(env, prefix + "PRICE_OUT", 0.0) > 0)
+
+
+def paid_only_in_production(slots: list, environment: str, env: Optional[Mapping[str, str]] = None) -> list:
+    """XT-999: free models are for test data only, so production drops them (no AI rather than a free one).
+    Staging runs on production settings with test data only and says so with AI_FREE_MODELS_ALLOWED=true."""
+    if environment != "production" or _get(env or {}, "AI_FREE_MODELS_ALLOWED").lower() == "true":
+        return slots
+    dropped = [slot.name for slot in slots if not slot.paid]
+    if dropped:
+        import logging
+        logging.getLogger(__name__).warning("Production ignores free model slots: %s", ", ".join(dropped))
+    return [slot for slot in slots if slot.paid]
 
 
 def _anthropic_slots(env: Mapping[str, str]) -> list[SlotConfig]:
@@ -140,7 +161,7 @@ def _anthropic_slots(env: Mapping[str, str]) -> list[SlotConfig]:
     base_url = _get(env, "ANTHROPIC_BASE_URL", "https://api.anthropic.com").rstrip("/")
     fast = _get(env, "ANTHROPIC_MODEL_FAST", "claude-haiku-5-5")
     smart = _get(env, "ANTHROPIC_MODEL_SMART") or fast
-    common = dict(kind="anthropic", base_url=base_url, api_key=key, name="anthropic",
+    common = dict(kind="anthropic", base_url=base_url, api_key=key, name="anthropic", paid=True,
                   price_in=_num(env, "ANTHROPIC_PRICE_IN", 0.0), price_out=_num(env, "ANTHROPIC_PRICE_OUT", 0.0))
     slots = [SlotConfig(index=1, model_fast=fast, model_smart=smart, **common)]
     fallback = _get(env, "ANTHROPIC_MODEL_FALLBACK")
@@ -170,9 +191,11 @@ def load_ai_config(env: Optional[Mapping[str, str]] = None) -> AIConfig:
     if provider not in PROVIDERS:
         raise ValueError(f"LLM_PROVIDER must be one of {', '.join(PROVIDERS)}")
     slots = _anthropic_slots(env) if provider == "anthropic" else _pool_slots(env) if provider == "pool" else []
+    environment = _get(env, "ENVIRONMENT", "development").lower()
+    slots = paid_only_in_production(slots, environment, env)
     return AIConfig(
         provider=provider,
-        environment=_get(env, "ENVIRONMENT", "development").lower(),
+        environment=environment,
         timeout_seconds=_num(env, "LLM_TIMEOUT_SECONDS", 30.0),
         max_tokens=_num(env, "LLM_MAX_TOKENS", 4000, int),
         cooldown_seconds=_num(env, "LLM_COOLDOWN_SECONDS", 60, int),

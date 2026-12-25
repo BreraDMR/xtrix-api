@@ -4,14 +4,14 @@ The token always travels in a header, never in the path, so access logs don't ke
 a usable management link. The visit and the business are taken from the token; the
 response leaves out staff notes, medical data and anyone else's contacts.
 """
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from sqlalchemy.orm import Session, object_session
 
 from app.api import deps
-from app.api.core import booking_manage_access, booking_manage_policy, notification_events, released_slots, salon_telegram
+from app.api.core import booking_manage_access, booking_manage_policy, notification_events, released_slots, salon_telegram, spd_payment
 from app.api.core.released_slot_queue import enqueue_slots
 from app.api.core import public_booking_service as booking_service
 from app.api.core.clock import utcnow
@@ -28,7 +28,7 @@ from app.db.models.booking_manage_token import BookingManageToken
 from app.db.models.user import User
 from app.db.models.visit import Visit
 from app.db.models.visit_event import VisitEvent
-from app.schemas.public_booking import PublicBookingManageOut, PublicBookingRescheduleIn, PublicTelegramLinkOut
+from app.schemas.public_booking import PublicBankPaymentOut, PublicBookingManageOut, PublicBookingRescheduleIn, PublicSlotsOut, PublicTelegramLinkOut
 
 router = APIRouter()
 
@@ -43,6 +43,37 @@ def _resolve(
         return booking_manage_access.resolve_token(db, raw_token, action)
     except booking_manage_access.BookingManageTokenInvalid:
         raise HTTPException(status_code=404, detail=_("booking_manage_link_unavailable", locale))
+    except HTTPException as exc:
+        if exc.status_code != 402:
+            raise
+        # XT-1166: the salon's subscription is paused - tell the guest in their words, keep the salon's contacts
+        # and (when only reading) the booking itself, never the owner's billing text
+        _token, visit = booking_manage_access.resolve_token(db, raw_token, action, enforce_access=False)
+        business = visit.business
+        detail = {**(exc.detail if isinstance(exc.detail, dict) else {}),
+                  "message": _("booking_manage_salon_paused", locale),
+                  "salon": {"name": business.name, "address": business.address,
+                            "phone": business.phone, "email": business.email}}
+        if action is None:
+            staff = visit.specialist
+            detail["booking"] = {
+                "booking_id": visit.id, "service_name": visit.service_name or "",
+                "staff_name": staff.full_name if staff else "", "status": visit.status or "planned",
+                "start": visit.date_start.isoformat() + "Z",
+                "end": (visit.date_end or visit.date_start + timedelta(minutes=60)).isoformat() + "Z",
+                "timezone": business.timezone,
+            }
+        raise HTTPException(status_code=402, detail=detail) from None
+
+
+def _takes_changes(db: Session, business_id: int) -> bool:
+    """A read-only salon (the subscription just ran out) shows the booking but takes no online changes."""
+    from app.api.core.subscription_access import enforce_business_access
+    try:
+        enforce_business_access(db, business_id, write=True)
+    except HTTPException:
+        return False
+    return True
 
 
 def _summary(token: BookingManageToken, visit: Visit) -> PublicBookingManageOut:
@@ -64,7 +95,19 @@ def _summary(token: BookingManageToken, visit: Visit) -> PublicBookingManageOut:
         token_expires_at=token.expires_at,
         confirmed_at=visit.client_confirmed_at,
         telegram_available=salon_telegram.working_bot(object_session(visit), visit.business_id) is not None,
+        cancel_window_hours=business.cancel_window_hours,
+        bank_payment=_bank_payment(visit),
     )
+
+
+def _bank_payment(visit: Visit) -> Optional[PublicBankPaymentOut]:
+    payment = spd_payment.for_visit(object_session(visit), visit)
+    if payment is None:
+        return None
+    return PublicBankPaymentOut(iban=payment.iban, amount=payment.amount, currency=payment.currency,
+                                variable_symbol=payment.variable_symbol, spd=payment.spd,
+                                qr_format=payment.qr_format,
+                                qr_png_base64=payment.qr_png_base64())
 
 
 def _locked_visit(db: Session, token: BookingManageToken, visit_id: int, locale: str) -> Visit:
@@ -89,7 +132,31 @@ def get_managed_booking(
     locale: str = Depends(deps.get_locale),
 ):
     token, visit = _resolve(db, x_booking_token, locale)
-    return _summary(token, visit)
+    summary = _summary(token, visit)
+    summary.changes_available = _takes_changes(db, visit.business_id)
+    return summary
+
+
+@router.get("/reschedule-slots", response_model=PublicSlotsOut,
+            summary="Free starts this booking can move to (XT-1199), by salon-local day, two weeks at most")
+@limiter.limit(PUBLIC_BOOKING_MANAGE_LIMIT)
+def get_reschedule_slots(
+    request: Request,
+    date_from: date = Query(...),
+    date_to: Optional[date] = Query(None),
+    x_booking_token: Optional[str] = Header(None, alias="X-Booking-Token"),
+    db: Session = Depends(deps.get_db),
+    locale: str = Depends(deps.get_locale),
+):
+    from app.api.core import reschedule_slots
+    last = reschedule_slots.valid_range(date_from, date_to)
+    if last is None:
+        raise HTTPException(status_code=422, detail=_("public_invalid_date_range", locale))
+    _token, visit = _resolve(db, x_booking_token, locale, action="reschedule")
+    if booking_manage_policy.reschedule_block_reason(
+            visit, window_hours=visit.business.cancel_window_hours if visit.business else None):
+        return PublicSlotsOut(timezone=visit.business.timezone, days=[])
+    return reschedule_slots.free_starts(db, visit.business, visit, date_from, last)
 
 
 @router.post(
@@ -143,7 +210,8 @@ def reschedule_managed_booking(
     enforce_visit_quota(db, visit.business_id, visit.specialist_id, payload.start, visit.status, exclude_id=visit.id)
     visit = _locked_visit(db, token, visit.id, locale)
 
-    reason = booking_manage_policy.reschedule_block_reason(visit)
+    reason = booking_manage_policy.reschedule_block_reason(
+        visit, window_hours=visit.business.cancel_window_hours if visit.business else None)
     if reason:
         raise HTTPException(status_code=409, detail=_(reason, locale))
 
@@ -163,8 +231,10 @@ def reschedule_managed_booking(
                                   User.archived_at.is_(None)).order_by(User.id).with_for_update().all())
     if len(staff) != len(master_ids):
         raise HTTPException(status_code=409, detail=_("booking_reschedule_unavailable", locale))
-    if not booking_service.snapshot_chain_is_free(db, visit.business, lines, new_start, exclude_visit_id=visit.id):
-        raise HTTPException(status_code=409, detail=_("public_slot_unavailable", locale))
+    # XT-1164: the guest hears why - too soon, too far ahead, outside the working hours or already booked
+    refusal = booking_service.snapshot_chain_refusal(db, visit.business, lines, new_start, exclude_visit_id=visit.id)
+    if refusal:
+        raise HTTPException(status_code=409, detail={"code": refusal, "message": _(refusal, locale)})
 
     previous_start = visit.date_start
     released = released_slots.visit_slots(visit)
@@ -175,7 +245,7 @@ def reschedule_managed_booking(
         apply_chain(visit, lines, new_start)
     except ChainError:
         db.rollback()
-        raise HTTPException(status_code=409, detail=_("public_slot_unavailable", locale))
+        raise HTTPException(status_code=409, detail={"code": "slot_unavailable", "message": _("public_slot_unavailable", locale)})
     db.add(
         VisitEvent(
             business_id=visit.business_id,
@@ -220,7 +290,8 @@ def cancel_managed_booking(
     visit = _locked_visit(db, token, visit.id, locale)
 
     if visit.status != "cancelled":
-        reason = booking_manage_policy.cancellation_block_reason(visit)
+        reason = booking_manage_policy.cancellation_block_reason(
+            visit, window_hours=visit.business.cancel_window_hours if visit.business else None)
         if reason:
             raise HTTPException(status_code=409, detail=_(reason, locale))
         released = released_slots.visit_slots(visit)

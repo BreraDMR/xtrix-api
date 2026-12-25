@@ -114,7 +114,9 @@ def verify(row: BusinessChannelAccount) -> DeliveryResult:
         return DeliveryResult("failed", PROVIDER, error="telegram_bot_mismatch")
     secret = secrets.token_urlsafe(32)
     hooked = _call(token, "setWebhook", {"url": webhook_url(row.id), "secret_token": secret,
-                                          "allowed_updates": ["message", "callback_query"], "drop_pending_updates": True})
+                                          "allowed_updates": ["message", "callback_query", "business_connection",
+                                                              "business_message"],
+                                          "drop_pending_updates": True})
     if hooked is None:
         return DeliveryResult("failed", PROVIDER, error="telegram_webhook_failed")
     row.webhook_secret_hash = _hash(secret)
@@ -185,6 +187,11 @@ def handle_update(db: Session, account: BusinessChannelAccount, update: Any) -> 
         if not _first_time(db, account.id, update["update_id"]):
             return None
         return _on_button(db, account, update["callback_query"])
+    for kind, act in (("business_connection", _on_connection), ("business_message", _on_business_message)):
+        if isinstance(update.get(kind), dict):
+            if _first_time(db, account.id, update["update_id"]):
+                act(db, account, update[kind])
+            return None
     message = update.get("message")
     if not isinstance(message, dict):
         return None
@@ -264,3 +271,80 @@ def _on_button(db: Session, account: BusinessChannelAccount, press: dict) -> Opt
     if visit.client_confirmed_at is None:
         visit.client_confirmed_at = utcnow()
     return {**answer, "text": _TEXTS["confirmed"][language]}
+
+
+# C11: Telegram from the salon's own account through Telegram Business. The owner connects the salon's bot to
+# their own account; anyone with Premium could connect it to theirs, so a new connection stays "pending" until
+# the owner accepts it in Xtrix, and nothing it brings is kept before that. Kept in the account's options.
+BUSINESS = "telegram_business"
+
+
+def business_of(row: BusinessChannelAccount) -> Optional[dict]:
+    business = (row.options or {}).get(BUSINESS)
+    return business if isinstance(business, dict) else None
+
+
+def _set_business(row: BusinessChannelAccount, business: Optional[dict]) -> None:
+    options = {key: value for key, value in (row.options or {}).items() if key != BUSINESS}
+    if business:
+        options[BUSINESS] = business
+    # a new dict, so the JSON column sees the change
+    row.options = options or None
+
+
+def _on_connection(db: Session, account: BusinessChannelAccount, connection: dict) -> None:
+    user = connection.get("user") if isinstance(connection.get("user"), dict) else {}
+    connection_id, user_id = connection.get("id"), user.get("id")
+    if not isinstance(connection_id, str) or not isinstance(user_id, int):
+        return
+    current = business_of(account)
+    if current and current.get("user_id") != user_id and current.get("status") == "active":
+        # someone else connecting the salon's bot to their own account does not replace the owner's
+        logger.warning("Telegram Business connection of another account ignored for channel account %s", account.id)
+        return
+    if not connection.get("is_enabled"):
+        if current and current.get("user_id") == user_id:
+            _set_business(account, None)
+        return
+    rights = connection.get("rights") if isinstance(connection.get("rights"), dict) else {}
+    same = bool(current) and current.get("user_id") == user_id and current.get("connection_id") == connection_id
+    _set_business(account, {
+        "connection_id": connection_id, "user_id": user_id,
+        "status": current["status"] if same else "pending",
+        "name": " ".join(str(user.get(key) or "").strip() for key in ("first_name", "last_name")).strip()[:120],
+        "username": str(user.get("username") or "")[:64] or None,
+        "can_reply": bool(rights.get("can_reply", connection.get("can_reply", False))),
+    })
+
+
+def _on_business_message(db: Session, account: BusinessChannelAccount, message: dict) -> None:
+    business = business_of(account)
+    if not business or business.get("status") != "active":
+        return
+    if message.get("business_connection_id") != business.get("connection_id"):
+        return
+    chat = message.get("chat") if isinstance(message.get("chat"), dict) else {}
+    sender = message.get("from") if isinstance(message.get("from"), dict) else {}
+    text = message.get("text").strip() if isinstance(message.get("text"), str) else ""
+    if chat.get("type") != "private" or not isinstance(chat.get("id"), int) or not text:
+        return
+    if sender.get("id") == business.get("user_id"):
+        # the owner writing from the phone: already in their chat, not a client's message
+        return
+    from app.api.core import inbox
+
+    name = " ".join(str(sender.get(key) or "").strip() for key in ("first_name", "last_name")).strip()
+    title = name or (f"@{sender['username']}" if isinstance(sender.get("username"), str) else "")
+    inbox.record_inbound(db, account.business_id, "tg_business", str(chat["id"]), text, title=title)
+
+
+def accept_business(row: BusinessChannelAccount) -> bool:
+    business = business_of(row)
+    if not business or business.get("status") != "pending":
+        return False
+    _set_business(row, {**business, "status": "active"})
+    return True
+
+
+def forget_business(row: BusinessChannelAccount) -> None:
+    _set_business(row, None)

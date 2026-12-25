@@ -1,13 +1,13 @@
 import hmac
 from typing import Literal
-from fastapi import APIRouter, Depends, HTTPException, Request, Header, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Header, Response
 from sqlalchemy.orm import Session
 from datetime import datetime
 from decimal import Decimal
 from app.api.core import stripe_billing, stripe_checkout
 import stripe
 from app.api import deps
-from app.api.core.i18n import _
+from app.api.core.i18n import _, normalize_locale, plan_text
 from app.api.core.config import settings
 from app.api.core.logger import logger
 from app.api.crud import crud_subscription
@@ -19,7 +19,9 @@ from app.schemas.subscription import (
     SubscriptionOut,
     SubscriptionUpdate,
     SubscriptionCancelRequest,
+    SubscriptionChangePlanRequest,
     SubscriptionReactivateRequest,
+    BillingPortalOut,
 )
 from app.schemas.invoice import BankTransferIn, BankTransferOut, InvoiceOut
 from app.schemas.transaction import TransactionOut
@@ -87,7 +89,14 @@ def update_plan(
     plan = crud_subscription.get_plan(db, plan_id)
     if not plan:
         raise HTTPException(status_code=404, detail=_("plan_not_found", locale))
+    old_price = Decimal(str(plan.price))
     result = crud_subscription.update_plan(db, plan, payload)
+    if payload.price is not None and Decimal(str(payload.price)) != old_price:
+        # R23: new salons pay the new price now; paying ones are told and keep theirs for 60 days and more
+        from app.api.core import subscription_prices
+        subscription_prices.announce(db, plan, payload.price)
+        db.commit()
+        db.refresh(plan)
     return result.model_dump() if hasattr(result, 'model_dump') else result
 @router.post("/", response_model=SubscriptionOut)
 def create_subscription(
@@ -149,13 +158,16 @@ def create_checkout_session(
             plan = crud_subscription.get_plan_by_code(db, OFFER_PLAN_CODES[offer.code])
             if not plan or not plan.is_active or plan.is_trial or Decimal(str(plan.price)) <= 0:
                 raise HTTPException(status_code=400, detail="Offer plan is not available")
-            payload = build_checkout_payload_for_offer(current_user, offer, settings.frontend_url, plan.id)
+            payload = build_checkout_payload_for_offer(current_user, offer, settings.frontend_url, plan.id,
+                                                      locale=normalize_locale(locale))
             return stripe_checkout.create_session(db, current_user, plan.id, payload)
 
         plan = crud_subscription.get_plan(db, plan_id)
         if not plan or not plan.is_active:
             raise HTTPException(status_code=404, detail=_("plan_not_found", locale))
-        amount = Decimal(str(plan.price))
+        from app.api.core import subscription_prices
+        # R23: a payer who comes back pays their locked price, a new one the plan's
+        amount = subscription_prices.price_for(db, current_user.id, plan)
         if plan.is_trial or not amount.is_finite() or amount < Decimal("0.01"):
             raise HTTPException(status_code=400, detail="Choose a paid plan for checkout")
 
@@ -163,10 +175,8 @@ def create_checkout_session(
             line_items=[{
                 "price_data": {
                     "currency": plan.currency.lower(),
-                    "product_data": {
-                        "name": plan.name,
-                        "description": plan.features or "",
-                    },
+                    # XT-1201: Checkout makes this product per session, so it can speak the payer's language
+                    "product_data": dict(zip(("name", "description"), plan_text(plan, locale))),
                     "unit_amount": int((amount * 100).quantize(Decimal("1"))),
                     "recurring": {
                         "interval": "month" if plan.period_days == 30 else "year" if plan.period_days >= 365 else "month",
@@ -175,6 +185,7 @@ def create_checkout_session(
                 "quantity": 1,
             }],
             mode="subscription",
+            locale=normalize_locale(locale),
             success_url=f"{settings.frontend_url}/subscription?success=true&session_id={{CHECKOUT_SESSION_ID}}",
             cancel_url=f"{settings.frontend_url}/subscription?canceled=true",
             metadata={"user_id": str(current_user.id), "plan_id": str(plan_id)},
@@ -188,6 +199,34 @@ def create_checkout_session(
     except Exception as e:
         logger.error(f"Error creating checkout session: {e}")
         raise HTTPException(status_code=500, detail="Failed to create checkout session")
+@router.post("/billing-portal", response_model=BillingPortalOut, summary="Open Stripe's customer portal",
+             description="Change or remove the card and see Stripe invoices without touching the account. "
+                         "Only the payer, and only once they have a Stripe customer (after a card checkout).",
+             responses={404: {"description": "No Stripe customer yet (`no_billing_customer`)."},
+                        503: {"description": "Pilot, Stripe not configured, or the portal is not set up in Stripe "
+                                             "(`billing_portal_unavailable`)."}})
+def open_billing_portal(
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(_payer),
+    locale: str = Depends(deps.get_locale),
+):
+    if settings.pilot_mode_enabled:
+        raise HTTPException(status_code=503, detail={"code": "pilot_checkout_unavailable"})
+    stripe_billing.configured()
+    from app.db.models.stripe_checkout import StripeCheckoutState
+    state = db.get(StripeCheckoutState, current_user.id)
+    if state is None or not state.customer_id:
+        raise HTTPException(status_code=404, detail={"code": "no_billing_customer"})
+    try:
+        session = stripe.billing_portal.Session.create(
+            customer=state.customer_id, return_url=f"{settings.frontend_url}/subscription")
+    except stripe.StripeError as exc:
+        # e.g. the portal was never saved in the Stripe Dashboard; the guest-facing text stays generic
+        logger.warning(f"Stripe billing portal unavailable for user {current_user.id}: {exc}")
+        raise HTTPException(status_code=503, detail={"code": "billing_portal_unavailable"}) from exc
+    return BillingPortalOut(url=stripe_billing.as_dict(session)["url"])
+
+
 @router.get("/checkout/session/{session_id}")
 def get_checkout_session(
     session_id: str,
@@ -351,7 +390,8 @@ def get_usage_and_entitlements(
     crm_offer = get_offer_by_code(crm_subs[0].offer_code) if crm_subs and crm_subs[0].offer_code else None
     ai_offer = get_offer_by_code(ai_subs[0].offer_code) if ai_subs and ai_subs[0].offer_code else None
     crm_limit = crm_offer.entitlements.max_monthly_visits if crm_offer else None
-    if settings.pilot_mode_enabled and crm_subs and crm_subs[0].is_trial:
+    # XT-1171: a trial reports its own limits, the ones the trial banner and the pricing page promise
+    if crm_subs and crm_subs[0].is_trial:
         crm_limit = TRIAL_VISIT_LIMIT
     visits = count_monthly_visits(db, biz_id, period_str, usr_id)
     crm_code = crm_offer.code if crm_offer else None
@@ -365,7 +405,7 @@ def get_usage_and_entitlements(
         day_str=daily_period,
     )
     ai_limit = ai_offer.entitlements.daily_requests_limit if ai_offer else None
-    if settings.pilot_mode_enabled:
+    if settings.pilot_mode_enabled or (ai_limit is None and crm_subs and crm_subs[0].is_trial):
         ai_limit = get_subscription_access_state(db, current_user.id)["ai_daily_limit"]
     ai_code = ai_offer.code if ai_offer else None
     if settings.pilot_mode_enabled:
@@ -564,10 +604,25 @@ async def erl_webhook(
             update_data.status = "pending_cancellation"
         crud_subscription.update_subscription(db, sub, update_data)
     return {"received": True}
+def _send_cancel_letter(db: Session, sub: Subscription, background_tasks: BackgroundTasks) -> None:
+    # W14: the payer gets it in writing - cancelled, no more charges, until when the account works
+    from app.api.core import notification_worker, subscription_cancel_mail
+    try:
+        row = subscription_cancel_mail.queue(db, sub)
+        db.commit()
+    except Exception as e:  # the cancellation itself already happened and must not look failed
+        db.rollback()
+        logger.error(f"Cancellation letter for subscription {sub.id} not queued: {e}")
+        return
+    if row is not None:
+        background_tasks.add_task(notification_worker.deliver_detached, [row.event_key])
+
+
 @router.post("/{subscription_id}/cancel", response_model=SubscriptionOut)
 def cancel_subscription(
     subscription_id: int,
     cancel_request: SubscriptionCancelRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(_billing_roles),
     locale: str = Depends(deps.get_locale),
@@ -577,10 +632,12 @@ def cancel_subscription(
     sub = _own_subscription(db, current_user, subscription_id, locale)
     if sub.provider == "stripe":
         try:
-            return stripe_billing.cancel(db, sub, at_period_end=cancel_request.cancel_at_period_end)
+            cancelled = stripe_billing.cancel(db, sub, at_period_end=cancel_request.cancel_at_period_end)
         except stripe.StripeError:
             db.rollback()
             raise HTTPException(status_code=503, detail="Stripe is temporarily unavailable")
+        _send_cancel_letter(db, cancelled, background_tasks)
+        return cancelled
     cancelled_sub = crud_subscription.cancel_subscription(
         db, 
         subscription_id, 
@@ -589,6 +646,7 @@ def cancel_subscription(
     )
     if not cancelled_sub:
         raise HTTPException(status_code=400, detail=_("cannot_cancel_subscription", locale))
+    _send_cancel_letter(db, cancelled_sub, background_tasks)
     return cancelled_sub.model_dump() if hasattr(cancelled_sub, 'model_dump') else cancelled_sub
 @router.post("/{subscription_id}/reactivate", response_model=SubscriptionOut)
 def reactivate_subscription(
@@ -616,6 +674,30 @@ def reactivate_subscription(
     if not reactivated_sub:
         raise HTTPException(status_code=400, detail=_("cannot_reactivate_subscription", locale))
     return reactivated_sub.model_dump() if hasattr(reactivated_sub, 'model_dump') else reactivated_sub
+@router.post("/{subscription_id}/change-plan", response_model=SubscriptionOut,
+             summary="Move a card subscription to another paid plan (XT-1158)",
+             description="Same Stripe subscription, the payer's price for the new plan; Stripe settles the "
+                         "difference on the next invoice and the paid period does not move.")
+def change_subscription_plan(
+    subscription_id: int,
+    body: SubscriptionChangePlanRequest,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(_payer),
+    locale: str = Depends(deps.get_locale),
+):
+    if settings.pilot_mode_enabled:
+        raise HTTPException(status_code=503, detail={"code": "pilot_checkout_unavailable"})
+    sub = _own_subscription(db, current_user, subscription_id, locale)
+    if sub.provider != "stripe":
+        raise HTTPException(status_code=400, detail="Only a card subscription changes its plan here")
+    plan = crud_subscription.get_plan(db, body.plan_id)
+    if plan is None:
+        raise HTTPException(status_code=404, detail=_("plan_not_found", locale))
+    try:
+        return stripe_billing.change_plan(db, sub, plan, locale=locale)
+    except stripe.StripeError:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="Stripe is temporarily unavailable")
 @router.get("/{subscription_id}/transactions", response_model=list[TransactionOut])
 def get_subscription_transactions(
     subscription_id: int,

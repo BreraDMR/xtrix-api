@@ -14,15 +14,18 @@ from app.api.crud import crud_expense, crud_expense_category
 from app.api.core.logger import logger
 from app.api.core.clock import utcnow
 from app.api.core.permissions import can_view_financials, require_business_id
+from app.api.core.section_access import section_writer
+# the owner, or staff whose role gives "money" at edit and shows amounts (W53)
+money_writer = section_writer("money")
 router = APIRouter(route_class=NoStoreRoute)
 
 
 _SALARY_EXPENSE_CORRECTION_MESSAGES = {
-    'ru': 'Расход связан с завершённой выплатой зарплаты. Используйте отдельную финансовую корректировку.',
-    'cs': 'Výdaj je spojen s dokončenou výplatou mzdy. Použijte samostatnou finanční opravu.',
-    'pl': 'Wydatek jest powiązany z zakończoną wypłatą wynagrodzenia. Użyj osobnej korekty finansowej.',
-    'de': 'Diese Ausgabe gehört zu einer abgeschlossenen Gehaltszahlung. Verwenden Sie eine separate finanzielle Korrektur.',
-    'en': 'This expense belongs to a completed salary payment. Use a separate financial correction.',
+    'ru': 'Расход связан с завершённой выплатой зарплаты. Отмените (сторнируйте) саму выплату в зарплате мастера.',
+    'cs': 'Výdaj je spojen s dokončenou výplatou mzdy. Stornujte samotnou výplatu ve mzdě mistra.',
+    'pl': 'Wydatek jest powiązany z zakończoną wypłatą wynagrodzenia. Wycofaj samą wypłatę w wynagrodzeniu pracownika.',
+    'de': 'Diese Ausgabe gehört zu einer abgeschlossenen Gehaltszahlung. Stornieren Sie die Auszahlung selbst beim Gehalt der Mitarbeiterin.',
+    'en': 'This expense belongs to a completed salary payment. Reverse the salary payment itself.',
 }
 
 
@@ -49,7 +52,7 @@ def _check_category(db: Session, category_id, business_id: int, locale: str) -> 
 def create_expense_category(
     category: ExpenseCategoryCreate,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(money_writer),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = _finance_business_id(current_user, db, locale)
@@ -85,7 +88,7 @@ def update_expense_category(
     category_id: int,
     category: ExpenseCategoryUpdate,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(money_writer),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = _finance_business_id(current_user, db, locale)
@@ -102,7 +105,7 @@ def update_expense_category(
 def delete_expense_category(
     category_id: int,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(money_writer),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = _finance_business_id(current_user, db, locale)
@@ -183,7 +186,7 @@ def update_expense(
     expense_id: int,
     expense: ExpenseUpdate,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(money_writer),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = _finance_business_id(current_user, db, locale)
@@ -205,7 +208,7 @@ def update_expense(
 def delete_expense(
     expense_id: int,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(money_writer),
     locale: str = Depends(deps.get_locale),
 ):
     business_id = _finance_business_id(current_user, db, locale)
@@ -227,7 +230,7 @@ def get_profit_report(
     locale: str = Depends(deps.get_locale),
 ):
     from datetime import datetime, timedelta
-    from app.api.core.expense_reports import get_profit_projection
+    from app.api.core.expense_reports import get_profit_projection, materials_cost
     business_id = _finance_business_id(current_user, db, locale)
     if not date_from or not date_to:
         now = utcnow()
@@ -237,7 +240,9 @@ def get_profit_report(
         else:
             date_to = datetime(now.year, now.month + 1, 1) - timedelta(microseconds=1)
     return {"period": {"from": date_from, "to": date_to},
-            **get_profit_projection(db, business_id, date_from, date_to)}
+            **get_profit_projection(db, business_id, date_from, date_to),
+            # a side figure (R6), outside the one-statement projection the archives rely on
+            'materials_cost': materials_cost(db, business_id, date_from, date_to)}
 @router.get("/reports/expenses-by-category", response_model=List[ExpenseCategoryTotal])
 def get_expenses_by_category(
     date_from: Optional[UtcDatetime] = Query(None),

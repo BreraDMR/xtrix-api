@@ -3,6 +3,7 @@
 A client card can be shared by several salons, so a merge only ever moves this salon's records of the duplicate to
 the kept card and takes the duplicate out of this salon; the card itself stays for any other salon.
 """
+from decimal import Decimal
 from typing import Optional
 
 from sqlalchemy import text
@@ -155,6 +156,8 @@ def _snapshot(relation: ClientBusinessRelation) -> dict:
     data = {}
     for name in RELATION_FIELDS + ("created_at", "inventory"):
         value = getattr(relation, name)
+        if isinstance(value, Decimal):
+            value = str(value)   # the journal is JSON; the money goes back exact
         data[name] = value.isoformat() if hasattr(value, "isoformat") else value
     return data
 
@@ -164,6 +167,8 @@ def _restore(relation: ClientBusinessRelation, data: dict) -> None:
     for name, value in data.items():
         if name in ("online_booking_blocked_at", "created_at") and isinstance(value, str):
             value = datetime.fromisoformat(value)
+        elif name == "loyalty_cashback" and isinstance(value, str):
+            value = Decimal(value)
         setattr(relation, name, value)
 
 

@@ -9,10 +9,30 @@ from app.api.core.pagination import MAX_OFFSET
 from app.api.crud import crud_business
 from app.db.models.user import User
 from app.api.private_routes import NoStoreRoute
-from app.schemas.business import BusinessCreate, BusinessOut, BusinessUpdate, OwnedSalonOut, SharedClientOut
+from app.schemas.business import (BusinessCreate, BusinessOut, BusinessUpdate, NOSHOW_RULE_FIELDS, OwnedSalonOut,
+                                  SharedClientOut)
 from app.schemas.limits import Currency
 router = APIRouter()
 legacy_router = APIRouter(route_class=NoStoreRoute)
+# the country of a currency used by one country; EUR and USD say nothing about the place
+CURRENCY_TIMEZONES = {"CZK": "Europe/Prague", "PLN": "Europe/Warsaw", "HUF": "Europe/Budapest", "UAH": "Europe/Kyiv",
+                      "GBP": "Europe/London", "CHF": "Europe/Zurich", "RON": "Europe/Bucharest", "BGN": "Europe/Sofia",
+                      "DKK": "Europe/Copenhagen", "SEK": "Europe/Stockholm", "NOK": "Europe/Oslo",
+                      "VND": "Asia/Ho_Chi_Minh"}
+
+
+def _default_timezone(db: Session, user: User, currency: str) -> str:
+    """A salon created without a zone (R3): the zone of the owner's current salon, else the currency's country,
+    else UTC."""
+    from app.api.core.permissions import get_user_business_id
+    from app.db.models.business import Business
+    current = get_user_business_id(user, db)
+    zone = db.query(Business.timezone).filter(Business.id == current).scalar() if current else None
+    if zone and zone != "UTC":
+        return zone
+    return CURRENCY_TIMEZONES.get((currency or "").upper(), "UTC")
+
+
 @router.post("/", response_model=BusinessOut, summary="Create business")
 def create_business(
     business: BusinessCreate,
@@ -33,6 +53,8 @@ def create_business(
         # the owner already said what they do at signup, no need to ask twice
         if category_value(current_user.specialist_type):
             business.specialist_type = current_user.specialist_type
+    if not business.timezone:
+        business.timezone = _default_timezone(db, current_user, business.currency)
     new_business = crud_business.create_business(db=db, business_in=business)
     if current_user.role == "business_owner":
         new_business.owner_user_id = current_user.id
@@ -68,17 +90,8 @@ def list_businesses(
         businesses = []
     return [BusinessOut.model_validate(b) for b in businesses]
 def _owned_salons(db: Session, current_user: User):
-    from app.db.models.business import Business
-    from sqlalchemy import or_, select
-    if current_user.role != "business_owner":
-        return []
-    from app.db.models.business_owner import BusinessOwner
-    co_owned = select(BusinessOwner.business_id).where(BusinessOwner.user_id == current_user.id)
-    return (db.query(Business)
-            .filter(Business.deleted_at.is_(None),
-                    or_(Business.owner_user_id == current_user.id, Business.id == current_user.business_id,
-                        Business.id.in_(co_owned)))
-            .order_by(Business.id).all())
+    from app.api.core.owned_salons import owned_salons
+    return owned_salons(db, current_user)
 
 
 @router.get("/mine", response_model=List[OwnedSalonOut], summary="Salons of the owner")
@@ -307,6 +320,22 @@ def get_business(
     if current_user.role != "admin" and current_user.business_id != business_id:
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     return BusinessOut.model_validate(business)
+# what a staff member whose role gives "settings: edit" may change in their salon (W59): the "Booking rules" tab
+BOOKING_RULE_FIELDS = frozenset({"timezone", "booking_horizon_days", "booking_lead_time_minutes", "cancel_window_hours",
+                                 "late_cancel_window_hours", *NOSHOW_RULE_FIELDS})
+
+
+def _keeps_booking_rules(db: Session, staff, business_id: int, update: BusinessUpdate) -> bool:
+    from app.api.core import roles
+    from app.api.core.permissions import staff_business_id
+    if not getattr(staff, "role_ref", None) or not update.model_fields_set <= BOOKING_RULE_FIELDS:
+        return False
+    salon = staff_business_id(db, staff)
+    role = roles.resolve(db, staff.role_ref, salon)
+    return salon == business_id and role is not None and roles.allows(
+        roles.normalize(dict(role.sections or {})), "settings", "edit")
+
+
 @router.put("/{business_id}", response_model=BusinessOut, summary="Update business")
 def update_business(
     business_id: int,
@@ -323,9 +352,14 @@ def update_business(
         )
     if current_user.role != "admin":
         from app.api.core.permissions import get_staff_record
-        # the owner edits the business, staff of that business don't
+        # the owner edits the business, staff of that business don't - except the booking and no-show rules for a
+        # role with "settings: edit" (W59)
+        staff = get_staff_record(db, current_user)
         is_owner = current_user.business_id == business_id and current_user.role in ("business_owner", "specialist")
-        if not is_owner or get_staff_record(db, current_user):
+        if staff is not None:
+            if not _keeps_booking_rules(db, staff, business_id, business_update):
+                raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+        elif not is_owner:
             raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     updated_business = crud_business.update_business(
         db=db,

@@ -5,9 +5,10 @@ from datetime import timedelta
 import pytest
 
 from app.db.models.visit import Visit
+from tests import test_multi_service
 from tests.test_multi_service import _chain_body, _ok
 
-pytest_plugins = ["tests.test_multi_service"]
+salon = test_multi_service.salon
 
 
 def _period(salon):
@@ -74,7 +75,7 @@ def test_a_product_gets_the_salon_currency_unless_given(client, db, salon):
 
 def test_materials_are_not_deducted_by_default(client, db, salon):
     assert _ok(client.get('/businesses/me/payroll-settings', headers=salon['headers']), 'settings') == {
-        'materials_mode': 'none', 'tips_enabled': False, 'tips_share': 100.0}
+        'materials_mode': 'none', 'tips_enabled': False, 'tips_share': 100.0, 'sales_share': 0.0}
     employee = _employee(client, salon, '1')
     visit = _paid_visit(client, db, salon, employee)
     _use(client, salon, _product(client, salon, 5), visit, 2)
@@ -158,4 +159,4 @@ def test_only_the_owner_changes_the_payroll_settings(client, db, salon, headers_
     assert client.put('/businesses/me/payroll-settings', json={'materials_mode': 'half'},
                       headers=salon['headers']).status_code == 422
     assert _ok(client.get('/businesses/me/payroll-settings', headers=salon['headers']), 'settings') == {
-        'materials_mode': 'none', 'tips_enabled': False, 'tips_share': 100.0}
+        'materials_mode': 'none', 'tips_enabled': False, 'tips_share': 100.0, 'sales_share': 0.0}

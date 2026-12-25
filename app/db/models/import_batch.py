@@ -90,6 +90,8 @@ class ImportBatch(Base):
     created_at = Column(DateTime, nullable=False, default=utcnow, index=True)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
     previewed_at = Column(DateTime, nullable=True)
+    # R27: the salon currency the preview showed prices in; confirm refuses another one
+    preview_currency = Column(String(3), nullable=True)
     confirmed_at = Column(DateTime, nullable=True)
     finished_at = Column(DateTime, nullable=True)
 

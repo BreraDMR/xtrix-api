@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from app.api.core.section_access import require_section
+from app.api.core.section_access import reports_business_id, reports_reader, require_section
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.private_routes import NoStoreRoute
@@ -29,7 +29,11 @@ from app.api.core.redis_client import (
 from app.api.core.export import export_to_csv, export_to_excel
 from app.db.models.user import User
 from app.api.core.visit_sources import source_report
+from app.api.core import booking_funnel
 from app.schemas.analytics import (
+    StaffLoadResponse,
+    SalonsSummaryResponse,
+    BookingFunnelResponse,
     SourceReportResponse,
     VisitStatisticsResponse,
     FinancialReportResponse,
@@ -74,6 +78,13 @@ def _scope(current_user: User, db: Session, requested_specialist_id: Optional[in
                 raise HTTPException(status_code=403, detail=_("not_allowed"))
             return requested_specialist_id, business_id
         return None, business_id
+    # W54: a role with "reports" reads the whole salon, or one of its people
+    salon_id = reports_business_id(db, current_user)
+    if salon_id:
+        from app.api.core.permissions import check_specialist_in_scope
+        if requested_specialist_id and not check_specialist_in_scope(db, current_user, requested_specialist_id):
+            raise HTTPException(status_code=403, detail=_("not_allowed"))
+        return requested_specialist_id, salon_id
     return current_user.id, business_id
 @router.get("/visits/statistics", response_model=VisitStatisticsResponse)
 def get_visits_statistics(
@@ -106,6 +117,51 @@ def get_visits_statistics(
     )
     cache_analytics('visits_statistics', stats, ttl_seconds=300, **cache_key)
     return VisitStatisticsResponse(**stats)
+@router.get("/staff-load", response_model=StaffLoadResponse,
+            summary="How much of their working time the salon's masters are booked")
+def get_staff_load(
+    date_from: date = Query(..., description="First day, in the salon's time zone"),
+    date_to: date = Query(..., description="Last day (inclusive), at most 92 days after date_from"),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
+    locale: str = Depends(deps.get_locale),
+):
+    """R10: schedule minus breaks is the working time; visits and chain items with buffers are the booked time."""
+    from app.api.core.permissions import can_manage_employees, require_business_id
+    from app.api.core.staff_load import staff_load
+    from app.db.models.business import Business
+    if not can_manage_employees(current_user) and not reports_business_id(db, current_user):
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    if date_to < date_from or (date_to - date_from).days > 92:
+        raise HTTPException(status_code=422, detail=_("staff_load_period", locale))
+    business_id = require_business_id(current_user, db, locale)
+    timezone_name = db.get(Business, business_id).timezone or "UTC"
+    return StaffLoadResponse(date_from=date_from, date_to=date_to, timezone=timezone_name,
+                             masters=staff_load(db, business_id, timezone_name, date_from, date_to))
+
+
+@router.get("/salons-summary", response_model=SalonsSummaryResponse,
+            summary="Visits, revenue and new clients of every salon of the owner")
+def get_salons_summary(
+    date_from: Optional[date] = Query(None, description="First day, in each salon's time zone; default 29 days ago"),
+    date_to: Optional[date] = Query(None, description="Last day (inclusive), at most 366 days after date_from"),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    """R25 (I2): the owner's (or co-owner's) salons side by side; staff see only their own salon's reports."""
+    from datetime import timedelta
+    from app.api.core.clock import utcnow
+    from app.api.core.owned_salons import salons_summary
+    if current_user.role != "business_owner":
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    date_to = date_to or utcnow().date()
+    date_from = date_from or date_to - timedelta(days=29)
+    if date_to < date_from or (date_to - date_from).days > 366:
+        raise HTTPException(status_code=422, detail=_("salons_summary_period", locale))
+    return SalonsSummaryResponse(**salons_summary(db, current_user, date_from, date_to))
+
+
 @router.get("/sources", response_model=SourceReportResponse,
             summary="Visits and revenue by source and the UTM of the booking link")
 def get_source_report(
@@ -121,6 +177,21 @@ def get_source_report(
     if business_id is None and current_user.role != "admin":
         return SourceReportResponse(rows=[])
     return SourceReportResponse(rows=source_report(db, business_id, date_from, date_to))
+
+
+@router.get("/booking-funnel", response_model=BookingFunnelResponse,
+            summary="Online booking page: opened, picked a service, a time, booked (R20)")
+def get_booking_funnel(
+    date_from: Optional[date] = Query(None, description="salon-local day"),
+    date_to: Optional[date] = Query(None, description="salon-local day"),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
+    locale: str = Depends(deps.get_locale),
+):
+    # a salon-wide report, the same people as the source report
+    _require_financials(current_user, db, locale)
+    _, business_id = _scope(current_user, db)
+    return BookingFunnelResponse(**booking_funnel.report(db, business_id, date_from, date_to))
 
 
 @router.get("/financial/report", response_model=FinancialReportResponse)
@@ -354,7 +425,7 @@ def get_cohorts_endpoint(
     date_from: Optional[UtcDatetime] = Query(None),
     date_to: Optional[UtcDatetime] = Query(None),
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(reports_reader),
     locale: str = Depends(deps.get_locale),
 ):
     specialist_id, business_id = _scope(current_user, db)
@@ -378,7 +449,7 @@ def get_forecast_endpoint(
     forecast_type: str = Query("revenue", pattern="^(revenue|visits)$"),
     periods: int = Query(1, ge=1, le=12),
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(reports_reader),
     locale: str = Depends(deps.get_locale),
 ):
     if forecast_type == 'revenue':
@@ -391,7 +462,7 @@ def get_service_and_specialist_analytics_endpoint(
     date_from: Optional[UtcDatetime] = Query(None),
     date_to: Optional[UtcDatetime] = Query(None),
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(reports_reader),
     locale: str = Depends(deps.get_locale),
 ):
     _require_financials(current_user, db, locale)
@@ -402,7 +473,7 @@ def get_service_and_specialist_analytics_endpoint(
 @router.get("/insights", response_model=SmartInsightsResponse)
 def get_insights_endpoint(
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(reports_reader),
     locale: str = Depends(deps.get_locale),
 ):
     _require_financials(current_user, db, locale)
@@ -414,7 +485,7 @@ def get_benchmarks_endpoint(
     business_type: Optional[str] = Query(None, description="Filter by business type"),
     min_businesses: int = Query(10, ge=5, le=50),
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.role_required("admin", "business_owner")),
+    current_user: User = Depends(reports_reader),
     locale: str = Depends(deps.get_locale),
 ):
     _require_financials(current_user, db, locale)

@@ -84,11 +84,12 @@ def test_the_salons_own_number_is_sent_as_gown(bulkgate, monkeypatch):
     assert calls[0][1]["unicode"] is False
 
 
-def test_text_outside_ascii_goes_as_unicode(bulkgate):
+def test_text_outside_the_gsm_alphabet_goes_as_unicode(bulkgate):
     calls, _ = bulkgate
     from app.api.core.notification_transport import BulkGateConfig, BulkGateTransport
     BulkGateTransport(BulkGateConfig("1", "t", "Linie")).send(
-        OutboundMessage(channel="sms", recipient="+420777999888", text="Připomínka návštěvy"))
+        OutboundMessage(channel="sms", recipient="+420777999888", text="Напоминание о визите"))
+    # Czech goes in 7 bits without its diacritics since W67 (test_sms_plain_latin_w67.py)
     assert calls[0][1]["unicode"] is True
 
 

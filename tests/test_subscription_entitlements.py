@@ -40,7 +40,8 @@ def test_ai_offer_limits_are_separate_from_crm(client, db, make_user, headers_fo
     body = usage(client, headers_for(owner)).json()
     assert body["ai"] == {"daily_requests_used": 0, "daily_requests_limit": 50,
                           "offer_code": "ai_pro_czk", "is_within_limit": True}
-    assert body["crm"] == {"visits": 0, "active_clients": 0, "limit": None,
+    # the signup trial still runs the CRM: its trial limit (XT-1171)
+    assert body["crm"] == {"visits": 0, "active_clients": 0, "limit": 300,
                            "offer_code": None, "is_within_limit": True}
 
 
@@ -62,3 +63,11 @@ def test_expired_subscription_reports_no_entitlement(client, db, make_user, head
     body = usage(client, headers_for(owner)).json()
     assert body["crm"]["offer_code"] is None and body["crm"]["limit"] is None
     assert body["ai"]["offer_code"] is None and body["ai"]["daily_requests_limit"] is None
+
+
+def test_a_trial_reports_the_trial_limits_the_banner_promises(client, db, make_user, headers_for):
+    # XT-1171: 300 visits a month and 50 AI requests a day, also outside the pilot mode
+    owner = make_user("business_owner")
+    body = usage(client, headers_for(owner)).json()
+    assert body["crm"]["limit"] == 300 and body["crm"]["is_within_limit"] is True
+    assert body["ai"]["daily_requests_limit"] == 50

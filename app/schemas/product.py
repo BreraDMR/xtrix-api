@@ -10,6 +10,7 @@ class ProductBase(BaseModel):
     quantity: float = Field(default=0.0, ge=0, le=MAX_MONEY)
     min_quantity: float = Field(default=0.0, ge=0, le=MAX_MONEY)
     price_per_unit: Optional[float] = Field(None, ge=0, le=MAX_MONEY)
+    purchase_price: Optional[float] = Field(None, ge=0, le=MAX_MONEY, description="What the salon pays for a unit; the materials cost counts by it")
     currency: Optional[Currency] = Field(None, description="Currency of price_per_unit; the salon's when left out")
     category: Optional[str] = Field(None, max_length=100)
     barcode: Optional[str] = Field(None, max_length=100)
@@ -32,6 +33,7 @@ class ProductUpdate(InputModel):
     quantity: Optional[float] = Field(None, ge=0, le=MAX_MONEY)
     min_quantity: Optional[float] = Field(None, ge=0, le=MAX_MONEY)
     price_per_unit: Optional[float] = Field(None, ge=0, le=MAX_MONEY)
+    purchase_price: Optional[float] = Field(None, ge=0, le=MAX_MONEY)
     currency: Optional[Currency] = None
     category: Optional[str] = Field(None, max_length=100)
     barcode: Optional[str] = Field(None, max_length=100)

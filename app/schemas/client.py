@@ -69,6 +69,9 @@ def _check_contacts_list(model):
     return model
 
 
+PreferredChannel = Literal["whatsapp", "sms"]
+
+
 class ClientBase(BaseModel):
     full_name: str = Field(..., max_length=255, min_length=1)
     birth_date: Optional[date] = None
@@ -78,6 +81,8 @@ class ClientBase(BaseModel):
     location_lat: Optional[float] = Field(None, ge=-90, le=90)
     location_lon: Optional[float] = Field(None, ge=-180, le=180)
     language: ClientLanguage = Field("ru", description="Language of messages sent to the client: en, ru, cs, pl, de")
+    preferred_channel: Optional[PreferredChannel] = Field(
+        None, description="Channel tried first for visit messages when the salon's chain offers it")
     @field_validator('gender')
     @classmethod
     def validate_gender(cls, v):
@@ -140,6 +145,7 @@ class ClientUpdate(InputModel):
     location_lat: Optional[float] = Field(None, ge=-90, le=90)
     location_lon: Optional[float] = Field(None, ge=-180, le=180)
     language: Optional[ClientLanguage] = None
+    preferred_channel: Optional[PreferredChannel] = None
     contacts: Optional[list[ClientContactIn]] = Field(
         None, max_length=8,
         description="Replaces every phone and email of the card. Leave it out to keep them",
@@ -200,6 +206,9 @@ class ClientListLoyalty(BaseModel):
 class ClientListItemOut(ClientOut):
     # None when the user works outside a business (platform admin)
     loyalty: Optional[ClientListLoyalty] = None
+    # completed visits in this salon (a solo specialist: their own), as "came" in the segments (W42)
+    last_visit_at: Optional[UtcDatetime] = None
+    visits_count: int = 0
 
 
 class BasicMedicalInfo(BaseModel):

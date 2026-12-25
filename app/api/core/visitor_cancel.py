@@ -37,13 +37,14 @@ def _allowed(db, raw, original, *, after_change=False):
     fresh = targets.revalidate_action_target(db, raw, original)
     if hint.cancel.reason == 'visitor_actions_unavailable':
         raise booking_manage_policy.BookingActionNotAllowed(hint.cancel.reason)
+    window = booking_manage_policy.salon_window_hours(db, original.business_id)
     if after_change:
         if fresh.status != 'cancelled':
             raise targets.ActionTargetUnavailable('Visitor action target is not available')
         # Our own status change must not bypass the original booking's cutoff.
-        booking_manage_policy.ensure_cancellation_allowed(original, now=fresh.checked_at)
+        booking_manage_policy.ensure_cancellation_allowed(original, now=fresh.checked_at, window_hours=window)
     elif fresh.status != 'cancelled':
-        booking_manage_policy.ensure_cancellation_allowed(fresh, now=fresh.checked_at)
+        booking_manage_policy.ensure_cancellation_allowed(fresh, now=fresh.checked_at, window_hours=window)
     return fresh
 
 

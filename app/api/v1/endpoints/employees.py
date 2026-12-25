@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.private_routes import NoStoreRoute
+from app.api.core import plan_limits
 from app.api.core.i18n import _
 from app.api.core.logger import get_logger
 from app.api.core.pagination import MAX_PAGE, PaginationParams
@@ -22,6 +23,7 @@ from app.schemas.salary import (
     SalaryAdjustmentOut,
     SalaryPaymentCreate,
     SalaryPaymentUpdate,
+    SalaryPaymentReverse,
     SalaryPaymentOut
 )
 from app.api.core.clock import utcnow
@@ -51,6 +53,22 @@ def _manager_owner_id(current_user: User, locale: str) -> Optional[int]:
     if not can_manage_employees(current_user):
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     return None if current_user.role == "admin" else get_business_owner_id(current_user)
+def _payroll_owner_id(db: Session, current_user: User, locale: str, level: str,
+                      employee_id: Optional[int] = None) -> Optional[int]:
+    """Whose staff the caller may see (view) or pay (edit): managers as before, or a staff member whose role
+    opens "payroll" at that level (W50/W51) - for their own employer. Nobody changes their own pay."""
+    if can_manage_employees(current_user):
+        return _manager_owner_id(current_user, locale)
+    from app.api.core import roles
+    from app.api.core.permissions import get_staff_record, staff_business_id
+    staff = get_staff_record(db, current_user)
+    if staff is not None and getattr(staff, "role_ref", None):
+        role = roles.resolve(db, staff.role_ref, staff_business_id(db, staff))
+        if role is not None and roles.allows(roles.normalize(dict(role.sections or {})), "payroll", level):
+            if level == "edit" and employee_id is not None and employee_id == staff.id:
+                raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+            return staff.business_owner_id
+    raise HTTPException(status_code=403, detail=_("not_allowed", locale))
 def _employee_for_viewer(db: Session, current_user: User, employee_id: int, locale: str):
     """The employee record, for the employee themself or for whoever manages them."""
     # staff made via create-with-user have role "specialist", not "employee" - so look at the
@@ -58,7 +76,7 @@ def _employee_for_viewer(db: Session, current_user: User, employee_id: int, loca
     own = crud_employee.get_employee_by_user_id(db, current_user.id)
     if own and own.id == employee_id:
         return own
-    owner_id = _manager_owner_id(current_user, locale)
+    owner_id = _payroll_owner_id(db, current_user, locale, "view")
     employee = crud_employee.get_employee(db=db, employee_id=employee_id, business_owner_id=owner_id)
     if not employee:
         raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
@@ -99,6 +117,7 @@ def create_employee(
     target = db.query(User).filter(User.id == employee.employee_user_id).first()
     if not owner or not salon_id or not target or target.business_id != salon_id:
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    plan_limits.ensure_room_for_employee(db, owner_id)
     try:
         new_employee = crud_employee.create_employee(
             db=db,
@@ -192,6 +211,8 @@ def create_employee_with_user(
             status_code=400,
             detail=_("business_owner_id_required", locale)
         )
+    # XT-1209: before the account is made, so a refusal leaves nothing behind
+    plan_limits.ensure_room_for_employee(db, business_owner_id)
     try:
         validated_salary_terms = crud_employee.salary_terms(db, employee_data.model_dump(include={'base_salary', 'base_salary_currency', 'commission_percentage'}, exclude_unset=True), business_owner_id=business_owner_id, business_id=business_id)
     except PayrollError as exc:
@@ -311,8 +332,18 @@ def list_employees(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
+    # a payroll role (W51) lists its employer's staff to pay them; managers as before; a settings role (W56) lists
+    # them to keep their schedules - without their pay
+    payroll_owner, pay_hidden = None, False
     if not can_manage_employees(current_user):
-        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+        try:
+            payroll_owner = _payroll_owner_id(db, current_user, locale, "view")
+        except HTTPException:
+            from app.api.core.section_access import settings_owner_id
+            payroll_owner = settings_owner_id(db, current_user, "view")
+            if not payroll_owner:
+                raise
+            pay_hidden = True
     business_owner_ids = None  
     if current_user.role == "admin":
         admin_business_id = current_user.business_id if hasattr(current_user, 'business_id') else None
@@ -336,7 +367,7 @@ def list_employees(
     else:
         owner_id = get_business_owner_id(current_user)
         if current_user.role != "admin":
-            owner_id = current_user.id
+            owner_id = payroll_owner or current_user.id
     pagination = PaginationParams(page=page, per_page=per_page)
     employees, total = crud_employee.list_employees(
         db=db,
@@ -378,9 +409,13 @@ def list_employees(
                 "specialist_type": getattr(emp.employee_user, 'specialist_type', None),
                 "business_id": getattr(emp.employee_user, 'business_id', None),
             }
+        if pay_hidden:
+            emp_dict.update(permissions=None, commission_percentage=None, base_salary=None,
+                            base_salary_currency=None, base_salary_exact=None, notes=None)
         result.append(EmployeeOut(**emp_dict))
     return result
-@router.get("/me/salary/current", response_model=SalaryCalculationDetail, summary="Get current unpaid salary")
+@router.get("/me/salary/current", response_model=Optional[SalaryCalculationDetail],
+            summary="Get current unpaid salary; null - none counted yet")
 def get_my_current_salary(
     currency: Optional[str] = Query(None),
     db: Session = Depends(deps.get_db),
@@ -394,7 +429,7 @@ def get_my_current_salary(
     except PayrollError as exc:
         raise _employee_payroll_error(db, exc, locale)
     if not salary:
-        raise HTTPException(status_code=404, detail=_("no_unpaid_salary", locale))
+        return None   # nothing counted yet is not an error (R4)
     employee = crud_employee.get_employee_by_user_id(db, current_user.id)
     adjustments = crud_salary.list_salary_adjustments(db, salary.id)
     payments = crud_salary.list_salary_payments(db, salary.id)
@@ -434,8 +469,7 @@ def get_employee(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    if not can_manage_employees(current_user):
-        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    payroll_owner = None if can_manage_employees(current_user) else _payroll_owner_id(db, current_user, locale, "view")
     owner_id = None
     admin_business_id = None
     owner_ids = []
@@ -456,7 +490,7 @@ def get_employee(
     else:
         owner_id = get_business_owner_id(current_user)
         if current_user.role != "admin":
-            owner_id = current_user.id
+            owner_id = payroll_owner or current_user.id
     employee = crud_employee.get_employee(
         db=db,
         employee_id=employee_id,
@@ -524,6 +558,8 @@ def update_employee(
     )
     if not employee:
         raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
+    if employee_update.is_active and not employee.is_active:
+        plan_limits.ensure_room_for_employee(db, employee.business_owner_id)
     if employee_update.role is not None:
         # a ready role or one of this salon's roles (I1)
         from app.api.core import roles
@@ -707,7 +743,8 @@ _SALARY_MESSAGES = {
         'payroll_currency_required': 'Выберите валюту расчёта зарплаты.',
         'payroll_visit_review': 'Проверьте валюту и суммы завершённых визитов.',
         'payroll_legacy_review': 'Старые денежные данные требуют проверки перед изменением.',
-        'payroll_correction_required': 'Завершённые выплаты требуют отдельной финансовой корректировки.',
+        'payroll_correction_required': 'Завершённую выплату нельзя изменить: отмените её (сторно) и запишите правильную.',
+        'payroll_payment_not_completed': 'Отменить можно только завершённую выплату.',
         'payroll_payment_required': 'Для изменения оплаты создайте выплату через журнал платежей.',
         'payroll_period_overlap': 'Период пересекается с существующим расчётом зарплаты.',
         'payroll_accrued': 'Расчёт уже начислен — пересчитайте явно, он снова станет черновиком.',
@@ -733,7 +770,8 @@ _SALARY_MESSAGES = {
         'payroll_currency_required': 'Vyberte měnu výpočtu mzdy.',
         'payroll_visit_review': 'Zkontrolujte měnu a částky dokončených návštěv.',
         'payroll_legacy_review': 'Původní finanční údaje vyžadují kontrolu.',
-        'payroll_correction_required': 'Dokončená výplata vyžaduje samostatnou finanční opravu.',
+        'payroll_correction_required': 'Dokončenou výplatu nelze změnit: stornujte ji a zapište správnou.',
+        'payroll_payment_not_completed': 'Stornovat lze jen dokončenou výplatu.',
         'payroll_payment_required': 'Platbu zadejte do evidence výplat.',
         'payroll_period_overlap': 'Období se překrývá s existujícím výpočtem mzdy.',
         'payroll_accrued': 'Výpočet je už zaúčtovaný — přepočítejte výslovně, stane se znovu konceptem.',
@@ -759,7 +797,8 @@ _SALARY_MESSAGES = {
         'payroll_currency_required': 'Wybierz walutę wyliczenia wynagrodzenia.',
         'payroll_visit_review': 'Sprawdź walutę i kwoty zakończonych wizyt.',
         'payroll_legacy_review': 'Dawne dane finansowe wymagają sprawdzenia przed zmianą.',
-        'payroll_correction_required': 'Zakończone wypłaty wymagają osobnej korekty finansowej.',
+        'payroll_correction_required': 'Zakończonej wypłaty nie można zmienić: wycofaj ją (storno) i zapisz właściwą.',
+        'payroll_payment_not_completed': 'Wycofać można tylko zakończoną wypłatę.',
         'payroll_payment_required': 'Aby zmienić płatność, utwórz wypłatę w rejestrze płatności.',
         'payroll_period_overlap': 'Okres pokrywa się z istniejącym wyliczeniem wynagrodzenia.',
         'payroll_payment_exceeds_remaining': 'Kwota wypłaty przekracza pozostałe wynagrodzenie.',
@@ -781,7 +820,8 @@ _SALARY_MESSAGES = {
         'payroll_currency_required': 'Wählen Sie die Währung der Gehaltsberechnung.',
         'payroll_visit_review': 'Prüfen Sie Währung und Beträge der abgeschlossenen Besuche.',
         'payroll_legacy_review': 'Ältere Finanzdaten müssen vor einer Änderung geprüft werden.',
-        'payroll_correction_required': 'Abgeschlossene Auszahlungen erfordern eine separate finanzielle Korrektur.',
+        'payroll_correction_required': 'Eine abgeschlossene Auszahlung kann nicht geändert werden: stornieren Sie sie (Storno) und erfassen Sie die richtige.',
+        'payroll_payment_not_completed': 'Nur eine abgeschlossene Auszahlung kann storniert werden.',
         'payroll_payment_required': 'Um die Zahlung zu ändern, legen Sie eine Auszahlung im Zahlungsjournal an.',
         'payroll_period_overlap': 'Der Zeitraum überschneidet sich mit einer bestehenden Gehaltsberechnung.',
         'payroll_payment_exceeds_remaining': 'Der Auszahlungsbetrag übersteigt das verbleibende Gehalt.',
@@ -803,7 +843,8 @@ _SALARY_MESSAGES = {
         'payroll_currency_required': 'Choose a payroll currency.',
         'payroll_visit_review': 'Review currency and amounts of completed visits.',
         'payroll_legacy_review': 'Review legacy financial data before changing it.',
-        'payroll_correction_required': 'Completed payments require a separate financial correction.',
+        'payroll_correction_required': 'A completed payment cannot be changed: reverse it and record the right one.',
+        'payroll_payment_not_completed': 'Only a completed payment can be reversed.',
         'payroll_payment_required': 'Create a payment through the payment ledger.',
         'payroll_period_overlap': 'The period overlaps an existing payroll calculation.',
         'payroll_accrued': 'The calculation is accrued - recount it on purpose and it becomes a draft again.',
@@ -847,7 +888,7 @@ def calculate_employee_salary(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    owner_id = _manager_owner_id(current_user, locale)
+    owner_id = _payroll_owner_id(db, current_user, locale, "edit", employee_id)
     employee = crud_employee.get_employee(
         db=db,
         employee_id=employee_id,
@@ -873,7 +914,8 @@ def calculate_employee_salary(
         return salary_calculation
     except ValueError:
         raise
-@router.get("/{employee_id}/salary/current", response_model=SalaryCalculationDetail, summary="Get current unpaid salary for employee")
+@router.get("/{employee_id}/salary/current", response_model=Optional[SalaryCalculationDetail],
+            summary="Get current unpaid salary for employee; null - none counted yet")
 @_salary_operation
 def get_employee_current_salary(
     employee_id: int,
@@ -885,7 +927,7 @@ def get_employee_current_salary(
     _employee_for_viewer(db, current_user, employee_id, locale)
     salary = crud_salary.get_current_unpaid_salary(db=db, employee_id=employee_id, currency=currency)
     if not salary:
-        raise HTTPException(status_code=404, detail=_("no_unpaid_salary", locale))
+        return None   # nothing counted yet is not an error (R4)
     adjustments = crud_salary.list_salary_adjustments(db, salary.id)
     payments = crud_salary.list_salary_payments(db, salary.id)
     salary_dict = {
@@ -907,25 +949,8 @@ def get_employee_salary_history(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    from app.api.core.permissions import can_manage_employees
-    if current_user.role == "employee":
-        employee = crud_employee.get_employee_by_user_id(db, current_user.id)
-        if not employee or employee.id != employee_id:
-            raise HTTPException(status_code=403, detail=_("not_allowed", locale))
-        owner_id = None
-    elif can_manage_employees(current_user):
-        owner_id = get_business_owner_id(current_user)
-        if current_user.role == "admin":
-            owner_id = None
-        employee = crud_employee.get_employee(
-            db=db,
-            employee_id=employee_id,
-            business_owner_id=owner_id
-        )
-        if not employee:
-            raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
-    else:
-        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    # the employee themself, whoever manages them, or a payroll role (W51) - like the other salary reads
+    _employee_for_viewer(db, current_user, employee_id, locale)
     pagination = PaginationParams(page=page, per_page=per_page)
     salaries, total = crud_salary.list_salary_calculations(
         db=db,
@@ -968,7 +993,7 @@ def update_salary_calculation(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    owner_id = _manager_owner_id(current_user, locale)
+    owner_id = _payroll_owner_id(db, current_user, locale, "edit", employee_id)
     employee = crud_employee.get_employee(
         db=db,
         employee_id=employee_id,
@@ -991,7 +1016,7 @@ def create_salary_adjustment(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    owner_id = _manager_owner_id(current_user, locale)
+    owner_id = _payroll_owner_id(db, current_user, locale, "edit", employee_id)
     employee = crud_employee.get_employee(db=db, employee_id=employee_id, business_owner_id=owner_id)
     if not employee:
         raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
@@ -1024,8 +1049,8 @@ def get_salary_adjustments(
         raise HTTPException(status_code=404, detail=_("salary_calculation_not_found", locale))
     adjustments = crud_salary.list_salary_adjustments(db, salary_id, adjustment_type)
     return adjustments
-def _managed_salary(db, current_user, employee_id, salary_id, locale):
-    owner_id = _manager_owner_id(current_user, locale)
+def _managed_salary(db, current_user, employee_id, salary_id, locale, level="edit"):
+    owner_id = _payroll_owner_id(db, current_user, locale, level, employee_id)
     employee = crud_employee.get_employee(db=db, employee_id=employee_id, business_owner_id=owner_id)
     if not employee:
         raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
@@ -1049,7 +1074,7 @@ def accrue_salary(employee_id: int, salary_id: int, db: Session = Depends(deps.g
 @_salary_operation
 def salary_discrepancies(employee_id: int, salary_id: int, db: Session = Depends(deps.get_db),
                          current_user: User = Depends(deps.get_current_user), locale: str = Depends(deps.get_locale)):
-    salary = _managed_salary(db, current_user, employee_id, salary_id, locale)
+    salary = _managed_salary(db, current_user, employee_id, salary_id, locale, "view")
     return crud_salary.salary_discrepancies(db, salary.id)
 
 
@@ -1112,7 +1137,7 @@ def delete_salary_adjustment(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    owner_id = _manager_owner_id(current_user, locale)
+    owner_id = _payroll_owner_id(db, current_user, locale, "edit", employee_id)
     employee = crud_employee.get_employee(db=db, employee_id=employee_id, business_owner_id=owner_id)
     if not employee:
         raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
@@ -1133,7 +1158,7 @@ def create_salary_payment(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    owner_id = _manager_owner_id(current_user, locale)
+    owner_id = _payroll_owner_id(db, current_user, locale, "edit", employee_id)
     employee = crud_employee.get_employee(db=db, employee_id=employee_id, business_owner_id=owner_id)
     if not employee:
         raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
@@ -1181,7 +1206,7 @@ def update_salary_payment(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    owner_id = _manager_owner_id(current_user, locale)
+    owner_id = _payroll_owner_id(db, current_user, locale, "edit", employee_id)
     employee = crud_employee.get_employee(db=db, employee_id=employee_id, business_owner_id=owner_id)
     if not employee:
         raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
@@ -1193,6 +1218,31 @@ def update_salary_payment(
         raise HTTPException(status_code=404, detail=_("payment_not_found", locale))
     result = crud_salary.update_salary_payment(db=db, payment=payment, update=update)
     return result
+@router.post("/{employee_id}/salary/{salary_id}/payments/{payment_id}/reverse", response_model=SalaryPaymentOut,
+             summary="Reverse a completed salary payment (XT-1159)")
+@_salary_operation
+def reverse_salary_payment(
+    employee_id: int,
+    salary_id: int,
+    payment_id: int,
+    body: SalaryPaymentReverse,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    """The payment stays in the history as reversed with the reason, its expense is removed and the period
+    counts it as unpaid again, so the right payment can be recorded."""
+    owner_id = _payroll_owner_id(db, current_user, locale, "edit", employee_id)
+    employee = crud_employee.get_employee(db=db, employee_id=employee_id, business_owner_id=owner_id)
+    if not employee:
+        raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
+    salary = crud_salary.get_salary_calculation(db=db, salary_id=salary_id, employee_id=employee_id)
+    if not salary:
+        raise HTTPException(status_code=404, detail=_("salary_calculation_not_found", locale))
+    payment = crud_salary.get_salary_payment(db=db, payment_id=payment_id, salary_calculation_id=salary_id)
+    if not payment:
+        raise HTTPException(status_code=404, detail=_("payment_not_found", locale))
+    return crud_salary.reverse_salary_payment(db, payment, body.reason)
 @router.delete("/{employee_id}/salary/{salary_id}/payments/{payment_id}", summary="Delete salary payment")
 @_salary_operation
 def delete_salary_payment(
@@ -1203,7 +1253,7 @@ def delete_salary_payment(
     current_user: User = Depends(deps.get_current_user),
     locale: str = Depends(deps.get_locale),
 ):
-    owner_id = _manager_owner_id(current_user, locale)
+    owner_id = _payroll_owner_id(db, current_user, locale, "edit", employee_id)
     employee = crud_employee.get_employee(db=db, employee_id=employee_id, business_owner_id=owner_id)
     if not employee:
         raise HTTPException(status_code=404, detail=_("employee_not_found", locale))

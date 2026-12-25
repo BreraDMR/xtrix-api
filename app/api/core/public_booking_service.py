@@ -24,11 +24,12 @@ from app.api.core.availability import (
     salon_zone,
 )
 from app.api.core.clock import utcnow
-from app.api.core import attendance, campaign_service, notification_events, service_payment_service as payments, visit_currency
+from app.api.core import attendance, booking_funnel, campaign_service, notification_events, service_payment_service as payments, visit_currency
 from app.api.core.visit_chain import (
     ChainError, apply_chain, group_key, layout, service_line, spans_for, total_minutes,
 )
 from app.api.crud import crud_public_booking
+from app.db.models.notification_outbox import NotificationOutbox
 from app.db.models.public_booking import PublicBookingRequest
 from app.db.models.business import Business
 from app.db.models.service import Service
@@ -175,13 +176,19 @@ def _chain_is_free(db: Session, business, services, staff_id: int, start) -> boo
     return snapshot_chain_is_free(db, business, lines, start)
 
 
-def snapshot_chain_is_free(db: Session, business, lines, start, exclude_visit_id=None) -> bool:
-    """Use the booked durations and buffers when moving an existing appointment.
+def snapshot_chain_refusal(db: Session, business, lines, start, exclude_visit_id=None) -> str | None:
+    """Why the booked chain can't move to ``start`` (None = it can), using the booked durations and buffers.
 
-    A group class may join the session already running at ``start`` (its seats are checked on write).
+    XT-1164: the guest is told which it is - too soon, too far ahead, outside the working hours (or the
+    master's time off) or already booked. A group class may join the session already running at ``start``
+    (its seats are checked on write).
     """
+    from app.api.core import availability
     session = group_key(lines[0], start) if len(lines) == 1 else None
     zone = salon_zone(business.timezone)
+    lead = max(0, business.booking_lead_time_minutes or 0)
+    if start < (availability.utcnow() + timedelta(minutes=lead)).replace(tzinfo=None):
+        return "booking_reschedule_too_soon"
     local_start = start.replace(tzinfo=timezone.utc).astimezone(zone)
     local_end = (
         start + timedelta(minutes=total_minutes(lines))
@@ -193,24 +200,34 @@ def snapshot_chain_is_free(db: Session, business, lines, start, exclude_visit_id
         business.booking_horizon_days,
     )
     if (first, last) != (local_start.date(), local_end.date()):
-        return False
+        return "booking_reschedule_too_far" if local_end.date() > last else "booking_reschedule_too_soon"
     schedules, exceptions, blocks, busy = crud_public_booking.availability_sources(
         db, sorted({line.specialist_id for line in lines}), first, last, business.timezone,
         exclude_visit_id=exclude_visit_id, ignore_group_key=session,
     )
     for line, (offset, _end) in zip(lines, layout(lines)):
-        if not chain_start_available(
+        check = dict(
             start=start + timedelta(minutes=offset),
             timings=[ChainTiming(line.duration_minutes, line.buffer_before_minutes, line.buffer_after_minutes)],
             timezone_name=business.timezone,
-            schedules=schedules, exceptions=exceptions, blocks=blocks, busy=busy,
+            schedules=schedules, exceptions=exceptions, blocks=blocks,
             staff_id=line.specialist_id,
             lead_time_minutes=business.booking_lead_time_minutes,
-        ):
-            return False
+        )
+        if not chain_start_available(busy=busy, **check):
+            # free once the other bookings are left out = it's the bookings; otherwise nobody works then
+            return ("booking_reschedule_slot_busy" if chain_start_available(busy={}, **check)
+                    else "booking_reschedule_outside_hours")
     from app.api.core import resources
-    return resources.check(db, spans_for(lines, start), exclude_visit_id=exclude_visit_id, lock=False,
-                           group_key=session)
+    if not resources.check(db, spans_for(lines, start), exclude_visit_id=exclude_visit_id, lock=False,
+                           group_key=session):
+        return "booking_reschedule_slot_busy"
+    return None
+
+
+def snapshot_chain_is_free(db: Session, business, lines, start, exclude_visit_id=None) -> bool:
+    """Use the booked durations and buffers when moving an existing appointment."""
+    return snapshot_chain_refusal(db, business, lines, start, exclude_visit_id=exclude_visit_id) is None
 
 
 def item_candidates(db: Session, business_id: int, services, staff_ids) -> list[list[int]]:
@@ -433,6 +450,9 @@ def submit_booking(
         utm_medium=payload.utm_medium,
         utm_campaign=payload.utm_campaign,
     )
+    if " ".join(payload.full_name.casefold().split()) != " ".join((client.full_name or "").casefold().split()):
+        # matched by phone or e-mail to a card with another name: the salon has to see who actually wrote
+        visit.note = f"Online: {payload.full_name}"
     try:
         apply_chain(visit, lines, start, db=db)
     except ChainError:
@@ -441,6 +461,8 @@ def submit_booking(
         raise SlotUnavailable()
     db.add(visit)
     db.flush()
+    # R20: the funnel's last step, in the same transaction - a replayed request never gets here
+    booking_funnel.count(db, business, "booked", payload.utm_source)
 
     if payload.marketing_consent:
         # booking itself never opts a guest in; this row exists only because it was ticked
@@ -450,6 +472,7 @@ def submit_booking(
             client_id=client.id,
             source="public_booking",
             source_ref=str(visit.id),
+            language=language,
         )
 
     claim.client_id = client.id
@@ -464,10 +487,12 @@ def submit_booking(
             settings,
             provider,
             request_key=f"{payload.client_request_id}:deposit",
+            min_percent=attendance.required_deposit_percent(db, business, client.id),
         )
     if attempt is None:
         # a held booking is announced only once the deposit actually clears
-        notification_events.queue_booking_created(db, business, visit, client)
+        notification_events.queue_booking_created(
+            db, business, visit, client, guest=(payload.full_name, payload.email) if payload.email else None)
     if not commit:
         # the caller keeps its own row locks (waitlist offer) until its transaction ends
         db.flush()
@@ -524,4 +549,7 @@ def public_booking_out(db: Session, business, visit: Visit, manage_token: str) -
         ],
         payment=payments.payment_out(payments.latest_attempt(db, visit)),
         manage_token=manage_token,
+        confirmation_email=db.query(NotificationOutbox.id).filter(
+            NotificationOutbox.event_key == f"visit:{visit.id}:created", NotificationOutbox.channel == "email",
+        ).first() is not None,
     )

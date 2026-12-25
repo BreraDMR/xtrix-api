@@ -24,6 +24,28 @@ def staff_allows(db: Session, user: User, section: str, level: str) -> bool:
     return roles.allows(roles.normalize(dict(role.sections or {})), section, level)
 
 
+def reports_business_id(db: Session, user: User) -> Optional[int]:
+    """The salon whose reports a staff member reads through their role (W54): "reports" at view or above.
+    None for anyone else - they keep their old scope (their own numbers)."""
+    staff = get_staff_record(db, user)
+    if staff is None or not getattr(staff, "role_ref", None):
+        return None
+    business_id = staff_business_id(db, staff)
+    role = roles.resolve(db, staff.role_ref, business_id)
+    if role is None or not roles.allows(roles.normalize(dict(role.sections or {})), "reports", "view"):
+        return None
+    return business_id
+
+
+def reports_reader(db: Session = Depends(deps.get_db), current_user: User = Depends(deps.get_current_user),
+                   locale: str = Depends(deps.get_locale)) -> User:
+    """A dependency for the salon-wide reports that were the owner's: owners and admins as before, or a staff
+    member whose role gives "reports" (W54). Everyone else - the old 403."""
+    if current_user.role in ("admin", "business_owner") or reports_business_id(db, current_user):
+        return current_user
+    raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+
+
 def require_section(section: str, level: str = "view", write_level: Optional[str] = None):
     """A dependency: the section at `level` for reads, at `write_level` (if given) for other methods."""
     def gate(request: Request, db: Session = Depends(deps.get_db),
@@ -34,6 +56,41 @@ def require_section(section: str, level: str = "view", write_level: Optional[str
         if not staff_allows(db, current_user, section, needed):
             raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     return gate
+
+
+def section_editor(section: str):
+    """A dependency for writes staff always had: a role that leaves `section` below "edit" closes them."""
+    return require_section(section, "edit")
+
+
+def section_writer(section: str):
+    """A dependency for writes that were the owner's: owners and admins as before, or a staff member whose role
+    gives `section` at "edit" (W52). Staff without a role, and roles below "edit", keep the old 403."""
+    def checker(db: Session = Depends(deps.get_db), current_user: User = Depends(deps.get_current_user),
+                locale: str = Depends(deps.get_locale)):
+        if current_user.role in ("admin", "business_owner"):
+            return current_user
+        staff = get_staff_record(db, current_user)
+        if staff is not None and getattr(staff, "role_ref", None):
+            role = roles.resolve(db, staff.role_ref, staff_business_id(db, staff))
+            if role is not None and roles.allows(roles.normalize(dict(role.sections or {})), section, "edit") \
+                    and not (section == "money" and role.hide_amounts):
+                return current_user
+        raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    return checker
+
+
+def money_business_id(db: Session, user: User, level: str) -> Optional[int]:
+    """The salon whose money a staff member keeps through their role (W53): "money" at `level` and amounts not
+    hidden. None for anyone else - the caller keeps its old rule."""
+    staff = get_staff_record(db, user)
+    if staff is None or not getattr(staff, "role_ref", None):
+        return None
+    business_id = staff_business_id(db, staff)
+    role = roles.resolve(db, staff.role_ref, business_id)
+    if role is None or role.hide_amounts or not roles.allows(roles.normalize(dict(role.sections or {})), "money", level):
+        return None
+    return business_id
 
 
 def contacts_hidden(db: Session, user: User) -> bool:
@@ -82,3 +139,33 @@ def hides_contacts(endpoint):
             return strip_contacts(result)
         return result
     return wrapper
+
+
+def settings_owner_id(db: Session, user: User, level: str) -> Optional[int]:
+    """The owner whose salon's schedules a staff member keeps through their role (W56): "settings" at `level`.
+    None for anyone else - they keep their old rule (their own schedule)."""
+    staff = get_staff_record(db, user)
+    if staff is None or not getattr(staff, "role_ref", None):
+        return None
+    role = roles.resolve(db, staff.role_ref, staff_business_id(db, staff))
+    if role is None or not roles.allows(roles.normalize(dict(role.sections or {})), "settings", level):
+        return None
+    return staff.business_owner_id
+
+
+def owner_or_section(section: str, level: str, *also: tuple[str, str]):
+    """A dependency for owner screens a role may open (W57): admins and owners as before; a staff member only when
+    their role gives `section` at `level` (and every `also` section at its level). Staff without a role keep the
+    old rule - 403."""
+    def gate(db: Session = Depends(deps.get_db), current_user: User = Depends(deps.get_current_user),
+             locale: str = Depends(deps.get_locale)) -> User:
+        if current_user.role in ("admin", "business_owner"):
+            return current_user
+        staff = get_staff_record(db, current_user)
+        role = roles.resolve(db, staff.role_ref, staff_business_id(db, staff)) if staff is not None and getattr(
+            staff, "role_ref", None) else None
+        sections = roles.normalize(dict(role.sections or {})) if role is not None else {}
+        if role is None or not all(roles.allows(sections, name, at) for name, at in ((section, level), *also)):
+            raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+        return current_user
+    return gate

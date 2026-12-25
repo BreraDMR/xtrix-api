@@ -90,6 +90,8 @@ class ProductSaleIn(InputModel):
     payment_method: Literal["cash", "card", "transfer", "other"]
     client_id: Optional[int] = None
     visit_id: Optional[int] = None
+    specialist_id: Optional[int] = Field(None, description="The master the sale counts for in payroll; "
+                                         "null = the visit's master, or the staff member selling")
     note: Optional[str] = Field(None, max_length=300)
     client_request_id: Optional[str] = Field(None, min_length=1, max_length=64,
                                              description="The same id with the same body returns the same sale")
@@ -105,6 +107,7 @@ class ProductSaleOut(BaseModel):
     location_id: Optional[int] = None
     client_id: Optional[int] = None
     visit_id: Optional[int] = None
+    specialist_id: Optional[int] = None
     quantity: Decimal
     unit_price: Decimal
     total: Decimal

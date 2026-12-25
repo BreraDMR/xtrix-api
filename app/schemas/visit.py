@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import List, Literal, Optional
 from app.schemas.limits import LongText, Money, ShortText
 from pydantic import AliasChoices, AliasPath, ConfigDict, BaseModel, Field, field_validator
@@ -59,6 +59,10 @@ class VisitCreate(InputModel, VisitBase):
     items: Optional[List[VisitItemIn]] = Field(
         None, max_length=20, description="Ordered services; price and end are computed"
     )
+    client_request_id: Optional[str] = Field(
+        None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$",
+        description="One per form submit; sending it again returns the visit it already made",
+    )
     @field_validator('status')
     @classmethod
     def no_show_only_on_existing(cls, v):
@@ -104,6 +108,9 @@ class VisitUpdate(InputModel):
     date_start: Optional[UtcDatetime] = None
     date_end: Optional[UtcDatetime] = None
     service_id: Optional[int] = None
+    specialist_id: Optional[int] = Field(None, description="The visit's new master; a multi-service visit changes "
+                                         "its masters through items")
+    client_id: Optional[int] = Field(None, description="Only the visit's own client: another one is refused (409)")
     items: Optional[List[VisitItemIn]] = Field(None, max_length=20)
     @field_validator('items')
     @classmethod
@@ -147,8 +154,11 @@ class VisitUpdate(InputModel):
                 raise invalid("payment_method_required", "Payment method is required for completed visits with price")
         return v
 class VisitOut(VisitBase):
+    tip_amount: Optional[Money] = Field(None, description="The tip of the visit (XT-1173); hidden like the price")
     loyalty_warning: Optional[str] = Field(None, description="Localized result warning; check bonus history before retrying")
     client_name: Optional[str] = Field(default=None, validation_alias=AliasChoices("client_name", AliasPath("client", "full_name")))
+    specialist_name: Optional[str] = Field(default=None, description="The visit's master (W41)",
+                                           validation_alias=AliasChoices("specialist_name", AliasPath("specialist", "full_name")))
     id: int
     created_at: UtcDatetime
     client_confirmed_at: Optional[UtcDatetime] = None
@@ -164,6 +174,11 @@ class VisitSeriesIn(InputModel):
     every: Literal["day", "week"] = "week"
     interval: int = Field(1, ge=1, le=12)
     count: int = Field(..., ge=2, le=52)
+
+
+class VisitDayCountOut(BaseModel):
+    day: date = Field(..., description="A day in the salon's time zone")
+    count: int
 
 
 class SeriesSkipOut(BaseModel):
