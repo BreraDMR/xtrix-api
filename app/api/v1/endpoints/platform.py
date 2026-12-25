@@ -1,5 +1,6 @@
-"""Platform statistics for platform admins: every salon and its load (N4)."""
+"""Platform statistics for platform admins: every salon and its load (N4), growth (XT-1154)."""
 from datetime import timedelta
+from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -17,9 +18,12 @@ from app.db.models.client_business_relation import ClientBusinessRelation
 from app.db.models.employee import Employee
 from app.db.models.notification_outbox import NotificationOutbox
 from app.db.models.questionnaire_attachment import QuestionnaireAttachment
+from app.db.models.subscription import Subscription
+from app.db.models.transaction import Transaction
 from app.db.models.user import User
 from app.db.models.visit import Visit
-from app.schemas.platform import PlatformSalonStats, PlatformStatsOut, PlatformTotals
+from app.schemas.platform import (PlatformGrowthOut, PlatformRevenue, PlatformSalonStats, PlatformSignupDay,
+                                  PlatformStatsOut, PlatformTotals)
 from app.schemas.invoice import InvoiceOut, UnpaidInvoiceOut
 
 router = APIRouter()
@@ -151,3 +155,57 @@ def mark_invoice_paid(
     invoices.mark_paid(db, invoice)
     db.commit()
     return invoice
+
+
+# --- growth (XT-1154): sign-ups, trials turning paid, subscription revenue, churn ----------------------
+
+ACTIVE = ("active", "pending_cancellation")
+
+
+@router.get("/growth", response_model=PlatformGrowthOut)
+def platform_growth(
+    days: int = Query(30, ge=1, le=366, description="Period: the last N days"),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    _admin(current_user, locale)
+    now = utcnow()
+    since = now - timedelta(days=days)
+
+    day = func.date(Business.created_at)
+    signups = [PlatformSignupDay(day=d, salons=n) for d, n in db.execute(
+        select(day, func.count()).where(Business.created_at >= since, Business.is_demo.is_(False))
+        .group_by(day).order_by(day)).all()]
+
+    trial, paid = Subscription.is_trial.is_(True), Subscription.is_trial.is_(False)
+    trials_started = db.scalar(select(func.count()).where(trial, Subscription.created_at >= since)) or 0
+    ended = select(Subscription.user_id).where(trial, Subscription.trial_end >= since, Subscription.trial_end <= now)
+    trials_ended = db.scalar(select(func.count(func.distinct(Subscription.user_id))).where(
+        trial, Subscription.trial_end >= since, Subscription.trial_end <= now)) or 0
+    trials_converted = db.scalar(select(func.count(func.distinct(Subscription.user_id))).where(
+        paid, Subscription.user_id.in_(ended))) or 0
+
+    first_paid = (select(Subscription.user_id, func.min(Subscription.created_at).label("first"))
+                  .where(paid).group_by(Subscription.user_id)).subquery()
+    new_paying = db.scalar(select(func.count()).select_from(first_paid).where(first_paid.c.first >= since)) or 0
+    paying_now = select(Subscription.user_id).where(paid, Subscription.status.in_(ACTIVE))
+    active_paying = db.scalar(select(func.count(func.distinct(Subscription.user_id))).where(
+        paid, Subscription.status.in_(ACTIVE))) or 0
+    churned = db.scalar(select(func.count(func.distinct(Subscription.user_id))).where(
+        paid, Subscription.status.in_(("cancelled", "expired")), Subscription.cancelled_at >= since,
+        Subscription.user_id.not_in(paying_now))) or 0
+
+    revenue = [PlatformRevenue(currency=currency.upper(), amount=Decimal(total).quantize(Decimal("0.01")))
+               for currency, total in db.execute(
+                   select(func.upper(Transaction.currency), func.sum(Transaction.amount))
+                   .where(Transaction.status == "succeeded", Transaction.transaction_date >= since)
+                   .group_by(func.upper(Transaction.currency)).order_by(func.upper(Transaction.currency))).all()]
+
+    rate = lambda part, whole: round(part / whole, 4) if whole else None  # noqa: E731
+    return PlatformGrowthOut(
+        days=days, signups=signups, signups_total=sum(s.salons for s in signups),
+        trials_started=trials_started, trials_ended=trials_ended, trials_converted=trials_converted,
+        conversion_rate=rate(trials_converted, trials_ended), new_paying=new_paying, active_paying=active_paying,
+        churned=churned, churn_rate=rate(churned, active_paying + churned), revenue=revenue,
+    )
