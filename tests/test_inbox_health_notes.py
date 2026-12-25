@@ -11,6 +11,8 @@ from app.ai.errors import AIBusy
 from app.api.core import inbox
 from app.db.models.client_note import ClientNote
 from app.db.models.conversation import Conversation
+from app.db.models.user import User
+from app.db.models.user_preferences import UserPreferences
 from tests.test_ai_admin import _switch_on, sent  # noqa: F401 - fixture
 from tests.test_ai_admin_pool import FakePool
 
@@ -54,6 +56,23 @@ def test_health_facts_from_messages_become_one_note(client, db, salon, make_user
     # the health read gets only the client's words, as data
     system, *rest = fake.requests[-1].messages
     assert "health" in system.content and "latex" in rest[-1].content
+
+
+def test_the_note_is_in_the_salon_language_with_the_client_words_below(client, db, salon, make_user, headers_for, pool, sent):  # noqa: F811
+    # a Czech master must be able to read an allergy a client wrote in Vietnamese (XT-1191)
+    _switch_on(client, db, salon, make_user, headers_for)
+    owner = db.query(User).filter_by(email="multi.owner@example.com").one()
+    prefs = db.query(UserPreferences).filter_by(user_id=owner.id).first() or UserPreferences(user_id=owner.id)
+    prefs.language = "cs"
+    db.add(prefs)
+    db.commit()
+    _say(db, salon, "Tôi bị dị ứng với latex và đang mang thai.")
+    fake = pool(REPLY, {"facts": [{"fact": "Alergie na latex", "original": "Dị ứng với latex"},
+                                  {"fact": "Těhotná", "original": "Těhotná"}]})
+    chat_admin.run_pending(db)
+    [note] = _notes(db, salon)
+    assert note.splitlines() == ["• Alergie na latex", "  Dị ứng với latex", "• Těhotná"]
+    assert "Czech" in fake.requests[-1].messages[0].content
 
 
 def test_each_message_is_read_once_and_nothing_found_writes_nothing(client, db, salon, make_user, headers_for, pool, sent):  # noqa: F811
