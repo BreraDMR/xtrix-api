@@ -151,6 +151,11 @@ class Settings(BaseSettings):
     telegram_bot_token: SecretStr = SecretStr("")
     telegram_bot_username: str = ""
     telegram_webhook_secret: SecretStr = SecretStr("")
+    # XT-1000 (B4): nightly encrypted database copy to this chat through the bot above; off without chat or key
+    backup_telegram_chat_id: str = ""
+    backup_public_key: str = Field("", description="base64 X25519 public key; the private one stays off the server")
+    backup_part_mb: int = Field(45, ge=1, le=49, description="Part size under the Bot API's 50 MB file limit")
+    backup_hour_utc: int = Field(2, ge=0, le=23)
     # where Telegram reaches this API (https://api.xtrix.cz); salons' bots get their webhook here (C2)
     public_api_url: str = ""
     # production never messages these (decision 22.11): extra domains and phone prefixes, comma-separated,

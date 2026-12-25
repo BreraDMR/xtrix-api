@@ -83,16 +83,18 @@ def test_the_encrypted_parts_go_to_the_chat_and_restore_into_a_fresh_database(db
     # what arrived in the chat, back into one file, decrypted and restored
     parts = [offsite_backup.document_bytes(body) for body in fake.documents]
     dump = offsite_backup.decrypt(b"".join(parts), private)
-    url = settings.database_url.replace("postgresql+psycopg2://", "postgresql://")
-    admin = create_engine(url, isolation_level="AUTOCOMMIT")
+    engine_url = settings.database_url
+    admin = create_engine(engine_url, isolation_level="AUTOCOMMIT")
     with admin.connect() as conn:
         conn.execute(text("DROP DATABASE IF EXISTS xt1000_restore"))
         conn.execute(text("CREATE DATABASE xt1000_restore"))
-    target = urlparse(url)._replace(path="/xt1000_restore").geturl()
+    target_engine_url = urlparse(engine_url)._replace(path="/xt1000_restore").geturl()
+    target = target_engine_url.replace("postgresql+psycopg2://", "postgresql://")
     (tmp_path / "copy.dump").write_bytes(dump)
-    subprocess.run(["pg_restore", "--no-owner", "--no-privileges", "-d", target, str(tmp_path / "copy.dump")],
-                   check=False, capture_output=True)
-    restored = create_engine(target)
+    done = subprocess.run(["pg_restore", "--no-owner", "--no-privileges", "-d", target, str(tmp_path / "copy.dump")],
+                          check=False, capture_output=True)
+    assert b"transaction_timeout" in done.stderr or done.returncode == 0, done.stderr[-500:]
+    restored = create_engine(target_engine_url)
     with restored.connect() as conn:
         assert conn.execute(text("SELECT note FROM xt1000_probe ORDER BY id")).scalars().all() == ["Jana Novakova, allergy", "Petr"]
         assert conn.execute(text("SELECT count(*) FROM users")).scalar() == db.execute(text("SELECT count(*) FROM users")).scalar()
@@ -116,3 +118,18 @@ def test_once_a_night_and_a_failure_is_told_by_the_platform_alert(db, configured
     assert failed["status"] == "failed" and told and told[0][1] == "offsite_backup:2026-12-26"
     assert offsite_backup.run_scheduled(now=night, transport=httpx.MockTransport(FakeTelegram()))["status"] == "sent"
     assert offsite_backup.run_scheduled(now=night, transport=httpx.MockTransport(FakeTelegram()))["status"] == "done_today"
+
+
+def test_the_script_joins_the_downloaded_parts_and_decrypts(tmp_path, keys):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("offsite_cli", "scripts/offsite_backup.py")
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    private, public = keys
+    blob = offsite_backup.encrypt(b"pg dump bytes" * 100, public)
+    for number, part in enumerate(offsite_backup.split(blob, 300), 1):
+        (tmp_path / f"copy.enc.{number:03d}").write_bytes(part)
+    (tmp_path / "private.key").write_text(private + "\n")
+    parts = sorted(str(p) for p in tmp_path.glob("copy.enc.*"))
+    assert cli.main(["decrypt", "--key-file", str(tmp_path / "private.key"), "-o", str(tmp_path / "out.dump"), *parts]) == 0
+    assert (tmp_path / "out.dump").read_bytes() == b"pg dump bytes" * 100

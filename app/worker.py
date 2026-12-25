@@ -26,7 +26,7 @@ from typing import Callable, Optional
 from app.api.core import delivery_alerts, expo_receipts, finance_tasks, import_service, notification_scheduler, notification_tasks
 from app.api.core import notification_templates, notification_worker, released_slot_queue
 from app.api.core import google_calendar, salon_webhooks, subscription_prices, subscription_tasks, visitor_proof_mail
-from app.api.core import auto_export, channel_chain, morning_digest, retention, salon_exit
+from app.api.core import auto_export, channel_chain, morning_digest, offsite_backup, retention, salon_exit
 from app.api.core.clock import utcnow
 from app.api.core.logger import logger
 from app.db.session import SessionLocal
@@ -61,6 +61,8 @@ FREQUENT: dict[str, Callable[[], object]] = {
     "expo_receipts": expo_receipts.run_scheduled,
     # C4: visit messages that reached nobody go on to the salon's next channel
     "channel_chain": channel_chain.run_scheduled,
+    # B4: the nightly encrypted copy outside the server; off without the bot, the chat and the key
+    "offsite_backup": offsite_backup.run_scheduled,
 }
 DAILY: dict[str, Callable[[], object]] = {
     "birthdays": lambda: notification_tasks.send_birthday_greetings(CHANNEL),
