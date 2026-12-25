@@ -646,6 +646,13 @@ messages: Dict[str, Dict[str, str]] = {
         "pl": "Aby wysłać ankietę, zaznacz zgodę na przetwarzanie odpowiedzi, w tym danych o zdrowiu",
         "de": "Um den Fragebogen zu senden, stimmen Sie der Verarbeitung Ihrer Antworten einschließlich Gesundheitsdaten zu",
     },
+    "questionnaire_attachment_closed": {
+        "en": "The questionnaire is already sent; files can no longer be added",
+        "ru": "Анкета уже отправлена, файлы добавить больше нельзя",
+        "cs": "Dotazník už je odeslaný, soubory už nelze přidat",
+        "pl": "Ankieta została już wysłana, nie można już dodać plików",
+        "de": "Der Fragebogen ist bereits gesendet, Dateien können nicht mehr hinzugefügt werden",
+    },
     "questionnaire_already_submitted": {
         "en": "This questionnaire was already submitted with different answers",
         "ru": "Эта анкета уже отправлена с другими ответами",
