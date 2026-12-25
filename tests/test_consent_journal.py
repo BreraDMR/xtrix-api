@@ -37,6 +37,27 @@ def test_every_opt_in_and_opt_out_is_journaled(client, db, make_user, headers_fo
     assert first["channel"] == "email" and first["wording"] == "booking.marketingConsent" and first["created_at"]
 
 
+def test_the_wording_version_and_language_are_kept_and_a_new_opt_in_updates_them(client, db, make_user, headers_for):
+    # LEGAL-02 (XT-646): which text, in which version and language, the client agreed to
+    salon = _salon(client, make_user, headers_for, "Journalwording")
+    bid, cid = salon["business_id"], salon["client_id"]
+    version = campaign_service.MARKETING_CONSENT_VERSION
+    consent = campaign_service.record_consent(db, business_id=bid, client_id=cid, source="public_booking",
+                                              source_ref="1", language="cs")
+    db.commit()
+    assert (consent.wording, consent.wording_version, consent.language) == ("booking.marketingConsent", version, "cs")
+    campaign_service.revoke_consent(db, consent, source="unsubscribe_link")
+    db.commit()
+    consent = campaign_service.record_consent(db, business_id=bid, client_id=cid, source="waitlist", source_ref="2",
+                                              language="de")
+    db.commit()
+    db.refresh(consent)
+    assert (consent.wording_version, consent.language) == (version, "de")
+    history = client.get(f"/businesses/me/clients/{cid}/marketing-consent/history", headers=salon["headers"]).json()
+    assert [(e["action"], e["wording_version"], e["language"]) for e in history] == [
+        ("subscribed", version, "de"), ("unsubscribed", None, None), ("subscribed", version, "cs")]
+
+
 def test_owner_revocation_is_journaled_too(client, db, make_user, headers_for):
     salon = _salon(client, make_user, headers_for, "Journalowner")
     campaign_service.record_consent(db, business_id=salon["business_id"], client_id=salon["client_id"], source="test")

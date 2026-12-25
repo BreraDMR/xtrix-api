@@ -149,6 +149,8 @@ class MarketingConsentEventOut(BaseModel):
     source: str
     source_ref: Optional[str] = None
     wording: Optional[str] = Field(None, description="Translation key of the consent text the client ticked")
+    wording_version: Optional[str] = Field(None, description="Version of that text; null where unknown")
+    language: Optional[str] = Field(None, description="Language the text was shown in; null where unknown")
     campaign_id: Optional[int] = None
     created_at: UtcDatetime
     model_config = ConfigDict(from_attributes=True)
