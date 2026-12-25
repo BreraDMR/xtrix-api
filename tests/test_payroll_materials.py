@@ -5,9 +5,10 @@ from datetime import timedelta
 import pytest
 
 from app.db.models.visit import Visit
+from tests import test_multi_service
 from tests.test_multi_service import _chain_body, _ok
 
-pytest_plugins = ["tests.test_multi_service"]
+salon = test_multi_service.salon
 
 
 def _period(salon):

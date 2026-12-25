@@ -2,10 +2,12 @@
 import pytest
 
 from app.api.core.expense_reports import materials_cost
+from tests import test_multi_service
 from tests.test_multi_service import _ok
 from tests.test_payroll_materials import _business_id, _calculate, _employee, _materials, _mode, _paid_visit, _product, _use
 
-pytest_plugins = ["tests.test_multi_service"]
+# taken by name: as a plugin it can lose to another module's "salon", depending on what runs in the same process
+salon = test_multi_service.salon
 
 
 def test_the_product_keeps_its_purchase_price(client, db, salon):

@@ -31,6 +31,8 @@ OPEN_TO_STAFF = {
     "GET /employees/me/salary/current", "GET /employees/me/salary/history",
     "GET /leave-requests/", "POST /leave-requests/", "GET /tasks/",
     "GET /assistant/conversations", "GET /assistant/status",
+    # whether the "write to us" form is on (XT-1208), nothing about the salon
+    "GET /support/config",
     # the subscription tells the app what to show; a staff member has none of their own
     "GET /subscriptions/access", "GET /subscriptions/history", "GET /subscriptions/invoices", "GET /subscriptions/me",
     "GET /subscriptions/plans", "GET /subscriptions/trial/status", "GET /subscriptions/usage",
