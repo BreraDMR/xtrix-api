@@ -246,6 +246,8 @@ def change_plan(db: Session, sub: Subscription, plan: SubscriptionPlan, locale: 
     if subscription_prices.interval_of(plan) != subscription_prices.interval_of(sub.plan):
         raise HTTPException(400, detail={"code": "plan_interval_change",
                                          "message": "Monthly and yearly billing cannot be switched in place"})
+    from app.api.core import plan_limits
+    plan_limits.ensure_plan_fits_staff(db, sub.user_id, plan)
     amount = subscription_prices.price_for(db, sub.user_id, plan)
     if not amount.is_finite() or amount < Decimal("0.01"):
         raise HTTPException(400, "Choose another paid plan in the same currency")
