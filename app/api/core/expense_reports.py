@@ -81,13 +81,16 @@ def materials_cost(db, business_id, date_from=None, date_to=None):
     Shown next to the profit, not taken off it: buying the stock is already an expense."""
     from app.db.models.product import Product
     from app.db.models.product_usage import ProductUsage
+    from sqlalchemy import func
+    # XT-1200: at the purchase price, the sale price where none is set
+    unit_cost = func.coalesce(Product.purchase_price, Product.price_per_unit)
     filters = [Visit.business_id == business_id, Visit.status == 'completed', Visit.deleted_at.is_(None),
-               ProductUsage.business_id == business_id, Product.price_per_unit.is_not(None)]
+               ProductUsage.business_id == business_id, unit_cost.is_not(None)]
     if date_from is not None:
         filters.append(Visit.date_start >= date_from)
     if date_to is not None:
         filters.append(Visit.date_start <= date_to)
-    rows = (db.query(Product.currency, ProductUsage.quantity, Product.price_per_unit)
+    rows = (db.query(Product.currency, ProductUsage.quantity, unit_cost)
             .join(ProductUsage, ProductUsage.product_id == Product.id)
             .join(Visit, Visit.id == ProductUsage.visit_id).filter(*filters).all())
     totals = defaultdict(Decimal)

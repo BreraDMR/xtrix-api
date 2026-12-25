@@ -19254,6 +19254,20 @@
             ],
             "title": "Price Per Unit"
           },
+          "purchase_price": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the salon pays for a unit; the materials cost counts by it",
+            "title": "Purchase Price"
+          },
           "quantity": {
             "default": 0.0,
             "maximum": 100000000.0,
@@ -19385,6 +19399,20 @@
               }
             ],
             "title": "Price Per Unit"
+          },
+          "purchase_price": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the salon pays for a unit; the materials cost counts by it",
+            "title": "Purchase Price"
           },
           "quantity": {
             "default": 0.0,
@@ -19864,6 +19892,19 @@
               }
             ],
             "title": "Price Per Unit"
+          },
+          "purchase_price": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Price"
           },
           "quantity": {
             "anyOf": [
