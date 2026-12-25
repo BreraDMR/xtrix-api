@@ -135,7 +135,7 @@ def create_client_for(
             raise
     if business_id:
         from sqlalchemy import inspect
-        inspector = inspect(db.bind)
+        inspector = inspect(db.connection())
         has_business_relations = 'client_business_relations' in inspector.get_table_names()
         if has_business_relations:
             from app.db.models.client_business_relation import ClientBusinessRelation
@@ -273,7 +273,7 @@ def list_clients(
         q = q.filter(Client.archived_at.is_(None))
     if business_id:
         from sqlalchemy import inspect
-        inspector = inspect(db.bind)
+        inspector = inspect(db.connection())
         table_names = inspector.get_table_names()
         has_business_relations = 'client_business_relations' in table_names
         has_specialist_relations = 'client_specialist_relations' in table_names
@@ -314,7 +314,7 @@ def list_clients(
             q = q.filter(Client.owner_id == owner_id)
     elif owner_id:
         from sqlalchemy import inspect
-        inspector = inspect(db.bind)
+        inspector = inspect(db.connection())
         table_names = inspector.get_table_names()
         has_specialist_relations = 'client_specialist_relations' in table_names
         has_specialist_business_id = False
