@@ -61,6 +61,11 @@ class Settings(BaseSettings):
     legal_terms_version: str = Field("", description="Terms of use (VOP) for salons and specialists")
     legal_dpa_version: str = Field("", description="Data processing agreement, accepted with the terms")
     legal_visitor_terms_version: str = Field("", description="Terms of the visitor account")
+    # LEGAL-06 (XT-648): days to keep, then erase for good; 0 = keep (the default until the periods are agreed)
+    retention_outbox_days: int = Field(0, ge=0, description="Delivered or given-up outbox rows")
+    retention_audit_days: int = Field(0, ge=0, description="Security journal (audit_logs)")
+    retention_assistant_days: int = Field(0, ge=0, description="Assistant chats, counted from the last change")
+    retention_questionnaire_days: int = Field(0, ge=0, description="Questionnaire answers and their files")
     # C4: visit messages falling back to the salon's WhatsApp / SMS write to real people at the salon's cost
     channel_chain_delivery_enabled: bool = Field(False, description="Let salons' channel chains send (C4)")
     # internal task board at /board: its two logins; both empty = the board answers 404

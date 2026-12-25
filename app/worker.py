@@ -26,7 +26,7 @@ from typing import Callable, Optional
 from app.api.core import delivery_alerts, expo_receipts, finance_tasks, import_service, notification_scheduler, notification_tasks
 from app.api.core import notification_templates, notification_worker, released_slot_queue
 from app.api.core import google_calendar, salon_webhooks, subscription_prices, subscription_tasks, visitor_proof_mail
-from app.api.core import auto_export, channel_chain, morning_digest, salon_exit
+from app.api.core import auto_export, channel_chain, morning_digest, retention, salon_exit
 from app.api.core.clock import utcnow
 from app.api.core.logger import logger
 from app.db.session import SessionLocal
@@ -71,6 +71,8 @@ DAILY: dict[str, Callable[[], object]] = {
     "finance_archive": finance_tasks.check_and_run_monthly_archive,
     # salons whose owner asked to close them 90 days ago go to the archive, nothing is erased (R12)
     "salon_deletion": salon_exit.run_scheduled,
+    # LEGAL-06: erases nothing while every RETENTION_*_DAYS is 0
+    "retention": retention.run_scheduled,
 }
 
 
