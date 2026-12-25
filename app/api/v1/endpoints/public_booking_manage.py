@@ -43,6 +43,37 @@ def _resolve(
         return booking_manage_access.resolve_token(db, raw_token, action)
     except booking_manage_access.BookingManageTokenInvalid:
         raise HTTPException(status_code=404, detail=_("booking_manage_link_unavailable", locale))
+    except HTTPException as exc:
+        if exc.status_code != 402:
+            raise
+        # XT-1166: the salon's subscription is paused - tell the guest in their words, keep the salon's contacts
+        # and (when only reading) the booking itself, never the owner's billing text
+        _token, visit = booking_manage_access.resolve_token(db, raw_token, action, enforce_access=False)
+        business = visit.business
+        detail = {**(exc.detail if isinstance(exc.detail, dict) else {}),
+                  "message": _("booking_manage_salon_paused", locale),
+                  "salon": {"name": business.name, "address": business.address,
+                            "phone": business.phone, "email": business.email}}
+        if action is None:
+            staff = visit.specialist
+            detail["booking"] = {
+                "booking_id": visit.id, "service_name": visit.service_name or "",
+                "staff_name": staff.full_name if staff else "", "status": visit.status or "planned",
+                "start": visit.date_start.isoformat() + "Z",
+                "end": (visit.date_end or visit.date_start + timedelta(minutes=60)).isoformat() + "Z",
+                "timezone": business.timezone,
+            }
+        raise HTTPException(status_code=402, detail=detail) from None
+
+
+def _takes_changes(db: Session, business_id: int) -> bool:
+    """A read-only salon (the subscription just ran out) shows the booking but takes no online changes."""
+    from app.api.core.subscription_access import enforce_business_access
+    try:
+        enforce_business_access(db, business_id, write=True)
+    except HTTPException:
+        return False
+    return True
 
 
 def _summary(token: BookingManageToken, visit: Visit) -> PublicBookingManageOut:
@@ -101,7 +132,9 @@ def get_managed_booking(
     locale: str = Depends(deps.get_locale),
 ):
     token, visit = _resolve(db, x_booking_token, locale)
-    return _summary(token, visit)
+    summary = _summary(token, visit)
+    summary.changes_available = _takes_changes(db, visit.business_id)
+    return summary
 
 
 @router.get("/reschedule-slots", response_model=PublicSlotsOut,

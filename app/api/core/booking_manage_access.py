@@ -72,7 +72,7 @@ def issue_token(
 
 
 def resolve_token(
-    db: Session, raw_token: Optional[str], action: Optional[str] = None
+    db: Session, raw_token: Optional[str], action: Optional[str] = None, *, enforce_access: bool = True
 ) -> tuple[BookingManageToken, Visit]:
     if not raw_token or len(raw_token) > TOKEN_MAX_LENGTH:
         raise BookingManageTokenInvalid
@@ -97,8 +97,9 @@ def resolve_token(
     )
     if not visit or not business or visit.business_id != token.business_id:
         raise BookingManageTokenInvalid
-    from app.api.core.subscription_access import enforce_business_access
-    enforce_business_access(db, token.business_id, write=action is not None)
+    if enforce_access:
+        from app.api.core.subscription_access import enforce_business_access
+        enforce_business_access(db, token.business_id, write=action is not None)
     return token, visit
 
 

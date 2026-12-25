@@ -21191,6 +21191,11 @@
             "title": "Cancel Window Hours",
             "type": "integer"
           },
+          "changes_available": {
+            "default": true,
+            "title": "Changes Available",
+            "type": "boolean"
+          },
           "confirmed_at": {
             "anyOf": [
               {
