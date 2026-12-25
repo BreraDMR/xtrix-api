@@ -43,3 +43,14 @@ def test_the_key_of_another_salon_is_not_shared(client, db, salon, make_user, he
         'date_end': (salon['start'] + timedelta(days=1, hours=1)).isoformat(), 'client_request_id': 'crm-retry-0004'})
     assert mine.status_code == 200, mine.text
     assert db.query(Visit).filter(Visit.client_request_id == 'crm-retry-0004').count() == 2
+
+
+def test_a_series_with_a_key_still_books_every_visit(client, db, make_user, headers_for):
+    from datetime import datetime
+    from tests.test_recurring_visits import _body as series_body, _salon as series_salon
+    t = series_salon(client, make_user, headers_for, "Alpha", "+42070079")
+    body = series_body(t, datetime(2030, 10, 15, 10, 0))
+    body["visit"]["client_request_id"] = "crm-series-0001"
+    response = client.post("/visits/series", json=body, headers=t["headers"])
+    assert response.status_code == 200, response.text
+    assert len(set(response.json()["created"])) == 4
