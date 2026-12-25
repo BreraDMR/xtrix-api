@@ -6,7 +6,8 @@ from app.api import deps
 from app.api.core.i18n import _
 from app.api.crud import crud_schedule
 from app.db.models.user import User
-from app.schemas.work_schedule import WorkScheduleCreate, WorkScheduleOut, WorkScheduleUpdate
+from app.schemas.work_schedule import (WorkScheduleCopy, WorkScheduleCopyOut, WorkScheduleCreate, WorkScheduleOut,
+                                       WorkScheduleUpdate)
 from app.schemas.schedule_exception import (
     ScheduleExceptionCreate,
     ScheduleExceptionOut,
@@ -81,6 +82,20 @@ def create_work_schedule(
     if not _can_manage_schedule(db, current_user, payload.specialist_id):
         raise HTTPException(status_code=403, detail=_("not_allowed"))
     return crud_schedule.create_work_schedule(db, payload)
+@router.post("/work/copy", response_model=WorkScheduleCopyOut, summary="Copy a day to other days or the week to other masters")
+def copy_work_schedule(
+    payload: WorkScheduleCopy,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.role_required("admin", "business_owner", "specialist", "employee")),
+):
+    # XT-1172: the source is read, every target is written
+    targets = set(payload.to_specialist_ids or [payload.from_specialist_id])
+    if not _can_manage_schedule(db, current_user, payload.from_specialist_id, "view") \
+            or not _can_manage_schedules(db, current_user, targets):
+        raise HTTPException(status_code=403, detail=_("not_allowed"))
+    return WorkScheduleCopyOut(copied=crud_schedule.copy_work_schedules(db, payload))
+
+
 @router.get("/work", response_model=list[WorkScheduleOut])
 def list_work_schedules(
     specialist_id: int,
