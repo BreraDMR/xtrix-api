@@ -241,6 +241,11 @@ def change_plan(db: Session, sub: Subscription, plan: SubscriptionPlan, locale: 
         raise HTTPException(400, "Only an active plan subscription can change its plan; undo a cancellation first")
     if plan.id == sub.plan_id or not plan.is_active or plan.is_trial or plan.currency != sub.plan.currency:
         raise HTTPException(400, "Choose another paid plan in the same currency")
+    # XT-1197: Stripe moves the billing date and invoices at once when the interval changes; the change promised
+    # neither, so monthly <-> yearly stays a new checkout after the current period (or support)
+    if subscription_prices.interval_of(plan) != subscription_prices.interval_of(sub.plan):
+        raise HTTPException(400, detail={"code": "plan_interval_change",
+                                         "message": "Monthly and yearly billing cannot be switched in place"})
     amount = subscription_prices.price_for(db, sub.user_id, plan)
     if not amount.is_finite() or amount < Decimal("0.01"):
         raise HTTPException(400, "Choose another paid plan in the same currency")
@@ -251,7 +256,7 @@ def change_plan(db: Session, sub: Subscription, plan: SubscriptionPlan, locale: 
     from app.api.core.i18n import plan_text
     # XT-1201: the invoice line reads the new product name in the payer's language
     product = as_dict(stripe.Product.create(name=plan_text(plan, locale)[0], metadata={"plan_id": str(plan.id), "env": env_tag()}))
-    interval = "year" if plan.period_days >= 365 else "month"
+    interval = subscription_prices.interval_of(plan)
     metadata = {**(remote.get("metadata") or {}), "plan_id": str(plan.id)}
     remote = stripe.Subscription.modify(
         sub.external_id,

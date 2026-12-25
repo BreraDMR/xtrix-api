@@ -28,6 +28,7 @@ class SubscriptionUpdate(BaseModel):
     last_transaction_id: Optional[int] = None
 class SubscriptionOut(SubscriptionBase):
     id: int
+    offer_code: Optional[str] = Field(None, description="Set when bought with an offer code; such a plan is not changed in place (XT-1197)")
     created_at: UtcDatetime
     model_config = ConfigDict(from_attributes=True)
 class SubscriptionCancelRequest(InputModel):

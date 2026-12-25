@@ -188,7 +188,7 @@ def _stripe_modify(external_id: str, amount_minor: int, currency: str, interval:
     }])
 
 
-def _interval(plan: SubscriptionPlan) -> str:
+def interval_of(plan: SubscriptionPlan) -> str:
     return "year" if (plan.period_days or 30) >= 365 else "month"
 
 
@@ -212,7 +212,7 @@ def apply_due_card_prices(db: Session, *, modify: Callable[[str, int, str, str],
             continue
         amount = int((_money(lock.next_price) * 100).to_integral_value())
         try:
-            modify(sub.external_id, amount, lock.currency.lower(), _interval(plan))
+            modify(sub.external_id, amount, lock.currency.lower(), interval_of(plan))
         except Exception as exc:  # Stripe trouble: try again tomorrow, the renewal is still ahead
             logger.error(f"price change for subscription {sub.id} failed: {exc}")
             stats["failed"] += 1
