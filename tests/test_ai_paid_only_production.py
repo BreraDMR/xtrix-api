@@ -40,3 +40,12 @@ def test_production_speech_needs_a_paid_slot():
             "STT_2_PAID": "true"}
     assert _indexes(load_stt_config({"ENVIRONMENT": "production", **free, **paid}).ai) == [2]
     assert _indexes(load_stt_config({"ENVIRONMENT": "staging", **free, **paid}).ai) == [1, 2]
+
+
+def test_staging_on_production_settings_may_allow_the_free_pool_explicitly():
+    # staging runs with ENVIRONMENT=production but holds test data only; it says so with AI_FREE_MODELS_ALLOWED
+    env = {"ENVIRONMENT": "production", "AI_FREE_MODELS_ALLOWED": "true", **FREE, **PRICED}
+    assert _indexes(load_ai_config(env)) == [1, 2]
+    stt = {"ENVIRONMENT": "production", "AI_FREE_MODELS_ALLOWED": "true",
+           "STT_1_BASE_URL": "https://api.groq.com/openai/v1", "STT_1_MODEL": "whisper", "STT_1_API_KEY": "g"}
+    assert _indexes(load_stt_config(stt).ai) == [1]
