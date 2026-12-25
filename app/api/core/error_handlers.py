@@ -18,6 +18,58 @@ def _redact(value: Any) -> Any:
     if isinstance(value, list):
         return [_redact(v) for v in value]
     return value
+# XT-1150: endpoints that raise a fixed English sentence; the handler shows it in the caller's language.
+FIXED_DETAIL_KEYS = {
+    "Not found": "not_found", "Not Found": "not_found", "Not allowed": "not_allowed_short",
+    "Block not found": "block_not_found", "Specialist not found": "specialist_not_found",
+    "Schedule exception already exists for this date": "schedule_exception_exists",
+    "Schedule times cannot be null": "schedule_times_required",
+    "Custom working hours need both start and end": "custom_hours_need_both",
+    "Start and end are required": "start_end_required",
+    "date_to cannot be earlier than date_from": "date_range_reversed",
+    "Too many login attempts": "too_many_login_attempts",
+    "Offer not found": "offer_not_found", "Offer plan is not available": "offer_plan_unavailable",
+    "Choose a paid plan for checkout": "checkout_paid_plan_required",
+    "Failed to create checkout session": "checkout_failed",
+    "Checkout payment is still being processed": "checkout_processing",
+    "Manage the existing Stripe subscription before starting another": "subscription_manage_existing",
+    "Only a scheduled cancellation can be undone; use checkout for a new plan": "subscription_undo_only_scheduled",
+    "Stripe subscription is no longer awaiting cancellation": "subscription_not_awaiting_cancel",
+    "Stripe is temporarily unavailable": "payments_unavailable", "Stripe not configured": "payments_not_configured",
+    "User email is required for payment": "payment_email_required",
+    "Invalid period format (expected YYYY-MM)": "period_format_invalid",
+    "Period year out of range": "period_year_out_of_range",
+}
+# answers only webhooks, Stripe reconciliation and API misuse see; they stay English on purpose
+INTERNAL_DETAILS = {
+    "Forbidden", "Unavailable", "Invalid stripe signature", "Stripe webhook secret not configured",
+    "Stripe invoice has no id", "Stripe pagination is incomplete", "Stripe subscription has no billing period",
+    "Stripe subscription has no status", "Stripe subscription id is missing",
+    "Stripe subscription ownership needs reconciliation", "Multiple Stripe customers need reconciliation",
+    "An older checkout attempt needs reconciliation", "An open checkout has conflicting ownership",
+    "An unknown subscription offer needs reconciliation", "Invalid subscription metadata",
+    "Invalid subscription offer", "Invalid subscription owner or paid plan",
+    "Must provide either plan_id or offer_code", "Offer price must be greater than zero",
+    "Offer is not mapped to a subscription plan", "Failed to load created employee",
+}
+_english_keys: Optional[Dict[str, str]] = None
+
+
+def _in_caller_language(message: str, request: Request) -> str:
+    """A bare i18n key, a fixed English sentence or a text from _(key) without a locale -> the caller's language."""
+    from app.api.core.i18n import _, messages, normalize_locale
+    global _english_keys
+    locale = normalize_locale(request.headers.get("accept-language"))
+    if message in messages:
+        return _(message, locale)
+    if locale == "en":
+        return message
+    if _english_keys is None:
+        _english_keys = {texts["en"]: key for key, texts in messages.items() if texts.get("en")}
+    key = FIXED_DETAIL_KEYS.get(message) or _english_keys.get(message)
+    return _(key, locale) if key else message
+
+
 def create_error_response(
     status_code: int,
     message: str,
@@ -312,7 +364,7 @@ async def http_exception_handler(
         hint = "Bad request. Check that all required parameters are provided correctly."
     elif status_code == 429:
         hint = "Rate limit exceeded. Please wait before making more requests."
-    message = detail if isinstance(detail, str) else "HTTP error occurred"
+    message = _in_caller_language(detail, request) if isinstance(detail, str) else "HTTP error occurred"
     response_detail = detail if not isinstance(detail, str) else None
     if isinstance(detail, dict) and isinstance(detail.get("message"), str):
         # structured errors carry their own text plus machine-readable fields next to it
