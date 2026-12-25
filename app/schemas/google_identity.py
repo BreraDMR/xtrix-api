@@ -32,3 +32,5 @@ class GoogleLoginIn(InputModel):
     totp_token: str | None = Field(default=None, min_length=6, max_length=6)
     # only used when this sign-in creates the account; an existing account keeps its own
     specialist_type: SpecialistType | None = None
+    accepted_legal_versions: dict[str, str] | None = Field(
+        default=None, description="Versions of the published legal texts accepted; used only when signing up")

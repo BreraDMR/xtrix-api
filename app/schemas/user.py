@@ -44,6 +44,8 @@ class UserCreate(InputModel, UserBase):
         None, 
         description="Business to attach the specialist to (optional, only for role='specialist' or 'employee')"
     )
+    accepted_legal_versions: Optional[dict[str, str]] = Field(
+        None, description="Versions of the published legal texts the person accepted (GET /public/legal)")
     @field_validator('password')
     @classmethod
     def validate_password(cls, v):

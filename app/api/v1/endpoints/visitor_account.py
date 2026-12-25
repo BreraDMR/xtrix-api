@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.api import deps, visitor_deps
 from app.api.private_routes import NoStoreRoute
+from app.api.core import legal_terms
 from app.api.core import visitor_challenges, visitor_google_credentials, visitor_google_login
 from app.api.core import visitor_login_guard, visitor_passwords, visitor_registration, visitor_sessions
 from app.api.core import visitor_registration_mail, visitor_password_reset, visitor_reset_mail, visitor_manage_claim
@@ -63,7 +64,8 @@ def google_login(request: Request, body: VisitorGoogleLoginIn,
     raw_nonce = body.nonce.get_secret_value()
     try:
         claims = visitor_google_credentials.verify_credential(body.credential.get_secret_value(), raw_nonce)
-        result = visitor_google_login.login(db, raw_nonce, origin, claims)
+        result = visitor_google_login.login(db, raw_nonce, origin, claims,
+                                            accepted_legal_versions=body.accepted_legal_versions)
     except visitor_google_credentials.GoogleVerificationUnavailable:
         db.rollback()
         raise HTTPException(status_code=503, detail=_("visitor_google_unavailable", locale)) from None
@@ -111,7 +113,8 @@ def google_app_login(request: Request, body: VisitorGoogleLoginIn,
     raw_nonce = body.nonce.get_secret_value()
     try:
         claims = visitor_google_credentials.verify_credential(body.credential.get_secret_value(), raw_nonce, app=True)
-        result = visitor_google_login.login(db, raw_nonce, visitor_google_login.APP_ORIGIN, claims, app=True)
+        result = visitor_google_login.login(db, raw_nonce, visitor_google_login.APP_ORIGIN, claims, app=True,
+                                            accepted_legal_versions=body.accepted_legal_versions)
     except visitor_google_credentials.GoogleVerificationUnavailable:
         db.rollback()
         raise HTTPException(status_code=503, detail=_("visitor_google_unavailable", locale)) from None
@@ -234,6 +237,7 @@ def request_registration(request: Request, body: VisitorRegistrationRequestIn,
 def complete_registration(request: Request, body: VisitorRegistrationIn,
                           db: Session = Depends(deps.get_db),
                           locale: str = Depends(deps.get_locale)) -> VisitorLoginOut:
+    accepted = legal_terms.check(body.accepted_legal_versions, legal_terms.VISITOR)
     try:
         result = visitor_registration.complete_registration(
             db, body.token.get_secret_value(), body.new_password.get_secret_value())
@@ -247,6 +251,7 @@ def complete_registration(request: Request, body: VisitorRegistrationIn,
         db.rollback()
         raise HTTPException(status_code=409, detail=_("visitor_registration_unavailable", locale)) from None
     expires_at = result.session.expires_at
+    legal_terms.record(db, accepted, visitor_account_id=result.account.id)
     db.commit()
     return VisitorLoginOut(session_token=result.raw_session_token, expires_at=expires_at)
 

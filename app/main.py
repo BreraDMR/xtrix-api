@@ -19,6 +19,7 @@ from app.api.v1.endpoints import (
     twilio_webhooks, tasks, visit_work, salon_exit, leave_requests, auto_export, web_analytics, instagram_webhooks, channel_chain, visitor_questionnaire, board,
 )
 from app.api.v1.endpoints import visitor_review
+from app.api.v1.endpoints import public_legal
 from app.api.core import error_handlers
 from app.api.core.features import require_feature
 from app.api.core.section_access import require_section
@@ -306,6 +307,7 @@ app.include_router(questionnaires.router, prefix="/businesses/me/questionnaires"
 app.include_router(questionnaires.visit_router, prefix="/visits", tags=["questionnaires"],
                    dependencies=questionnaires_on + visits_open)
 app.include_router(questionnaire_answers.router, prefix="/public/questionnaires", tags=["public-questionnaires"])
+app.include_router(public_legal.router, prefix="/public/legal", tags=["public-legal"])
 app.include_router(questionnaire_answers.staff_router, prefix="/visits", tags=["questionnaires"],
                    dependencies=questionnaires_on + visits_open)
 app.include_router(questionnaire_attachments.router, prefix="/public/questionnaires", tags=["public-questionnaires"])

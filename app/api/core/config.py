@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     )
     # questionnaire files; a Docker volume in production, part of the backup. Empty = uploads off
     files_dir: str = Field("")
+    # LEGAL-03 (XT-647): versions of the published texts accepted at sign-up; empty = not published, nothing asked
+    legal_terms_version: str = Field("", description="Terms of use (VOP) for salons and specialists")
+    legal_dpa_version: str = Field("", description="Data processing agreement, accepted with the terms")
+    legal_visitor_terms_version: str = Field("", description="Terms of the visitor account")
     # C4: visit messages falling back to the salon's WhatsApp / SMS write to real people at the salon's cost
     channel_chain_delivery_enabled: bool = Field(False, description="Let salons' channel chains send (C4)")
     # internal task board at /board: its two logins; both empty = the board answers 404
