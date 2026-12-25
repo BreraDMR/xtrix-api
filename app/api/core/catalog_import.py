@@ -146,6 +146,8 @@ KINDS: dict[str, Kind] = {
         Column("price_per_unit", _names("price", "price per unit", "cena", "cena za jednotku", "цена",
                                         "цена за единицу", "cena jednostkowa", "preis", "stückpreis"),
                _money("price_invalid")),
+        Column("purchase_price", _names("purchase price", "cost", "nákupní cena", "nakupni cena", "закупочная цена",
+                                        "себестоимость", "cena zakupu", "einkaufspreis"), _money("price_invalid")),
         Column("quantity", _names("quantity", "stock", "množství", "zásoba", "количество", "остаток", "ilość",
                                   "stan", "menge", "bestand"), _number("quantity_invalid")),
         Column("min_quantity", _names("minimum", "min quantity", "minimální zásoba", "минимум", "минимальный остаток",
@@ -182,7 +184,7 @@ KINDS: dict[str, Kind] = {
 # what a re-import may change; stock is moved by receipts and sales, so a product's quantity is only set on create
 UPDATABLE = {
     "services": ("price", "duration_minutes", "category", "description"),
-    "products": ("unit", "price_per_unit", "min_quantity", "barcode", "supplier", "category", "description"),
+    "products": ("unit", "price_per_unit", "purchase_price", "min_quantity", "barcode", "supplier", "category", "description"),
     # pay terms of people already hired are changed in their card, not by a file
     "employees": (),
     "balances": (),

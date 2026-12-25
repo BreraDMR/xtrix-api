@@ -152,6 +152,9 @@ def receive(body: StockReceiptIn, db: Session = Depends(deps.get_db), current_us
         currency = db.query(Business.currency).filter(Business.id == business_id).scalar() or "EUR"
     _change(db, business_id, location, product, body.quantity)
     _set_total(product, body.quantity)
+    if body.unit_cost is not None and currency == product.currency:
+        # XT-1200: the last purchase is what a unit costs now
+        product.purchase_price = body.unit_cost
     movement = StockMovement(business_id=business_id, product_id=product.id, kind="receipt",
                              to_location_id=location.id if location else None, quantity=body.quantity,
                              unit_cost=body.unit_cost, currency=currency,

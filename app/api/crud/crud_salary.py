@@ -238,17 +238,19 @@ def _materials_cost(db, business_id, currency, shares):
     from app.db.models.product_usage import ProductUsage
     if not shares:
         return Decimal(0), []
-    rows = db.query(ProductUsage.visit_id, ProductUsage.quantity, Product.price_per_unit, Product.currency).join(
+    # XT-1200: at the purchase price, the sale price where none is set
+    unit_cost = func.coalesce(Product.purchase_price, Product.price_per_unit).label('unit_cost')
+    rows = db.query(ProductUsage.visit_id, ProductUsage.quantity, unit_cost, Product.currency).join(
         Product, Product.id == ProductUsage.product_id).filter(
         ProductUsage.business_id == business_id, ProductUsage.visit_id.in_(list(shares))).all()
     cost = {}; foreign = set()
     for row in rows:
-        if row.price_per_unit is None or not row.quantity:
+        if row.unit_cost is None or not row.quantity:
             continue
         if row.currency != currency:
             foreign.add(row.visit_id)
             continue
-        cost[row.visit_id] = cost.get(row.visit_id, Decimal(0)) + Decimal(str(row.quantity)) * Decimal(str(row.price_per_unit))
+        cost[row.visit_id] = cost.get(row.visit_id, Decimal(0)) + Decimal(str(row.quantity)) * Decimal(str(row.unit_cost))
     total = Decimal(0)
     for visit_id, value in cost.items():
         own, whole = shares[visit_id]

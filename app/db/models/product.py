@@ -1,4 +1,4 @@
-from sqlalchemy import CheckConstraint, Column, DateTime, Float, ForeignKey, Integer, String, Text, Boolean, UniqueConstraint
+from sqlalchemy import CheckConstraint, Column, Numeric, DateTime, Float, ForeignKey, Integer, String, Text, Boolean, UniqueConstraint
 from sqlalchemy.orm import relationship
 from app.db.base import Base
 from app.db.types import LegacyMoney
@@ -16,6 +16,9 @@ class Product(Base):
     quantity = Column(Float, default=0.0, nullable=False, index=True)  
     min_quantity = Column(Float, default=0.0, nullable=False, index=True)  
     price_per_unit = Column(LegacyMoney, nullable=True)  
+    # XT-1200: what the salon pays for a unit, in `currency`; the materials cost counts by it,
+    # by price_per_unit where it is not set
+    purchase_price = Column(Numeric(14, 2), nullable=True)
     # price_per_unit is in this currency (F1.1); new products take the salon's
     currency = Column(String(3), nullable=False)
     category = Column(String, nullable=True, index=True)  
