@@ -222,3 +222,46 @@ def reactivate(db: Session, sub: Subscription, *, plan_id=None):
     db.commit()
     db.refresh(sub)
     return sub
+
+
+def change_plan(db: Session, sub: Subscription, plan: SubscriptionPlan):
+    """XT-1158: move a live card subscription to another paid plan on the same Stripe subscription.
+
+    The new price is the payer's price for that plan (locked, R23); Stripe settles the difference on the next
+    invoice (create_prorations, its default) and the paid period stays where it is."""
+    from decimal import Decimal
+
+    from app.api.core import subscription_prices
+    configured()
+    if not sub.external_id:
+        raise HTTPException(400, "Stripe subscription id is missing")
+    lock_subscription(db, sub.external_id)
+    db.refresh(sub)
+    if sub.status != "active" or sub.cancel_at_period_end or sub.offer_code:
+        raise HTTPException(400, "Only an active plan subscription can change its plan; undo a cancellation first")
+    if plan.id == sub.plan_id or not plan.is_active or plan.is_trial or plan.currency != sub.plan.currency:
+        raise HTTPException(400, "Choose another paid plan in the same currency")
+    amount = subscription_prices.price_for(db, sub.user_id, plan)
+    if not amount.is_finite() or amount < Decimal("0.01"):
+        raise HTTPException(400, "Choose another paid plan in the same currency")
+    remote = as_dict(stripe.Subscription.retrieve(sub.external_id))
+    items = ((remote.get("items") or {}).get("data") or [])
+    if remote.get("status") != "active" or remote.get("cancel_at_period_end") or len(items) != 1 or not items[0].get("id"):
+        raise HTTPException(409, "The Stripe subscription is not in a state to change its plan")
+    product = as_dict(stripe.Product.create(name=plan.name, metadata={"plan_id": str(plan.id), "env": env_tag()}))
+    interval = "year" if plan.period_days >= 365 else "month"
+    metadata = {**(remote.get("metadata") or {}), "plan_id": str(plan.id)}
+    remote = stripe.Subscription.modify(
+        sub.external_id,
+        items=[{"id": items[0]["id"], "price_data": {
+            "currency": plan.currency.lower(), "product": product["id"],
+            "unit_amount": int((amount * 100).quantize(Decimal("1"))), "recurring": {"interval": interval}}}],
+        proration_behavior="create_prorations",
+        metadata=metadata,
+    )
+    sync_subscription(db, remote)
+    sub.plan_id = plan.id
+    subscription_prices.lock_price(db, sub.user_id, plan, amount)
+    db.commit()
+    db.refresh(sub)
+    return sub

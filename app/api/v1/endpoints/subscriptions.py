@@ -19,6 +19,7 @@ from app.schemas.subscription import (
     SubscriptionOut,
     SubscriptionUpdate,
     SubscriptionCancelRequest,
+    SubscriptionChangePlanRequest,
     SubscriptionReactivateRequest,
     BillingPortalOut,
 )
@@ -672,6 +673,30 @@ def reactivate_subscription(
     if not reactivated_sub:
         raise HTTPException(status_code=400, detail=_("cannot_reactivate_subscription", locale))
     return reactivated_sub.model_dump() if hasattr(reactivated_sub, 'model_dump') else reactivated_sub
+@router.post("/{subscription_id}/change-plan", response_model=SubscriptionOut,
+             summary="Move a card subscription to another paid plan (XT-1158)",
+             description="Same Stripe subscription, the payer's price for the new plan; Stripe settles the "
+                         "difference on the next invoice and the paid period does not move.")
+def change_subscription_plan(
+    subscription_id: int,
+    body: SubscriptionChangePlanRequest,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(_payer),
+    locale: str = Depends(deps.get_locale),
+):
+    if settings.pilot_mode_enabled:
+        raise HTTPException(status_code=503, detail={"code": "pilot_checkout_unavailable"})
+    sub = _own_subscription(db, current_user, subscription_id, locale)
+    if sub.provider != "stripe":
+        raise HTTPException(status_code=400, detail="Only a card subscription changes its plan here")
+    plan = crud_subscription.get_plan(db, body.plan_id)
+    if plan is None:
+        raise HTTPException(status_code=404, detail=_("plan_not_found", locale))
+    try:
+        return stripe_billing.change_plan(db, sub, plan)
+    except stripe.StripeError:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="Stripe is temporarily unavailable")
 @router.get("/{subscription_id}/transactions", response_model=list[TransactionOut])
 def get_subscription_transactions(
     subscription_id: int,
