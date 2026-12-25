@@ -29142,6 +29142,21 @@
         "title": "SubscriptionCancelRequest",
         "type": "object"
       },
+      "SubscriptionChangePlanRequest": {
+        "properties": {
+          "plan_id": {
+            "description": "The paid plan to move the card subscription to (XT-1158)",
+            "minimum": 1.0,
+            "title": "Plan Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "title": "SubscriptionChangePlanRequest",
+        "type": "object"
+      },
       "SubscriptionCreate": {
         "properties": {
           "cancel_at_period_end": {
@@ -66169,6 +66184,80 @@
           }
         ],
         "summary": "Cancel Subscription",
+        "tags": [
+          "subscriptions"
+        ]
+      }
+    },
+    "/subscriptions/{subscription_id}/change-plan": {
+      "post": {
+        "description": "Same Stripe subscription, the payer's price for the new plan; Stripe settles the difference on the next invoice and the paid period does not move.",
+        "operationId": "change_subscription_plan_subscriptions__subscription_id__change_plan_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subscription_id",
+            "required": true,
+            "schema": {
+              "title": "Subscription Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionChangePlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Move a card subscription to another paid plan (XT-1158)",
         "tags": [
           "subscriptions"
         ]
