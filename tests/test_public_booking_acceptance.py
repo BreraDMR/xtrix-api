@@ -19,6 +19,8 @@ STAFF_PHONE = "+420777999{:03d}"
 CARD_KEYS = {
     "slug", "name", "business_type", "address", "phone", "email", "description",
     "currency", "timezone", "deposit_type", "deposit_value", "deposit_hold_minutes",
+    # the online cancel / move window, told before the guest confirms (XT-1165)
+    "cancel_window_hours",
     # the salon's booking fields: label, kind, choices, required - nothing about the salon itself (D1.4)
     "fields",
     # I5: the salon's own GA4 / Meta Pixel ids, null unless the salon switched them on
