@@ -154,6 +154,7 @@ class VisitUpdate(InputModel):
                 raise invalid("payment_method_required", "Payment method is required for completed visits with price")
         return v
 class VisitOut(VisitBase):
+    tip_amount: Optional[Money] = Field(None, description="The tip of the visit (XT-1173); hidden like the price")
     loyalty_warning: Optional[str] = Field(None, description="Localized result warning; check bonus history before retrying")
     client_name: Optional[str] = Field(default=None, validation_alias=AliasChoices("client_name", AliasPath("client", "full_name")))
     specialist_name: Optional[str] = Field(default=None, description="The visit's master (W41)",

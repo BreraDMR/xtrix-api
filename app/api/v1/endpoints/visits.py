@@ -42,6 +42,7 @@ def _visit_response(visit, include_financials: bool):
     return result.model_copy(update={
         "price": None,
         "payment_method": None,
+        "tip_amount": None,
         "items": [item.model_copy(update={"price": None}) for item in result.items],
     })
 
