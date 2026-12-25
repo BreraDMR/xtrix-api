@@ -29500,6 +29500,18 @@
             ],
             "title": "Last Transaction Id"
           },
+          "offer_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when bought with an offer code; such a plan is not changed in place (XT-1197)",
+            "title": "Offer Code"
+          },
           "plan_id": {
             "title": "Plan Id",
             "type": "integer"
