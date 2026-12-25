@@ -191,7 +191,7 @@ def _owner_keeps_another_salon(db: Session, business: Business, owner_id: int) -
 
 def _end_plan(db: Session, business: Business, owner_id: int) -> None:
     """The plan stops renewing; what is paid for stays usable until the period ends."""
-    from app.api.core import stripe_billing
+    from app.api.core import stripe_billing, subscription_cancel_mail
     from app.api.crud import crud_subscription
     if _owner_keeps_another_salon(db, business, owner_id):
         return
@@ -202,6 +202,13 @@ def _end_plan(db: Session, business: Business, owner_id: int) -> None:
         stripe_billing.cancel(db, sub, at_period_end=True)
     else:
         crud_subscription.cancel_subscription(db, sub.id, cancel_at_period_end=True, user_id=owner_id)
+    # the same written "no more charges" as a cancel on the subscription page (W14); the worker delivers it
+    db.refresh(sub)
+    try:
+        with db.begin_nested():
+            subscription_cancel_mail.queue(db, sub)
+    except Exception as e:  # the salon closes anyway; a missing letter must not undo it
+        logger.error(f"Cancellation letter for subscription {sub.id} not queued on salon exit: {e}")
 
 
 def request_deletion(db: Session, business: Business, owner_id: int, now: datetime | None = None) -> Business:
