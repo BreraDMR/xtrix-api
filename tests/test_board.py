@@ -291,3 +291,54 @@ def test_photos_come_only_to_people_signed_in(client, board):
     (folder / "stranger.jpg").write_bytes(b"no")
     assert client.get("/board/people", headers=h).json() == {"photos": {"damir": "data:image/jpeg;base64,anBlZw=="}}
     assert client.get("/board/people").status_code == 401
+
+
+def _wait(client, h, card, *numbers):
+    return client.patch(f"/board/tasks/{card['id']}", json={"waits_for": list(numbers)}, headers=h)
+
+
+def test_a_card_waits_for_several_others_and_the_history_says_so(client, board):
+    h = _login(client)
+    a, b = _add(client, h, "A", assignee="alex"), _add(client, h, "B", assignee="alex")
+    card = _add(client, h, "Mine", waits_for=[b["number"], a["number"], a["number"]])
+    assert card["waits_for"] == [a["number"], b["number"]]
+    # an edit that does not mention the links keeps them
+    r = client.patch(f"/board/tasks/{card['id']}", json={"title": "Mine 2"}, headers=h)
+    assert r.json()["waits_for"] == [a["number"], b["number"]]
+    assert _wait(client, h, card, b["number"]).json()["waits_for"] == [b["number"]]
+    assert _wait(client, h, card).json()["waits_for"] == []
+    events = [e for e in client.get(f"/board/tasks/{card['id']}/history", headers=h).json()["events"]
+              if e["field"] == "waits_for"]
+    both = f"XT-{a['number']}, XT-{b['number']}"
+    assert [(e["old"], e["new"]) for e in events] == [
+        (None, both), (both, f"XT-{b['number']}"), (f"XT-{b['number']}", None)]
+
+
+def test_links_refuse_unknown_cards_and_circles_and_change_nothing(client, board):
+    h = _login(client)
+    a, b, c = (_add(client, h, t) for t in "ABC")
+    assert _wait(client, h, a, b["number"]).status_code == 200
+    assert _wait(client, h, b, c["number"]).status_code == 200
+    assert _wait(client, h, a, a["number"]).status_code == 409
+    assert _wait(client, h, c, a["number"]).status_code == 409
+    r = client.patch(f"/board/tasks/{a['id']}", json={"title": "Lost", "waits_for": [999]}, headers=h)
+    assert r.status_code == 409
+    cards = {t["id"]: t for t in client.get("/board/tasks", headers=h).json()["tasks"]}
+    assert cards[a["id"]]["title"] == "A" and cards[a["id"]]["waits_for"] == [b["number"]]
+    assert cards[c["id"]]["waits_for"] == []
+
+
+def test_the_duty_agent_links_damirs_cards_only(client, board):
+    h, duty = _login(client), _login(client, "dezhurny", "duty-secret-password-9012")
+    mine, alex = _add(client, h, "Mine", assignee="damir"), _add(client, h, "His", assignee="alex")
+    assert _wait(client, duty, mine, alex["number"]).status_code == 200
+    assert _wait(client, duty, alex, mine["number"]).status_code == 403
+
+
+def test_a_board_file_without_links_opens_with_its_cards(client, board):
+    h = _login(client)
+    card = _add(client, h, "Old")
+    with sqlite3.connect(board / "board" / "board.sqlite3") as conn:
+        conn.execute("DROP TABLE links")
+    tasks = client.get("/board/tasks", headers=h).json()["tasks"]
+    assert [(t["id"], t["title"], t["waits_for"]) for t in tasks] == [(card["id"], "Old", [])]
