@@ -924,6 +924,34 @@ def update_salary_payment(db, payment, update):
 
 
 @_exact_context
+def reverse_salary_payment(db, payment, reason):
+    """XT-1159: a completed payment is not edited; it is reversed. It stays as 'reversed' with the reason in
+    its notes, its expense goes away and the period counts it as unpaid again."""
+    from app.db.models.expense import Expense
+    try:
+        calc = _lock_calc(db, payment.salary_calculation_id)
+        payment = db.query(SalaryPayment).filter(SalaryPayment.id == payment.id).populate_existing().with_for_update().one()
+        if payment.status != 'completed':
+            raise PayrollError('payroll_payment_not_completed')
+        if payment.currency != calc.currency or payment.amount_exact is None:
+            raise PayrollError('payroll_legacy_review')
+        db.query(Expense).filter(Expense.salary_payment_id == payment.id).delete(synchronize_session=False)
+        stamp = f'Reversed {utcnow():%Y-%m-%d}: {reason}'
+        payment.notes = f'{payment.notes}\n{stamp}' if payment.notes else stamp
+        payment.status = 'reversed'
+        db.flush()
+        _sync(db, calc); db.commit(); db.refresh(payment)
+        return payment
+    except PayrollError:
+        db.rollback()
+        raise
+    except Exception as exc:
+        logger.error('Payroll transaction failed (%s)', type(exc).__name__)
+        db.rollback()
+        raise PayrollError('payroll_transaction_failed') from None
+
+
+@_exact_context
 def delete_salary_payment(db, payment_id, salary_calculation_id=None):
     payment = get_salary_payment(db, payment_id, salary_calculation_id)
     if payment is None:

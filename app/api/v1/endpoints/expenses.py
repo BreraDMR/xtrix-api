@@ -21,11 +21,11 @@ router = APIRouter(route_class=NoStoreRoute)
 
 
 _SALARY_EXPENSE_CORRECTION_MESSAGES = {
-    'ru': 'Расход связан с завершённой выплатой зарплаты. Используйте отдельную финансовую корректировку.',
-    'cs': 'Výdaj je spojen s dokončenou výplatou mzdy. Použijte samostatnou finanční opravu.',
-    'pl': 'Wydatek jest powiązany z zakończoną wypłatą wynagrodzenia. Użyj osobnej korekty finansowej.',
-    'de': 'Diese Ausgabe gehört zu einer abgeschlossenen Gehaltszahlung. Verwenden Sie eine separate finanzielle Korrektur.',
-    'en': 'This expense belongs to a completed salary payment. Use a separate financial correction.',
+    'ru': 'Расход связан с завершённой выплатой зарплаты. Отмените (сторнируйте) саму выплату в зарплате мастера.',
+    'cs': 'Výdaj je spojen s dokončenou výplatou mzdy. Stornujte samotnou výplatu ve mzdě mistra.',
+    'pl': 'Wydatek jest powiązany z zakończoną wypłatą wynagrodzenia. Wycofaj samą wypłatę w wynagrodzeniu pracownika.',
+    'de': 'Diese Ausgabe gehört zu einer abgeschlossenen Gehaltszahlung. Stornieren Sie die Auszahlung selbst beim Gehalt der Mitarbeiterin.',
+    'en': 'This expense belongs to a completed salary payment. Reverse the salary payment itself.',
 }
 
 
