@@ -17,6 +17,7 @@ from app.api.core.i18n import _
 from app.api.core.permissions import check_visit_access
 from app.api.middleware.rate_limit import PUBLIC_QUESTIONNAIRE_SUBMIT_LIMIT, limiter
 from app.db.models.questionnaire_attachment import QuestionnaireAttachment
+from app.db.models.questionnaire_response import QuestionnaireResponse
 from app.db.models.user import User
 from app.db.models.visit import Visit
 from app.schemas.questionnaire import (
@@ -36,6 +37,13 @@ def _resolve(raw_token: Optional[str], db: Session, locale: str):
         raise HTTPException(
             status_code=404, detail=_("questionnaire_link_unavailable", locale)
         )
+
+
+def _ensure_open(db: Session, visit_id: int, locale: str) -> None:
+    # XT-1167: the files belong to the answers; once those are sent the link takes no more files
+    sent = db.query(QuestionnaireResponse.id).filter(QuestionnaireResponse.visit_id == visit_id).first()
+    if sent:
+        raise HTTPException(status_code=409, detail=_("questionnaire_attachment_closed", locale))
 
 
 def _attachment_out(attachment: QuestionnaireAttachment, url: Optional[str] = None):
@@ -69,6 +77,7 @@ def create_attachment(
         )
     # one reservation at a time per visit, otherwise two tabs both see 4 and both insert
     db.query(Visit.id).filter(Visit.id == visit.id).with_for_update().first()
+    _ensure_open(db, visit.id, locale)
     # a reservation nobody uploaded into is dead weight;
     # drop it so a guest who closed the tab can still upload
     abandoned_before = utcnow() - timedelta(seconds=attachments.UPLOAD_URL_TTL + 60)
@@ -154,6 +163,7 @@ def upload_attachment(
         raise HTTPException(
             status_code=409, detail=_("questionnaire_attachment_uploaded", locale)
         )
+    _ensure_open(db, attachment.visit_id, locale)
     try:
         size = attachments.store(attachment.storage_key, attachment.content_type, file.file)
     except attachments.AttachmentTooLarge:
