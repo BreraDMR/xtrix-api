@@ -60,6 +60,8 @@ class PublicBusinessOut(BaseModel):
     deposit_type: Literal["none", "fixed", "percentage"] = "none"
     deposit_value: float = 0
     deposit_hold_minutes: int = 30
+    # XT-1165: online cancel / move closes this many hours before the visit; shown before the guest confirms
+    cancel_window_hours: int = 24
     # the salon's own fields the form asks (D1.4)
     fields: list[PublicClientFieldOut] = []
     # I5: null - the salon tracks nothing on this page

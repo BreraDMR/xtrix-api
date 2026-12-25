@@ -102,6 +102,7 @@ def _public_business(db: Session, settings: PublicBookingSettings, business: Bus
         deposit_type=deposit_type or "none",
         deposit_value=float(settings.deposit_value or 0) if deposit_type != "none" else 0,
         deposit_hold_minutes=int(settings.deposit_hold_minutes or 30),
+        cancel_window_hours=business.cancel_window_hours if business.cancel_window_hours is not None else 24,
         fields=[PublicClientFieldOut.model_validate(field) for field in client_fields.booking_fields(db, business.id)],
         analytics=public_analytics(db, business.id),
     )
