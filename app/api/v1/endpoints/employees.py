@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.private_routes import NoStoreRoute
+from app.api.core import plan_limits
 from app.api.core.i18n import _
 from app.api.core.logger import get_logger
 from app.api.core.pagination import MAX_PAGE, PaginationParams
@@ -116,6 +117,7 @@ def create_employee(
     target = db.query(User).filter(User.id == employee.employee_user_id).first()
     if not owner or not salon_id or not target or target.business_id != salon_id:
         raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+    plan_limits.ensure_room_for_employee(db, owner_id)
     try:
         new_employee = crud_employee.create_employee(
             db=db,
@@ -209,6 +211,8 @@ def create_employee_with_user(
             status_code=400,
             detail=_("business_owner_id_required", locale)
         )
+    # XT-1209: before the account is made, so a refusal leaves nothing behind
+    plan_limits.ensure_room_for_employee(db, business_owner_id)
     try:
         validated_salary_terms = crud_employee.salary_terms(db, employee_data.model_dump(include={'base_salary', 'base_salary_currency', 'commission_percentage'}, exclude_unset=True), business_owner_id=business_owner_id, business_id=business_id)
     except PayrollError as exc:
@@ -554,6 +558,8 @@ def update_employee(
     )
     if not employee:
         raise HTTPException(status_code=404, detail=_("employee_not_found", locale))
+    if employee_update.is_active and not employee.is_active:
+        plan_limits.ensure_room_for_employee(db, employee.business_owner_id)
     if employee_update.role is not None:
         # a ready role or one of this salon's roles (I1)
         from app.api.core import roles

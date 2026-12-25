@@ -48,7 +48,7 @@ def test_a_freed_place_can_be_taken_but_a_fired_one_not_brought_back_over_it(cli
     owner = make_user("business_owner")
     _paid(db, owner, "admin_up_to_3_employees")
     headers = headers_for(owner)
-    ids = [_hire(client, headers, n).json()["employee"]["id"] for n in range(3)]
+    ids = [_hire(client, headers, n).json()["id"] for n in range(3)]
     assert client.delete(f"/employees/{ids[0]}", headers=headers).status_code == 200
     assert _hire(client, headers, 9).status_code == 200
     back = client.put(f"/employees/{ids[0]}", headers=headers, json={"is_active": True})
