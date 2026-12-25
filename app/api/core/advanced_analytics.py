@@ -11,7 +11,7 @@ from app.api.core.clock import utcnow
 from app.api.core.i18n import _
 from app.api.core.money_slices import (
     as_float, average, currency_order, grouped_quotes, money_columns, money_slice, per_client,
-    quote_cents, quote_currency, single_currency,
+    quote_cents, quote_currency, service_quotes, single_currency,
 )
 def get_retention_metrics(
     db: Session,
@@ -440,8 +440,8 @@ def get_service_and_specialist_analytics(
         filters.append(Visit.date_start >= date_from)
     if date_to:
         filters.append(Visit.date_start <= date_to)
-    services = grouped_quotes(db, [Visit.service_id.label('service_id'), Service.name.label('service_name')],
-                              filters, joins=[(Service, Visit.service_id == Service.id)])
+    # XT-1163: a visit of several services counts for each of them, its price split by their own prices
+    services = service_quotes(db, filters)
     specialists = grouped_quotes(db, [Visit.specialist_id.label('specialist_id'),
                                       User.full_name.label('specialist_name')],
                                  filters, joins=[(User, Visit.specialist_id == User.id)])
