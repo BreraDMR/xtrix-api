@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, time
 from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Path
 from app.api.core.section_access import require_section, section_editor, staff_allows
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.api.core import attendance, audit_service, client_contacts
@@ -71,6 +72,15 @@ def _check_item_access(db, current_user, items, default_specialist_id, locale):
         specialist_id = item.specialist_id or default_specialist_id
         if not check_specialist_in_scope(db, current_user, specialist_id):
             raise HTTPException(status_code=403, detail=_("not_allowed", locale))
+
+
+def _visit_by_request(db: Session, business_id: Optional[int], key: Optional[str]):
+    from app.db.models.visit import Visit
+    if not business_id or not key:
+        return None
+    return db.query(Visit).filter(Visit.business_id == business_id, Visit.client_request_id == key).first()
+
+
 @router.post("/", response_model=VisitOut)
 def create_visit(
     visit: VisitCreate,
@@ -97,6 +107,10 @@ def create_visit(
             raise HTTPException(status_code=403, detail=_("not_allowed", locale))
     _check_item_access(db, current_user, visit.items, visit.specialist_id, locale)
     business_id = current_user.business_id if hasattr(current_user, 'business_id') else None
+    # XT-1169: the form sent this already and the answer got lost - give back that visit, not "time taken"
+    done = _visit_by_request(db, business_id, visit.client_request_id)
+    if done:
+        return _visit_response(done, can_view_financials(current_user, db))
     specialist_id_for_links = current_user.id
     if current_user.role == "employee":
         from app.api.crud import crud_employee
@@ -150,6 +164,13 @@ def create_visit(
         )
     except ChainError as exc:
         _chain_error(exc, locale)
+    except IntegrityError:
+        db.rollback()
+        # two copies of the same submit raced; the other one made the visit
+        done = _visit_by_request(db, business_id, visit.client_request_id)
+        if not done:
+            raise
+        return _visit_response(done, can_view_financials(current_user, db))
     if business_id and used_products:
         from app.api.crud import crud_product_usage
         from app.schemas.product_usage import ProductUsageCreate

@@ -76,6 +76,9 @@ def create_series(
     for k in range(payload.count):
         first = payload.visit
         update = {"date_start": _shift(first.date_start, k * step, zone)}
+        if first.client_request_id:
+            # XT-1169: each copy its own key, so a resent series gives back its visits instead of one visit 4 times
+            update["client_request_id"] = f"{first.client_request_id[:58]}-s{k}"
         if first.date_end is not None:
             update["date_end"] = _shift(first.date_end, k * step, zone)
         try:

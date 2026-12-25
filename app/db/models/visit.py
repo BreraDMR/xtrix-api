@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, ForeignKey, Integer, Numeric, String
+from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, Numeric, String, text
 from sqlalchemy.orm import relationship
 from app.db.base import Base
 from app.db.types import LegacyMoney
@@ -11,6 +11,9 @@ class Visit(Base):
             name="ck_visits_currency_snapshot",
         ),
         CheckConstraint("tip_amount BETWEEN 0 AND 100000000", name="ck_visits_tip_amount"),
+        # XT-1169: a CRM create sent again after a lost answer is the same visit
+        Index("uq_visits_client_request", "business_id", "client_request_id", unique=True,
+              postgresql_where=text("client_request_id IS NOT NULL")),
     )
     id = Column(Integer, primary_key=True, index=True)
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=False, index=True)
@@ -38,6 +41,7 @@ class Visit(Base):
     payment_method = Column(String, nullable=True, index=True)  
     # I5: online (public booking), staff (made in the CRM), import; null = unknown (older visits)
     source = Column(String(10), nullable=True)
+    client_request_id = Column(String(64), nullable=True)
     utm_source = Column(String(100), nullable=True)
     utm_medium = Column(String(100), nullable=True)
     utm_campaign = Column(String(100), nullable=True)

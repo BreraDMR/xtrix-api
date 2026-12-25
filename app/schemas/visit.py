@@ -59,6 +59,10 @@ class VisitCreate(InputModel, VisitBase):
     items: Optional[List[VisitItemIn]] = Field(
         None, max_length=20, description="Ordered services; price and end are computed"
     )
+    client_request_id: Optional[str] = Field(
+        None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$",
+        description="One per form submit; sending it again returns the visit it already made",
+    )
     @field_validator('status')
     @classmethod
     def no_show_only_on_existing(cls, v):
