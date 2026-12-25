@@ -11752,6 +11752,21 @@
       },
       "GoogleLoginIn": {
         "properties": {
+          "accepted_legal_versions": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Versions of the published legal texts accepted; used only when signing up",
+            "title": "Accepted Legal Versions"
+          },
           "credential": {
             "maxLength": 16384,
             "minLength": 1,
@@ -13694,6 +13709,48 @@
           "unknown_visits"
         ],
         "title": "LegacyVisitCurrencyOut",
+        "type": "object"
+      },
+      "LegalVersionsOut": {
+        "properties": {
+          "dpa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Data processing agreement, accepted with the terms",
+            "title": "Dpa"
+          },
+          "terms": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Terms of use for salons and specialists; null = not published",
+            "title": "Terms"
+          },
+          "visitor_terms": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Terms of the visitor account",
+            "title": "Visitor Terms"
+          }
+        },
+        "title": "LegalVersionsOut",
         "type": "object"
       },
       "LevelDistributionItem": {
@@ -30632,6 +30689,21 @@
       },
       "UserCreate": {
         "properties": {
+          "accepted_legal_versions": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Versions of the published legal texts the person accepted (GET /public/legal)",
+            "title": "Accepted Legal Versions"
+          },
           "business_id": {
             "anyOf": [
               {
@@ -33470,6 +33542,21 @@
       "VisitorGoogleLoginIn": {
         "additionalProperties": false,
         "properties": {
+          "accepted_legal_versions": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Versions of the published legal texts accepted; used only when signing up",
+            "title": "Accepted Legal Versions"
+          },
           "credential": {
             "format": "password",
             "maxLength": 16384,
@@ -33919,6 +34006,21 @@
       "VisitorPasswordResetIn": {
         "additionalProperties": false,
         "properties": {
+          "accepted_legal_versions": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Versions of the published legal texts accepted (GET /public/legal)",
+            "title": "Accepted Legal Versions"
+          },
           "new_password": {
             "format": "password",
             "maxLength": 128,
@@ -34007,6 +34109,21 @@
       "VisitorRegistrationIn": {
         "additionalProperties": false,
         "properties": {
+          "accepted_legal_versions": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Versions of the published legal texts accepted (GET /public/legal)",
+            "title": "Accepted Legal Versions"
+          },
           "new_password": {
             "format": "password",
             "maxLength": 128,
@@ -61031,6 +61148,27 @@
         "summary": "Start a gift purchase with a retry-safe request key",
         "tags": [
           "gifts"
+        ]
+      }
+    },
+    "/public/legal": {
+      "get": {
+        "operationId": "legal_versions_public_legal_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalVersionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Versions of the legal texts to accept at sign-up",
+        "tags": [
+          "public-legal"
         ]
       }
     },
