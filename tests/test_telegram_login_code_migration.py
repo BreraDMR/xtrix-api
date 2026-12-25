@@ -20,7 +20,7 @@ def test_downgrade_refuses_while_someone_logs_in_with_codes(db, make_user):
         with pytest.raises(DBAPIError):
             command.downgrade(config, "0100_telegram_links")
         with db.get_bind().connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0169_noshow_rule_deposit"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0170_import_preview_currency"
     finally:
         db.rollback()
         command.upgrade(config, "head")

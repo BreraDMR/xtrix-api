@@ -1553,6 +1553,7 @@ def _build_preview_locked(
             counts.skip += 1
     batch.duplicate_policy = policy
     batch.preview_version = (batch.preview_version or 0) + 1
+    batch.preview_currency = scope.currency if scope.business_id else None
     batch.previewed_at = utcnow()
     batch.status = "previewed"
     batch.valid_count = counts.valid
@@ -2028,6 +2029,10 @@ def execute_batch(
             return False
         if batch.status not in ("previewed", "importing", "failed") or not batch.preview_version:
             raise ImportFileError("import_preview_required", status_code=409)
+        if (batch.status == "previewed" and batch.preview_currency
+                and scope.business_id and batch.preview_currency != scope.currency):
+            # R27: the preview priced the visits in another currency; nothing is written yet
+            raise ImportFileError("import_currency_changed", status_code=409)
         return _execute_batch_locked(db, batch, scope, user)
 
 
@@ -2144,6 +2149,7 @@ def batch_payload(db: Session, scope: ImportScope, batch: ImportBatch) -> dict[s
         "last_checkpoint": batch.last_checkpoint,
         "timezone": scope.timezone,
         "currency": scope.currency,
+        "preview_currency": batch.preview_currency,
         "created_at": batch.created_at,
         "updated_at": batch.updated_at,
         "previewed_at": batch.previewed_at,

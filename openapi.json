@@ -11961,6 +11961,18 @@
             "title": "Mapping Version",
             "type": "integer"
           },
+          "preview_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "R27: the salon currency of the last preview",
+            "title": "Preview Currency"
+          },
           "preview_version": {
             "title": "Preview Version",
             "type": "integer"
