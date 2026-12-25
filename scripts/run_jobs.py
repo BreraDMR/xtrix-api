@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.api.core import delivery_alerts, expo_receipts, finance_tasks, import_service, notification_jobs, notification_tasks, subscription_tasks  # noqa: E402
-from app.api.core import auto_export, morning_digest, released_slot_queue, retention, salon_exit, visitor_proof_mail  # noqa: E402
+from app.api.core import auto_export, morning_digest, offsite_backup, released_slot_queue, retention, salon_exit, visitor_proof_mail  # noqa: E402
 from app.api.core import channel_chain, google_calendar, salon_webhooks, subscription_prices  # noqa: E402
 from app.api.core.clock import utcnow  # noqa: E402
 from app.api.core.logger import logger  # noqa: E402
@@ -64,6 +64,8 @@ FREQUENT = {
     "google_calendar": google_calendar.run_scheduled,
     # C10: chat messages waiting for the AI administrator, only in salons that have it
     "ai_admin": _ai_admin,
+    # B4: the nightly encrypted copy outside the server; off without the bot, the chat and the key
+    "offsite_backup": offsite_backup.run_scheduled,
 }
 DAILY = {
     "birthdays": lambda: notification_tasks.send_birthday_greetings(CHANNEL),
