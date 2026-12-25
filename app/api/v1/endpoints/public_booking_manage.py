@@ -4,10 +4,10 @@ The token always travels in a header, never in the path, so access logs don't ke
 a usable management link. The visit and the business are taken from the token; the
 response leaves out staff notes, medical data and anyone else's contacts.
 """
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from sqlalchemy.orm import Session, object_session
 
 from app.api import deps
@@ -28,7 +28,7 @@ from app.db.models.booking_manage_token import BookingManageToken
 from app.db.models.user import User
 from app.db.models.visit import Visit
 from app.db.models.visit_event import VisitEvent
-from app.schemas.public_booking import PublicBankPaymentOut, PublicBookingManageOut, PublicBookingRescheduleIn, PublicTelegramLinkOut
+from app.schemas.public_booking import PublicBankPaymentOut, PublicBookingManageOut, PublicBookingRescheduleIn, PublicSlotsOut, PublicTelegramLinkOut
 
 router = APIRouter()
 
@@ -102,6 +102,28 @@ def get_managed_booking(
 ):
     token, visit = _resolve(db, x_booking_token, locale)
     return _summary(token, visit)
+
+
+@router.get("/reschedule-slots", response_model=PublicSlotsOut,
+            summary="Free starts this booking can move to (XT-1199), by salon-local day, two weeks at most")
+@limiter.limit(PUBLIC_BOOKING_MANAGE_LIMIT)
+def get_reschedule_slots(
+    request: Request,
+    date_from: date = Query(...),
+    date_to: Optional[date] = Query(None),
+    x_booking_token: Optional[str] = Header(None, alias="X-Booking-Token"),
+    db: Session = Depends(deps.get_db),
+    locale: str = Depends(deps.get_locale),
+):
+    from app.api.core import reschedule_slots
+    last = reschedule_slots.valid_range(date_from, date_to)
+    if last is None:
+        raise HTTPException(status_code=422, detail=_("public_invalid_date_range", locale))
+    _token, visit = _resolve(db, x_booking_token, locale, action="reschedule")
+    if booking_manage_policy.reschedule_block_reason(
+            visit, window_hours=visit.business.cancel_window_hours if visit.business else None):
+        return PublicSlotsOut(timezone=visit.business.timezone, days=[])
+    return reschedule_slots.free_starts(db, visit.business, visit, date_from, last)
 
 
 @router.post(

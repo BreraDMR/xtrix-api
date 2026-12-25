@@ -13,8 +13,10 @@ def starts(body):
             for day in body['days'] for slot in day['slots']]
 
 
-def test_the_visitor_sees_free_starts_without_the_booked_ones(client, db, world):
+def test_the_visitor_sees_free_starts_without_the_booked_ones(client, db, world, monkeypatch):
+    from app.api.v1.endpoints import visitor_history
     w = world
+    monkeypatch.setattr(visitor_history, 'utcnow', lambda: w['clock'][0])
     day = w['new_start'].date()
     taken = datetime.combine(day, datetime.min.time()) + timedelta(hours=15)
     db.add(Visit(business_id=w['business'], client_id=w['other_client'], specialist_id=w['staff'],
