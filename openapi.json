@@ -21564,6 +21564,11 @@
             "title": "Business Type",
             "type": "string"
           },
+          "cancel_window_hours": {
+            "default": 24,
+            "title": "Cancel Window Hours",
+            "type": "integer"
+          },
           "currency": {
             "title": "Currency",
             "type": "string"
