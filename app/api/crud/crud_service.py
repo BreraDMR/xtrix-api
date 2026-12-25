@@ -11,7 +11,7 @@ def create_service(db: Session, service_in: ServiceCreate, business_id: Optional
     service_data = service_in.model_dump()
     logger.info(f"create_service: service_data={service_data}, business_id={business_id}")
     from sqlalchemy import inspect
-    inspector = inspect(db.bind)
+    inspector = inspect(db.connection())
     has_business_id_column = False
     has_category_column = False
     try:

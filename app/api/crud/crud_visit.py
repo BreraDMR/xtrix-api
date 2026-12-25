@@ -440,7 +440,7 @@ def get_visit(
     query = query.filter(Visit.id == visit_id)
     if business_id:
         from sqlalchemy import inspect
-        inspector = inspect(db.bind)
+        inspector = inspect(db.connection())
         has_business_id_column = False
         try:
             columns = [col['name'] for col in inspector.get_columns('visits')]
@@ -543,7 +543,7 @@ def list_visits(
     if date_to is not None:
         range_sql += " AND date_start < :date_to" if calendar_overlap else " AND date_start <= :date_to"
         range_params['date_to'] = date_to
-    inspector = inspect(db.bind)
+    inspector = inspect(db.connection())
     has_business_id_column = False
     try:
         columns = [col['name'] for col in inspector.get_columns('visits')]
