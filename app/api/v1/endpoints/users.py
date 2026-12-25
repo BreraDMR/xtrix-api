@@ -7,7 +7,7 @@ from app.api.core.logger import get_logger, mask_email, mask_phone
 from app.api.core.security import (
     verify_refresh_token, create_access_token, create_refresh_token, get_password_hash, verify_password,
 )
-from app.api.core import login_devices, login_guard, notification_worker, password_reset_email
+from app.api.core import legal_terms, login_devices, login_guard, notification_worker, password_reset_email
 from app.api.core.pagination import MAX_PAGE, PaginationParams, PaginatedResponse
 from fastapi.responses import JSONResponse
 from app.api.core.login_guard import LoginThrottled
@@ -57,7 +57,11 @@ def create_user(
         if crud_user.get_by_phone_or_email(db, phone=None, email=user.email):
             logger.warning(f"User creation failed: email {mask_email(user.email)} already exists")
             raise HTTPException(status_code=400, detail=_("email_exists", locale))
+    accepted = legal_terms.check(user.accepted_legal_versions, legal_terms.CRM)
     result = crud_user.create_user(db, user)
+    if accepted:
+        legal_terms.record(db, accepted, user_id=result.id)
+        db.commit()
     logger.info(f"User created successfully: id={result.id}")
     return result.model_dump() if hasattr(result, 'model_dump') else result
 @router.post(

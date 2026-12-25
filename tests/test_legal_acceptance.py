@@ -44,7 +44,8 @@ def test_nothing_is_asked_or_kept_until_the_texts_are_published(client, db, monk
 def test_crm_sign_up_must_accept_the_current_terms_and_dpa(client, db, published):
     assert client.get("/public/legal").json() == {**CRM, "visitor_terms": "2027-01-16"}
     missing = client.post("/users/", json=OWNER)
-    assert missing.status_code == 422 and missing.json()["detail"]["code"] == "legal_acceptance_required"
+    assert missing.status_code == 422, missing.text
+    assert missing.json()["error"]["detail"] == {"code": "legal_acceptance_required", "versions": CRM}
     old = client.post("/users/", json={**OWNER, "accepted_legal_versions": {**CRM, "dpa": "2026-12-01"}})
     assert old.status_code == 422
     assert db.query(User).filter_by(email=OWNER["email"]).count() == 0

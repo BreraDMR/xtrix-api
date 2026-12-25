@@ -63,7 +63,8 @@ def _require_live(claims, proof=None):
 
 
 def login(db: Session, raw_nonce: str, origin: str,
-          verified_claims: visitor_google_credentials.VerifiedGoogleClaims, *, app: bool = False) -> CompletedGoogleLogin:
+          verified_claims: visitor_google_credentials.VerifiedGoogleClaims, *, app: bool = False,
+          accepted_legal_versions: dict[str, str] | None = None) -> CompletedGoogleLogin:
     """Flush authentication only. Call with a clean request transaction.
 
     Verify Google's signature before entering this service. Never send its returned
@@ -96,6 +97,8 @@ def login(db: Session, raw_nonce: str, origin: str,
             raise InvalidGoogleLogin("Google login is not available")
         if db.query(VisitorAccount.id).filter(VisitorAccount.email_canonical == claims.email).scalar() is not None:
             raise GoogleEmailCollision("Explicit Google linking is required")
+        from app.api.core import legal_terms
+        accepted = legal_terms.check(accepted_legal_versions, legal_terms.VISITOR)  # only a new account is asked
         try:
             # No account is locked or adopted by email. Only our NEW row is written.
             account = VisitorAccount(email_canonical=claims.email,
@@ -104,6 +107,7 @@ def login(db: Session, raw_nonce: str, origin: str,
             db.flush([account])
             db.add(VisitorGoogleIdentity(issuer=claims.issuer, subject=claims.subject,
                                          account_id=account.id))
+            legal_terms.record(db, accepted, visitor_account_id=account.id)
             db.flush()
         except IntegrityError as exc:
             constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)

@@ -161,8 +161,11 @@ def login(db: Session, request: Request, body: GoogleLoginIn) -> LoginResponse:
                 if db.query(GoogleIdentity).filter_by(user_id=user.id).first():
                     _fail("google_identity_already_linked", 409)
             else:
+                from app.api.core import legal_terms
+                accepted = legal_terms.check(body.accepted_legal_versions, legal_terms.CRM)
                 user = _create_user(db, claims, email, body.role,
                                     body.specialist_type.value if body.specialist_type else None)
+                legal_terms.record(db, accepted, user_id=user.id)
         if user.deleted_at is not None or user.moderation_status != "approved":
             _fail("google_invalid_credential")
         if user.is_locked and (user.locked_until is None or user.locked_until > utcnow()):

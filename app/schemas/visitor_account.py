@@ -1,4 +1,6 @@
 """The visitor can read only their own account's public security state."""
+from typing import Optional
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, TypeAdapter, field_validator
 
 from app.db.models.visitor_account import canonical_visitor_email
@@ -37,6 +39,8 @@ class VisitorRegistrationIn(InputModel):
 
     token: SecretStr = Field(min_length=1, max_length=128, repr=False)
     new_password: SecretStr = Field(min_length=1, max_length=128, repr=False)
+    accepted_legal_versions: Optional[dict[str, str]] = Field(
+        None, description="Versions of the published legal texts accepted (GET /public/legal)")
 
 
 class VisitorPasswordResetIn(VisitorRegistrationIn):
@@ -62,14 +66,19 @@ class VisitorGoogleNonceIn(InputModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class VisitorGoogleLoginIn(InputModel):
+class VisitorGoogleCredentialIn(InputModel):
     model_config = ConfigDict(extra="forbid")
 
     credential: SecretStr = Field(min_length=1, max_length=16384, repr=False)
     nonce: SecretStr = Field(min_length=1, max_length=128, repr=False)
 
 
-class VisitorGoogleLinkIn(VisitorGoogleLoginIn):
+class VisitorGoogleLoginIn(VisitorGoogleCredentialIn):
+    accepted_legal_versions: Optional[dict[str, str]] = Field(
+        None, description="Versions of the published legal texts accepted; used only when signing up")
+
+
+class VisitorGoogleLinkIn(VisitorGoogleCredentialIn):
     pass
 
 
