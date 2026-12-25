@@ -36,13 +36,15 @@ def _accepted(db, **subject):
 
 def test_nothing_is_asked_or_kept_until_the_texts_are_published(client, db, monkeypatch):
     monkeypatch.setattr(settings, "pilot_mode_enabled", False)
-    assert client.get("/public/legal").json() == {"terms": None, "dpa": None, "visitor_terms": None}
+    assert client.get("/public/legal").json() == {"terms": None, "dpa": None, "visitor_terms": None,
+                                                  "urls": {"terms": None, "dpa": None, "visitor_terms": None}}
     assert client.post("/users/", json=OWNER).status_code == 200
     assert db.query(LegalAcceptance).count() == 0
 
 
 def test_crm_sign_up_must_accept_the_current_terms_and_dpa(client, db, published):
-    assert client.get("/public/legal").json() == {**CRM, "visitor_terms": "2027-01-16"}
+    assert client.get("/public/legal").json() == {**CRM, "visitor_terms": "2027-01-16",
+                                                  "urls": {"terms": None, "dpa": None, "visitor_terms": None}}
     missing = client.post("/users/", json=OWNER)
     assert missing.status_code == 422, missing.text
     assert missing.json()["error"]["detail"] == {"code": "legal_acceptance_required", "versions": CRM}

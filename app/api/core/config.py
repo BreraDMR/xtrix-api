@@ -61,6 +61,10 @@ class Settings(BaseSettings):
     legal_terms_version: str = Field("", description="Terms of use (VOP) for salons and specialists")
     legal_dpa_version: str = Field("", description="Data processing agreement, accepted with the terms")
     legal_visitor_terms_version: str = Field("", description="Terms of the visitor account")
+    # XT-1195: the pages of those texts the sign-up checkbox links to; offered only with a published version
+    legal_terms_url: str = Field("", description="Page of the terms of use")
+    legal_dpa_url: str = Field("", description="Page of the data processing agreement")
+    legal_visitor_terms_url: str = Field("", description="Page of the visitor account terms")
     # LEGAL-06 (XT-648): days to keep, then erase for good; 0 = keep (the default until the periods are agreed)
     retention_outbox_days: int = Field(0, ge=0, description="Delivered or given-up outbox rows")
     retention_audit_days: int = Field(0, ge=0, description="Security journal (audit_logs)")
