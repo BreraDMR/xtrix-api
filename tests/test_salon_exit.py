@@ -12,9 +12,10 @@ from datetime import timedelta
 
 import pytest
 
-from app.api.core import salon_exit
+from app.api.core import salon_exit, subscription_cancel_mail
 from app.api.core.clock import utcnow
 from app.db.models.business import Business
+from app.db.models.notification_outbox import NotificationOutbox
 from app.db.models.subscription import Subscription
 from app.db.models.subscription_plan import SubscriptionPlan
 from app.db.models.user import User
@@ -106,6 +107,25 @@ def test_the_plan_ends_with_the_paid_period(client, world, db):
     assert r.status_code == 200, r.text
     db.refresh(sub)
     assert (sub.status, sub.cancel_at_period_end) == ("pending_cancellation", True)
+
+
+def test_closing_the_salon_sends_the_no_more_charges_letter(client, world, db):
+    a, _ = world
+    owner = a["owner"]
+    plan = SubscriptionPlan(code="exit_letter_plan", name="Synthetic", period_days=30, price=200)
+    db.add(plan)
+    db.flush()
+    sub = Subscription(user_id=owner.id, plan_id=plan.id, status="active", provider="bank_transfer",
+                       current_period_end=utcnow() + timedelta(days=20))
+    db.add(sub)
+    db.commit()
+    r = client.post("/businesses/me/deletion", json={"confirm_name": "Exa Salon"}, headers=a["headers"])
+    assert r.status_code == 200, r.text
+    # asking twice must not queue a second letter
+    client.post("/businesses/me/deletion", json={"confirm_name": "Exa Salon"}, headers=a["headers"])
+    letters = db.query(NotificationOutbox).filter(NotificationOutbox.kind == subscription_cancel_mail.KIND,
+                                                  NotificationOutbox.user_id == owner.id).all()
+    assert [row.recipient for row in letters] == [owner.email]
 
 
 def test_the_job_closes_the_salon_when_the_date_comes(client, world, db):
