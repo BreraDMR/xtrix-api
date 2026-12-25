@@ -111,6 +111,13 @@ def _db():
             " new TEXT)"
         )
         conn.execute("CREATE INDEX IF NOT EXISTS events_task ON events (task_id, id)")
+        # "this card waits for that one", many to many
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS links ("
+            " task_id INTEGER NOT NULL REFERENCES tasks(id),"
+            " waits_for_id INTEGER NOT NULL REFERENCES tasks(id),"
+            " PRIMARY KEY (task_id, waits_for_id))"
+        )
         # the file on prod is older than these two
         known = {column["name"] for column in conn.execute("PRAGMA table_info(tasks)")}
         for name, kind in (("priority", "TEXT NOT NULL DEFAULT 'medium'"), ("created_by", "TEXT")):
@@ -147,6 +154,8 @@ class BoardTask(BaseModel):
     # empty on the cards that came with the first upload
     created_by: Optional[Author]
     comments_count: int = 0
+    # numbers (XT-...) of the cards this one waits for, finished ones too: the web looks at their column
+    waits_for: list[int] = []
 
 
 class BoardTaskList(BaseModel):
@@ -161,6 +170,7 @@ class BoardTaskCreate(BaseModel):
     status: Status = "todo"
     topic: Optional[Topic] = None
     priority: Priority = "medium"
+    waits_for: list[int] = Field(default_factory=list, max_length=50)
 
     @field_validator("title")
     @classmethod
@@ -180,6 +190,8 @@ class BoardTaskUpdate(BaseModel):
     # null takes the topic off
     topic: Optional[Topic] = None
     priority: Optional[Priority] = None
+    # the whole new list of card numbers; left out means no change
+    waits_for: Optional[list[int]] = Field(None, max_length=50)
     # index inside the (new) column; past the end means last
     position: Optional[int] = Field(None, ge=0)
 
@@ -211,7 +223,8 @@ class BoardEvent(BaseModel):
     id: int
     author: Author
     created_at: dt.datetime
-    field: Literal["created", "title", "details", "assignee", "date", "topic", "priority", "status"]
+    field: Literal["created", "title", "details", "assignee", "date", "topic", "priority", "status",
+                   "waits_for"]
     old: Optional[str]
     new: Optional[str]
 
@@ -252,12 +265,18 @@ def _board_user(credentials: Optional[HTTPAuthorizationCredentials] = Depends(_b
 
 
 _SELECT_TASKS = ("SELECT tasks.*, (SELECT COUNT(*) FROM comments WHERE comments.task_id = tasks.id)"
-                 " AS comments_count FROM tasks")
+                 " AS comments_count,"
+                 " (SELECT GROUP_CONCAT(other.number) FROM links JOIN tasks AS other ON other.id = links.waits_for_id"
+                 " WHERE links.task_id = tasks.id) AS waits_for FROM tasks")
 
 
 def _row(row: sqlite3.Row) -> BoardTask:
     # no topic is an empty string in the file, the column was NOT NULL from the start
-    return BoardTask(**{**dict(row), "topic": row["topic"] or None})
+    return BoardTask(**{**dict(row), "topic": row["topic"] or None, "waits_for": _numbers(row)})
+
+
+def _numbers(row: sqlite3.Row) -> list[int]:
+    return sorted(int(n) for n in (row["waits_for"] or "").split(",") if n)
 
 
 def _log(conn: sqlite3.Connection, task_id: int, author: str, field: str, old=None, new=None) -> None:
@@ -279,6 +298,33 @@ def _task(conn: sqlite3.Connection, task_id: int) -> sqlite3.Row:
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found")
     return row
+
+
+def _set_links(conn: sqlite3.Connection, task: sqlite3.Row, numbers: list[int], user: str) -> None:
+    old, new = _numbers(task), sorted(set(numbers))
+    if old == new:
+        return
+    # one writer at a time, or two people could close a circle from both ends
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    ids = {}
+    for number in new:
+        found = conn.execute("SELECT id FROM tasks WHERE number = ?", (number,)).fetchone()
+        if found is None:
+            raise HTTPException(status.HTTP_409_CONFLICT, f"There is no card XT-{number}")
+        ids[number] = found["id"]
+    for number, other in ids.items():
+        # finished cards count too: they may be taken back
+        circle = conn.execute(
+            "WITH RECURSIVE chain(id) AS (SELECT ? UNION SELECT links.waits_for_id FROM links JOIN chain"
+            " ON links.task_id = chain.id) SELECT 1 FROM chain WHERE id = ?", (other, task["id"])).fetchone()
+        if circle:
+            raise HTTPException(status.HTTP_409_CONFLICT, f"XT-{number} already waits for XT-{task['number']}")
+    conn.execute("DELETE FROM links WHERE task_id = ?", (task["id"],))
+    conn.executemany("INSERT INTO links (task_id, waits_for_id) VALUES (?, ?)",
+                     [(task["id"], other) for other in ids.values()])
+    told = [", ".join(f"XT-{n}" for n in side) or None for side in (old, new)]
+    _log(conn, task["id"], user, "waits_for", *told)
 
 
 def _renumber(conn: sqlite3.Connection, ids: list[int]) -> None:
@@ -332,6 +378,7 @@ def board_add_task(body: BoardTaskCreate, user: str = Depends(_board_user)):
              body.topic or "", body.priority, user),
         )
         _log(conn, cursor.lastrowid, user, "created")
+        _set_links(conn, _task(conn, cursor.lastrowid), body.waits_for, user)
         row = _task(conn, cursor.lastrowid)
     return _row(row)
 
@@ -359,6 +406,8 @@ def board_update_task(task_id: int, body: BoardTaskUpdate, user: str = Depends(_
             # only the fact for the text: a password pasted by mistake must not live on in the log
             told = (None, None) if field == "details" else (current[field] or None, value or None)
             _log(conn, task_id, user, field, *told)
+        if changes.get("waits_for") is not None:
+            _set_links(conn, current, changes["waits_for"], user)
         if target != current["status"] or changes.get("position") is not None:
             old_column = _column_ids(conn, current["status"], task_id)
             new_column = old_column if target == current["status"] else _column_ids(conn, target, task_id)

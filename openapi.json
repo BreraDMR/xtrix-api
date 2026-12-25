@@ -1513,7 +1513,8 @@
               "date",
               "topic",
               "priority",
-              "status"
+              "status",
+              "waits_for"
             ],
             "title": "Field",
             "type": "string"
@@ -1750,6 +1751,14 @@
               }
             ],
             "title": "Topic"
+          },
+          "waits_for": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Waits For",
+            "type": "array"
           }
         },
         "required": [
@@ -1854,6 +1863,14 @@
               }
             ],
             "title": "Topic"
+          },
+          "waits_for": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 50,
+            "title": "Waits For",
+            "type": "array"
           }
         },
         "required": [
@@ -2001,6 +2018,21 @@
               }
             ],
             "title": "Topic"
+          },
+          "waits_for": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waits For"
           }
         },
         "title": "BoardTaskUpdate",
