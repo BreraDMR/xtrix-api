@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.api.core import delivery_alerts, expo_receipts, finance_tasks, import_service, notification_jobs, notification_tasks, subscription_tasks  # noqa: E402
-from app.api.core import auto_export, morning_digest, released_slot_queue, salon_exit, visitor_proof_mail  # noqa: E402
+from app.api.core import auto_export, morning_digest, released_slot_queue, retention, salon_exit, visitor_proof_mail  # noqa: E402
 from app.api.core import channel_chain, google_calendar, salon_webhooks, subscription_prices  # noqa: E402
 from app.api.core.clock import utcnow  # noqa: E402
 from app.api.core.logger import logger  # noqa: E402
@@ -74,6 +74,8 @@ DAILY = {
     "finance_archive": finance_tasks.check_and_run_monthly_archive,
     # salons whose owner asked to close them 90 days ago go to the archive, nothing is erased (R12)
     "salon_deletion": salon_exit.run_scheduled,
+    # LEGAL-06: erases nothing while every RETENTION_*_DAYS is 0
+    "retention": retention.run_scheduled,
 }
 JOBS = {**FREQUENT, **DAILY}
 
