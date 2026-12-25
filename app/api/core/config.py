@@ -65,6 +65,8 @@ class Settings(BaseSettings):
     legal_terms_url: str = Field("", description="Page of the terms of use")
     legal_dpa_url: str = Field("", description="Page of the data processing agreement")
     legal_visitor_terms_url: str = Field("", description="Page of the visitor account terms")
+    # XT-1208: «Write to us» in the CRM help panel e-mails here; empty = the form is off
+    support_email: str = Field("", description="Support address for messages from the help panel")
     # LEGAL-06 (XT-648): days to keep, then erase for good; 0 = keep (the default until the periods are agreed)
     retention_outbox_days: int = Field(0, ge=0, description="Delivered or given-up outbox rows")
     retention_audit_days: int = Field(0, ge=0, description="Security journal (audit_logs)")
