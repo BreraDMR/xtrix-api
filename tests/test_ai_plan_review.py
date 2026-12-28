@@ -123,14 +123,57 @@ def test_the_prompt_does_not_book_through_a_free_slot_when_only_the_time_is_miss
 
 # --- find_client that can't work as asked (dialog evals 13.11) ---
 
-def test_find_client_nobody_matches_becomes_a_question(db, ab):
+def test_booking_somebody_who_is_not_in_the_list_makes_a_new_card(db, ab):
+    # XT-1226: the person confirms the plan anyway, so there is no point in asking first
     _, b = ab
     plan = plan_for(db, b, {"action": "find_client", "ref": "c", "name": "Zinaida Pupkina"},
                     {"action": "create_visit", "client_ref": "c", "start": "2026-10-20T10:00:00+02:00"},
                     summary="I'll book Zinaida Pupkina", locale="ru")
+    assert [x.action for x in plan.actions] == ["create_client", "create_visit"]
+    card, visit = plan.actions
+    assert card.full_name == "Zinaida Pupkina" and card.contact_phone is None
+    assert visit.client_ref == card.ref
+    assert plan.questions == []
+    assert "Zinaida Pupkina" in plan.summary and "новая карточка" in plan.summary
+    assert plan.summary.endswith("I'll book Zinaida Pupkina")
+
+
+def test_no_new_card_when_the_booking_itself_cannot_stay(db, ab):
+    _, b = ab
+    plan = plan_for(db, b, {"action": "find_client", "ref": "c", "name": "Zinaida Pupkina"},
+                    {"action": "create_visit", "client_ref": "c", "start": "2026-10-18T10:00:00+02:00"})
     assert plan.actions == []
-    assert plan.questions and "Zinaida Pupkina" in plan.questions[0]
-    assert "I'll book" not in plan.summary
+    assert len(plan.questions) == 1 and "Zinaida" not in plan.questions[0]
+
+
+def test_a_new_card_is_not_made_for_a_name_close_to_an_existing_one(db, ab, monkeypatch):
+    from app.ai import client_search
+
+    _, b = ab
+    # whatever the search misses, the similarity check still stands between us and a duplicate
+    monkeypatch.setattr(client_search, "find_clients", lambda *args, **kwargs: [])
+    plan = plan_for(db, b, {"action": "find_client", "ref": "c", "name": "Beta Klientková"},
+                    {"action": "create_visit", "client_ref": "c", "start": "2026-10-20T10:00:00+02:00"})
+    assert plan.actions == []
+    assert b["client"]["full_name"] in plan.questions[0]
+
+
+@pytest.mark.parametrize("actions", [
+    # only looking somebody up
+    [{"action": "find_client", "ref": "c", "name": "Zinaida Pupkina"}],
+    # writing to somebody: there is nobody to write to
+    [{"action": "find_client", "ref": "c", "name": "Zinaida Pupkina"},
+     {"action": "send_message", "client_ref": "c", "text": "Hello"}],
+    # a phone alone is not a name for a card
+    [{"action": "find_client", "ref": "c", "phone": "+420777000999"},
+     {"action": "create_visit", "client_ref": "c", "start": "2026-10-20T10:00:00+02:00"}],
+])
+def test_find_client_nobody_matches_becomes_a_question(db, ab, actions):
+    _, b = ab
+    plan = plan_for(db, b, *actions, summary="I'll do it", locale="ru")
+    assert plan.actions == []
+    assert plan.questions and "не нашлось" in plan.questions[0]
+    assert "I'll do it" not in plan.summary
 
 
 def test_find_client_with_several_matches_asks_which_one(db, ab, client):

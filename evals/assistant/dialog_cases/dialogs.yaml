@@ -325,6 +325,26 @@ dialogs:
   confirm: true
   expect: {created: [{client: "new:Sarah", service: manicure, day: 1, time: "13:00"}]}
 
+# --- not in the list = a new card by default, and nothing said is asked again (XT-1226) ---
+- id: ru-unknown-client
+  locale: ru
+  tags: [new-client, unknown-client]
+  turns: ["сделай запись на завтра на мужсккую стрижку", "дима, васильев, на 13"]
+  confirm: true
+  expect: {created: [{client: "new:васильев", service: mens_haircut, day: 1, time: "13:00"}]}
+- id: ru-unknown-client-no-phone
+  locale: ru
+  tags: [new-client, unknown-client]
+  turns: ["сделай запись на завтра на мужскую стрижку", "новый клиент, Дима Васильев, телефона нет", "в 13"]
+  confirm: true
+  expect: {created: [{client: "new:васильев", service: mens_haircut, day: 1, time: "13:00"}]}
+- id: cz-unknown-client
+  locale: cz
+  tags: [new-client, unknown-client]
+  turns: ["Objednej Zdeňku Pokornou na manikúru zítra ve 13"]
+  confirm: true
+  expect: {created: [{client: "new:Zdeňk", service: manicure, day: 1, time: "13:00"}]}
+
 # --- written the way people really type ---
 - id: ru-sloppy
   locale: ru
