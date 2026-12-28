@@ -57,7 +57,8 @@ OFFSET_KEY_MARK = ":h"
 
 
 def reminder_base_key(event_key: str) -> str:
-    return event_key.partition(PUSH_KEY_MARK)[0].removesuffix(TELEGRAM_KEY_SUFFIX).partition(OFFSET_KEY_MARK)[0]
+    return (event_key.partition(PUSH_KEY_MARK)[0].partition(CHAIN_KEY_MARK)[0].removesuffix(TELEGRAM_KEY_SUFFIX)
+            .partition(OFFSET_KEY_MARK)[0])
 
 
 def reminder_slots(db: Session, business: Business, visit: Visit) -> list[tuple[str, Optional[datetime]]]:
