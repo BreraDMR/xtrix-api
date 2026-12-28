@@ -112,7 +112,7 @@ def test_an_unknown_kind_or_route_is_refused(client, live, salon, routes):
 
 def test_whatsapp_needs_the_salons_account_but_a_saved_choice_can_be_sent_back(client, db, live, salon):
     r = client.put(URL, json={"routes": {"booking_reminder": "whatsapp"}}, headers=salon["headers"])
-    assert r.status_code == 409 and r.json()["detail"]["code"] == "channel_chain_account_missing"
+    assert r.status_code == 409 and r.json()["error"]["detail"]["code"] == "channel_chain_account_missing"
     _account(client, db, salon, WHATSAPP)
     _put(client, salon, booking_reminder="whatsapp")
     db.query(BusinessChannelAccount).delete()
