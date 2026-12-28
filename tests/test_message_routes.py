@@ -251,6 +251,31 @@ def test_a_reminder_queued_long_ago_still_falls_back(client, db, live, salon):
     assert "sms" in _rows(db, visit, "booking_reminder")
 
 
+def test_the_sweep_leaves_a_reminder_on_its_way_alone(client, db, live, salon):
+    """The sweep runs every few minutes: it must not take back a retry or the SMS that follows a failed e-mail."""
+    _account(client, db, salon, SMS)
+    visit = _visit(client, db, salon, email="jana@seznam.cz")
+    due = _reminder_time(db, visit)
+    email = _rows(db, visit, "booking_reminder")["email"]
+    email.attempts, email.scheduled_at, email.last_error = 1, due + timedelta(minutes=5), "smtp_error"
+    db.commit()
+    notification_scheduler.sync_reminders(db, now=due)
+    notification_events.ensure_reminder(db, db.get(Business, salon["business_id"]), db.get(Visit, visit.id), now=due)
+    db.commit()
+    assert _rows(db, visit, "booking_reminder")["email"].status == "pending"
+    _fail(db, _rows(db, visit, "booking_reminder")["email"])
+    assert _advance(db, due) == 1
+    notification_events.ensure_reminder(db, db.get(Business, salon["business_id"]), db.get(Visit, visit.id), now=due)
+    db.commit()
+    assert _rows(db, visit, "booking_reminder")["sms"].status == "pending"
+    # a moved visit still takes everything back
+    db.get(Visit, visit.id).status = "cancelled"
+    db.commit()
+    notification_events.ensure_reminder(db, db.get(Business, salon["business_id"]), db.get(Visit, visit.id), now=due)
+    db.commit()
+    assert "sms" not in _rows(db, visit, "booking_reminder")
+
+
 def test_saving_a_route_moves_the_waiting_reminders(client, db, live, salon):
     _account(client, db, salon, SMS)
     visit = _visit(client, db, salon, email="jana@seznam.cz")

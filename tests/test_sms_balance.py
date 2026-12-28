@@ -161,6 +161,19 @@ def test_parts_of_a_message_that_was_dropped_come_back(client, db, platform, sal
     assert _left(db, salon) == 10
 
 
+def test_a_number_without_a_country_code_never_leaves(client, db, live, platform, salon):
+    # 777 555 444 read as an international number is a stranger in Kazakhstan
+    _give(db, salon)
+    visit = _visit(client, db, salon)
+    _sms(db, visit).recipient = "777555444"
+    db.commit()
+    sent = len(live)
+    _deliver(db)
+    row = _sms(db, visit)
+    assert (row.status, row.last_error) == ("skipped", "sms_number_not_international")
+    assert len(live) == sent and _ledger(db) == []
+
+
 def test_an_empty_balance_hands_the_message_to_the_email(client, db, live, platform, salon):
     _give(db, salon, 1)
     first = _visit(client, db, salon, email="jana@seznam.cz")
