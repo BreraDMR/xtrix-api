@@ -174,6 +174,19 @@ def test_a_number_without_a_country_code_never_leaves(client, db, live, platform
     assert len(live) == sent and _ledger(db) == []
 
 
+def test_a_foreign_number_is_not_sent_at_the_czech_price(client, db, live, platform, salon):
+    # a German SMS costs us more than the salon paid for it, so such a client keeps the free channels
+    _give(db, salon)
+    visit = _visit(client, db, salon)
+    _sms(db, visit).recipient = "+4915112345678"
+    db.commit()
+    sent = len(live)
+    _deliver(db)
+    row = _sms(db, visit)
+    assert (row.status, row.last_error) == ("skipped", "sms_country_not_served")
+    assert len(live) == sent and _ledger(db) == []
+
+
 def test_an_empty_balance_hands_the_message_to_the_email(client, db, live, platform, salon):
     _give(db, salon, 1)
     first = _visit(client, db, salon, email="jana@seznam.cz")
