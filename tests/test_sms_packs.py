@@ -297,7 +297,7 @@ def test_the_owner_is_warned_at_a_fifth_and_at_zero_once_a_top_up(client, db, sh
     sms_alerts.run(db)
     sms_alerts.run(db)
     [(to, subject, body)] = mails
-    assert to == shop["owner"].email and "200" in body and "Linie" in body and "/app/subscription" in body
+    assert to == shop["owner"].email and "200" in body and "Linie" in body and "/app/subscription?tab=messaging" in body
     _set(db, shop, 0)
     sms_alerts.run(db)
     sms_alerts.run(db)
