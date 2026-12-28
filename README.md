@@ -190,6 +190,8 @@ The owner picks a route for each client message with `PUT /businesses/me/message
 
 SMS leave through the salon's own verified account or, without one, through the platform's BulkGate application (`BULKGATE_APPLICATION_ID`, `BULKGATE_APPLICATION_TOKEN`, `BULKGATE_SENDER`), paid from the salon's prepaid parts. Parts are taken before the send and given back when the message did not leave or came back undelivered; every change is a row of the append-only `sms_ledger`. For the refunds of undelivered messages paste the address printed by `python scripts/bulkgate_report_url.py` into BulkGate as the application's delivery report URL. `python scripts/grant_sms.py <business id> <parts> <note>` shows what a manual grant would do, `--apply` does it.
 
+Parts come from packs bought once through Stripe Checkout (`GET /businesses/me/sms`, `POST /businesses/me/sms/checkout`; the prices are in `app/api/core/sms_packs.py`), credited by the signed webhook only: the Stripe endpoint needs `checkout.session.completed` and `checkout.session.async_payment_succeeded`. The first paid CRM invoice brings 50 parts. The `sms_balance` job warns the owner at a fifth of the last top-up's level and at zero, once per top-up.
+
 Nothing is sent by SMS or WhatsApp until `CHANNEL_CHAIN_DELIVERY_ENABLED` is on; in the pilot SMS also need `PILOT_SMS_DELIVERY_ENABLED`, and WhatsApp stays closed.
 
 ### Old visits without a currency
