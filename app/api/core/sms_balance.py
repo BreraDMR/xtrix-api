@@ -24,6 +24,8 @@ from app.db.models.notification_outbox import NotificationOutbox
 from app.db.models.sms_balance import SmsBalance, SmsLedger
 
 PROVIDER = "platform_bulkgate"
+# the packs are priced for Czech numbers; abroad one part can cost us more than the salon paid for it
+SERVED_PREFIXES = ("+420",)
 # longer than the worker's lease: past it a finished row is really finished
 SETTLE_AFTER = timedelta(minutes=10)
 SETTLE_WINDOW = timedelta(days=7)
@@ -124,6 +126,8 @@ class PlatformSms:
         if not message.recipient.startswith("+"):
             # old cards keep local numbers; read as an international one it is a stranger's phone abroad
             return DeliveryResult("skipped", self.name, error="sms_number_not_international")
+        if not message.recipient.startswith(SERVED_PREFIXES):
+            return DeliveryResult("skipped", self.name, error="sms_country_not_served")
         if reserve(self._db, self._business_id, self._outbox_id, billed_parts(message.text)) is None:
             return DeliveryResult("skipped", self.name, error="sms_balance_empty")
         config = BulkGateConfig(settings.bulkgate_application_id, settings.bulkgate_application_token.get_secret_value(),
