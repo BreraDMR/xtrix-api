@@ -16,7 +16,7 @@ from limits.storage import storage_from_string
 from limits.strategies import MovingWindowRateLimiter
 
 from app.api.core.config import settings
-from app.api.middleware.rate_limit import _STORAGE_URI
+from app.api.middleware.rate_limit import _STORAGE_URI, rate_key
 
 _strategy = MovingWindowRateLimiter(storage_from_string(_STORAGE_URI))
 _NS = "login-fail"
@@ -43,6 +43,7 @@ def _wait(item, *ids) -> int:
 
 def check(user_id: int, ip: str) -> None:
     """Raise LoginThrottled if this address may not try this account right now."""
+    ip = rate_key(ip)  # IPv6 by its /64
     pair, account = _pair_limit(), _account_limit()
     uid = str(user_id)
     if not _strategy.test(pair, _NS, uid, ip):
@@ -54,10 +55,12 @@ def check(user_id: int, ip: str) -> None:
 
 
 def failed(user_id: int, ip: str) -> None:
+    ip = rate_key(ip)
     uid = str(user_id)
     _strategy.hit(_pair_limit(), _NS, uid, ip)
     _strategy.hit(_account_limit(), _NS, uid)
 
 
 def succeeded(user_id: int, ip: str) -> None:
+    ip = rate_key(ip)
     _strategy.clear(_pair_limit(), _NS, str(user_id), ip)
