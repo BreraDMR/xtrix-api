@@ -59,9 +59,12 @@ def plain_latin(text: str) -> str:
     return text
 
 
-def sms_parts(text: str) -> tuple[str, int]:
-    """("gsm7" or "unicode", parts) as the networks bill them: 160/153 places, or 70/67 UTF-16 units."""
-    if is_gsm7(text):
+def sms_parts(text: str, unicode: bool = False) -> tuple[str, int]:
+    """("gsm7" or "unicode", parts) as the networks bill them: 160/153 places, or 70/67 UTF-16 units.
+
+    `unicode` - the text is sent as Unicode even though it would fit the 7-bit alphabet.
+    """
+    if not unicode and is_gsm7(text):
         size = sum(2 if char in GSM_EXTENDED else 1 for char in text)
         single, multi, encoding = 160, 153, "gsm7"
     else:

@@ -203,7 +203,7 @@ def transport_of(row: BusinessChannelAccount, business_name: str) -> Notificatio
 
 def _business_transport(db: Session, business_id: int) -> NotificationTransport | None:
     """C11: the salon's bot answering for the owner's account, once the owner accepted the connection."""
-    if settings.pilot_mode_enabled:
+    if not settings.channel_open("tg_business"):
         return None
     from app.api.core import salon_telegram
     row = salon_telegram.working_bot(db, business_id)
@@ -224,8 +224,8 @@ def salon_transport(db: Session, business_id: int, channel: str) -> Notification
         return _business_transport(db, business_id)
     if channel not in SALON_SENT_CHANNELS:
         return None
-    # the pilot sends no SMS or WhatsApp at all, whoever's keys they would use
-    if settings.pilot_mode_enabled and channel != "email":
+    # what the pilot closes stays closed whoever's keys it would use
+    if not settings.channel_open(channel):
         return None
     row = db.execute(select(BusinessChannelAccount).where(
         BusinessChannelAccount.business_id == business_id, BusinessChannelAccount.channel == channel,

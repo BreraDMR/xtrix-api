@@ -98,7 +98,7 @@ def _check_bot(row: BusinessChannelAccount) -> DeliveryResult:
     # capture and the pilot switch-off: no call to Telegram at all
     if platform.name == "capture":
         return DeliveryResult("captured", platform.name)
-    if platform.name != "live" or settings.pilot_mode_enabled:
+    if platform.name != "live" or not settings.channel_open("telegram"):
         return DeliveryResult("skipped", platform.name, error="pilot_delivery_disabled")
     return salon_telegram.verify(row)
 
@@ -107,7 +107,7 @@ def _check_instagram(row: BusinessChannelAccount) -> DeliveryResult:
     platform = get_notification_transport()
     if platform.name == "capture":
         return DeliveryResult("captured", platform.name)
-    if platform.name != "live" or settings.pilot_mode_enabled:
+    if platform.name != "live" or not settings.channel_open("instagram"):
         return DeliveryResult("skipped", platform.name, error="pilot_delivery_disabled")
     try:
         credentials = channel_accounts.credentials_of(row)
@@ -132,7 +132,7 @@ def _send_test(db: Session, row: BusinessChannelAccount, owner: User, locale: st
     # capture and the pilot switch-off answer for the salon's account too
     if platform.name != "live":
         return platform.send(message)
-    if settings.pilot_mode_enabled and row.channel != "email":
+    if not settings.channel_open(row.channel):
         return DeliveryResult("skipped", platform.name, error="pilot_delivery_disabled")
     business = db.get(Business, row.business_id)
     try:

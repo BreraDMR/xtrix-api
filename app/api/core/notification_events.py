@@ -7,6 +7,7 @@ does not exist.
 from datetime import datetime, time, timedelta, timezone
 from typing import Optional
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.api.core import notification_preferences
@@ -57,7 +58,8 @@ OFFSET_KEY_MARK = ":h"
 
 
 def reminder_base_key(event_key: str) -> str:
-    return event_key.partition(PUSH_KEY_MARK)[0].removesuffix(TELEGRAM_KEY_SUFFIX).partition(OFFSET_KEY_MARK)[0]
+    return (event_key.partition(PUSH_KEY_MARK)[0].partition(CHAIN_KEY_MARK)[0].removesuffix(TELEGRAM_KEY_SUFFIX)
+            .partition(OFFSET_KEY_MARK)[0])
 
 
 def reminder_slots(db: Session, business: Business, visit: Visit) -> list[tuple[str, Optional[datetime]]]:
@@ -178,13 +180,22 @@ def _queue(
     channel = notification_preferences.enabled_channel(db, business.id)
     if client is None or channel is None:
         return
-    from app.api.core import channel_chain
-    if channel_chain.start_preferred(db, business_id=business.id, visit_id=visit.id, client=client, kind=kind,
-                                     event_key=event_key, payload=_payload(business, visit, client, source),
-                                     scheduled_at=scheduled_at):
+    from app.api.core import channel_chain, message_routes
+    if message_routes.is_off(db, business.id, kind):
         return
     email = _contact_email(client)
+    chat_id = _telegram_chat(db, business.id, client)
     payload = _payload(business, visit, client, source)
+    # C4, XT-1228: SMS or WhatsApp when the route or the client puts it first, or there is no other way
+    first = channel_chain.first_channel(db, business.id, client, kind,
+                                        has_free=bool(email or guest) or chat_id is not None)
+    if first is not None:
+        if not email and guest:
+            # kept for the letter that follows if this one does not get there
+            payload = {**payload, "guest_name": guest[0], "guest_email": guest[1]}
+        channel_chain.start(db, business_id=business.id, visit_id=visit.id, client=client, kind=kind,
+                            event_key=event_key, payload=payload, channel=first, scheduled_at=scheduled_at)
+        return
     if not email and guest:
         # booked with a phone the salon knows, on a card without an address: this one letter goes where the guest
         # asked, under the name they typed - the card's own name is not theirs to learn
@@ -202,7 +213,6 @@ def _queue(
             payload=payload,
             scheduled_at=scheduled_at,
         )
-    chat_id = _telegram_chat(db, business.id, client)
     if chat_id is not None:
         # the client opened the salon's bot themselves: the same message goes there too
         enqueue_notification(
@@ -217,12 +227,6 @@ def _queue(
             payload=_payload(business, visit, client, source),
             scheduled_at=scheduled_at,
         )
-    if not email and chat_id is None:
-        # C4: neither e-mail nor the bot - the first channel of the salon's chain, if it has one
-        from app.api.core import channel_chain
-        channel_chain.start(db, business_id=business.id, visit_id=visit.id, client=client, kind=kind,
-                            event_key=event_key, payload=_payload(business, visit, client, source),
-                            scheduled_at=scheduled_at)
 
 
 def _telegram_chat(db: Session, business_id: int, client: Optional[Client]) -> Optional[int]:
@@ -237,11 +241,11 @@ def _reachable(db: Session, business_id: int, client: Optional[Client]) -> bool:
     if _contact_email(client) or _telegram_chat(db, business_id, client) is not None:
         return True
     from app.api.core import channel_chain
-    return channel_chain.can_reach(db, business_id, client)
+    return channel_chain.can_reach(db, business_id, client, KIND_REMINDER)
 
 
 def ensure_reminder(
-    db: Session, business: Business, visit: Visit, client: Optional[Client] = None
+    db: Session, business: Business, visit: Visit, client: Optional[Client] = None, now: Optional[datetime] = None
 ) -> bool:
     """Create or revive the email and phone reminders for the visit's current start.
 
@@ -250,36 +254,55 @@ def ensure_reminder(
     """
     from app.api.core import notification_push
 
-    email = _ensure_email_reminder(db, business, visit, client or visit.client)
+    email = _ensure_email_reminder(db, business, visit, client or visit.client, now or utcnow())
     return notification_push.ensure_reminders(db, business, visit) > 0 or email
 
 
-def _ensure_email_reminder(db: Session, business: Business, visit: Visit, client: Optional[Client]) -> bool:
+def on_its_way(now: datetime):
+    """A pending row that is due, being retried or handed on from another channel - not one waiting for its day."""
+    return or_(NotificationOutbox.attempts > 0, NotificationOutbox.scheduled_at <= now)
+
+
+def _ensure_email_reminder(db: Session, business: Business, visit: Visit, client: Optional[Client],
+                           now: datetime) -> bool:
     if notification_preferences.enabled_channel(db, business.id) is None:
         cancel_pending_reminders(db, visit.id, channel="email")
         return False
-    now = utcnow()
-    slots = [(key, when) for key, when in reminder_slots(db, business, visit) if when is not None and when > now]
-    if visit.status != "planned" or not _reachable(db, business.id, client) or not slots:
+    every = [(key, when) for key, when in reminder_slots(db, business, visit) if when is not None]
+    slots = [(key, when) for key, when in every if when > now]
+    from app.api.core import channel_chain, message_routes
+    route = message_routes.route_of(db, business.id, KIND_REMINDER)
+    if route == message_routes.OFF or visit.status != "planned" or not _reachable(db, business.id, client):
         for channel in ("email", "telegram", "whatsapp", "sms"):
             cancel_pending_reminders(db, visit.id, channel=channel)
         return False
-    from app.api.core.channel_chain import CHANNELS as CHAIN_CHANNELS
-    wanted = ({key for key, _when in slots} | {key + TELEGRAM_KEY_SUFFIX for key, _when in slots}
-              | {key + CHAIN_KEY_MARK + channel for key, _when in slots for channel in CHAIN_CHANNELS})
+    CHAIN_CHANNELS = channel_chain.CHANNELS
+
+    def keys_of(some) -> set[str]:
+        return ({key for key, _when in some} | {key + TELEGRAM_KEY_SUFFIX for key, _when in some}
+                | {key + CHAIN_KEY_MARK + channel for key, _when in some for channel in CHAIN_CHANNELS})
+
     # R18: reminders of another setting (offsets changed or switched off) do not go out
     db.query(NotificationOutbox).filter(
         NotificationOutbox.visit_id == visit.id, NotificationOutbox.kind == KIND_REMINDER,
         NotificationOutbox.status == "pending",
         NotificationOutbox.channel.in_(("email", "telegram") + CHAIN_CHANNELS),
-        NotificationOutbox.event_key.notin_(wanted),
+        NotificationOutbox.event_key.notin_(keys_of(slots)),
+        # a reminder whose time has come may still be retried or sent by SMS after a failed e-mail
+        ~(NotificationOutbox.event_key.in_(keys_of(every)) & on_its_way(now)),
     ).update({NotificationOutbox.status: "cancelled", NotificationOutbox.updated_at: now},
              synchronize_session=False)
     changed = False
+    first = channel_chain.first_channel(
+        db, business.id, client, KIND_REMINDER,
+        has_free=bool(_contact_email(client)) or _telegram_chat(db, business.id, client) is not None)
     for key, when in slots:
         existing = db.query(NotificationOutbox).filter(
             NotificationOutbox.event_key.in_((key, key + TELEGRAM_KEY_SUFFIX)
                                              + tuple(key + CHAIN_KEY_MARK + channel for channel in CHAIN_CHANNELS))).all()
+        if route != message_routes.LEGACY:
+            # XT-1228: the route may start on another channel than when this reminder was queued
+            existing = channel_chain.realign(existing, first, now)
         if existing:
             # a visit moved back to an earlier time gets its cancelled reminders back
             for row in existing:

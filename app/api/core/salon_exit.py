@@ -28,6 +28,7 @@ SKIP_TABLES = {
     "subscriptions", "transactions", "subscription_plans", "invoice_series", "stripe_checkout_state",
     "audit_logs", "notification_log", "notification_outbox", "calendar_feeds", "user_preferences",
     "google_identities", "telegram_links", "salon_telegram_updates", "telegram_updates", "visitor_claims",
+    "sms_balances", "sms_ledger",
 }
 SKIP_SUFFIXES = ("_tokens", "_sessions", "_nonces", "_jobs", "_codes")
 SKIP_PREFIXES = ("visitor_", "google_")

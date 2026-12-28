@@ -33,7 +33,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
-from app.ai.plan import MAX_QUESTIONS, AssistantPlan
+from app.ai.plan import MAX_QUESTIONS, AssistantPlan, CreateClient
 from app.api.core.permissions import (
     check_client_access,
     check_service_access,
@@ -100,6 +100,15 @@ _TEXT = {
             "cs": "Klient \u201e{who}\u201c se nenašel. Upřesněte jméno nebo telefon - nebo mám přidat nového klienta?",
             "pl": "Nie znaleziono klienta \u201e{who}\u201d. Doprecyzuj imię lub telefon - albo mam dodać nowego klienta?",
             "de": "Ein Kunde \u201e{who}\u201c wurde nicht gefunden. Präzisieren Sie Namen oder Telefonnummer - oder soll ich einen neuen Kunden anlegen?",
+        },
+    },
+    "new_card": {
+        "note": {
+            "en": "\u201c{who}\u201d isn't in your list, so a new card will be created.",
+            "ru": "Клиента \u00ab{who}\u00bb в базе нет - будет создана новая карточка.",
+            "cs": "Klient \u201e{who}\u201c v seznamu není - vytvoří se nová karta.",
+            "pl": "Klienta \u201e{who}\u201d nie ma na liście - powstanie nowa karta.",
+            "de": "\u201e{who}\u201c steht nicht in der Liste - es wird eine neue Karte angelegt.",
         },
     },
     "many_clients": {
@@ -339,6 +348,17 @@ def _lookup(db: Session, user: User, action) -> tuple[Optional[str], dict]:
     return None, {}
 
 
+def _new_card(action, plan: AssistantPlan) -> Optional[CreateClient]:
+    """A booking for a name nobody in the salon has: a new card in place of the search (XT-1226).
+    Only for bookings - moving, cancelling or writing needs a client who is already there."""
+    if not action.name or not action.ref:
+        return None
+    if not any(a.action == "create_visit" and a.client_ref == action.ref for a in plan.actions):
+        return None
+    return CreateClient(action="create_client", ref=action.ref, full_name=action.name,
+                        contact_phone=action.phone, contact_email=action.email)
+
+
 def _salon_offsets(zone: ZoneInfo, year: int) -> set:
     return {datetime(year, month, 15, 12, tzinfo=zone).utcoffset() for month in (1, 7)}
 
@@ -401,6 +421,7 @@ def review_plan(db: Session, user: User, plan: AssistantPlan, *, locale: str, tz
     asked = []  # (kind, values) for find_client questions, they name who was looked for
     moves = any(a.action in ("reschedule_visit", "cancel_visit") for a in plan.actions)
     says_move = bool(_SAYS_MOVE.search(text or ""))
+    new_cards = {}  # ref -> name, cards we put in place of a search that found nobody
 
     for action in plan.actions:
         problem = None
@@ -434,15 +455,19 @@ def review_plan(db: Session, user: User, plan: AssistantPlan, *, locale: str, tz
             if there:
                 problem = "move_not_new"
                 asked.append(("move_not_new", there))
+        if problem is None and action.action == "find_client":
+            problem, values = _lookup(db, user, action)
+            card = _new_card(action, plan) if problem == "no_client" and not says_move else None
+            if card:
+                action, problem = card, None
+                new_cards[card.ref] = values["who"]
+            elif problem:
+                asked.append((problem, values))
         if problem is None and action.action == "create_client":
             dup = _duplicate(db, user, action, text)
             if dup:
                 problem = "dup_client"
                 asked.append(("dup_client", dup))
-        if problem is None and action.action == "find_client":
-            problem, values = _lookup(db, user, action)
-            if problem:
-                asked.append((problem, values))
         if problem:
             if getattr(action, "ref", None):
                 dropped_refs.add(action.ref)
@@ -450,6 +475,13 @@ def review_plan(db: Session, user: User, plan: AssistantPlan, *, locale: str, tz
                 why.append(problem)
             continue
         kept.append(action.model_copy(update=fixed) if fixed else action)
+
+    # the booking fell out (busy, in the past), so nobody asked for the card on its own
+    used = {getattr(a, "client_ref", None) for a in kept}
+    kept = [a for a in kept if getattr(a, "ref", None) not in new_cards or a.ref in used]
+    cards = " ".join(_say("new_card", "note", locale, who=who) for ref, who in new_cards.items() if ref in used)
+    if cards:
+        plan = plan.model_copy(update={"summary": f"{cards} {plan.summary}".strip()[:SUMMARY_MAX]})
 
     if not why:
         questions = list(plan.questions)

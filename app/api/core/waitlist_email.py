@@ -11,6 +11,7 @@ from urllib.parse import quote, urlsplit
 
 from sqlalchemy.orm import Session
 
+from app.api.core import sms_templates
 from app.api.core.availability import salon_zone
 from app.api.core.clock import utcnow
 from app.api.core.config import settings
@@ -141,11 +142,17 @@ def render_waitlist_offer(db: Session, row: NotificationOutbox) -> OutboundMessa
     ):
         raise WaitlistEmailError("the waitlist offer is no longer open")
 
-    raw_token = crud_waitlist.issue_offer_token(offer)
+    raw_token = crud_waitlist.issue_offer_token(offer, short=row.channel == "sms")
     offer.updated_at = now
     db.commit()
     link = f"{_frontend_base()}/waitlist/offer#token={quote(raw_token, safe='')}"
     language = row.language if row.language in _TEXTS else entry.language if entry.language in _TEXTS else FALLBACK
+    if row.channel == "sms":
+        logger.info("Waitlist offer SMS prepared for offer_id=%s", offer.id)
+        return OutboundMessage(channel="sms", recipient=row.recipient, text=sms_templates.offer_text(
+            language, team=business.name, service=service.name,
+            when=sms_templates.short_when(offer.start, business.timezone),
+            until=sms_templates.short_when(offer.expires_at, business.timezone).rpartition(" ")[2], link=link))
     subject, body, sign = _TEXTS[language]
     values = {
         "name": entry.full_name or "",

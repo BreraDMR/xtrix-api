@@ -16,8 +16,9 @@ from app.db.models.user import User
 
 
 EVENTS = {
-    "checkout.session.completed", "customer.subscription.created", "customer.subscription.updated",
-    "customer.subscription.deleted", "invoice.payment_succeeded", "invoice.paid", "invoice.payment_failed",
+    "checkout.session.completed", "checkout.session.async_payment_succeeded", "customer.subscription.created",
+    "customer.subscription.updated", "customer.subscription.deleted", "invoice.payment_succeeded", "invoice.paid",
+    "invoice.payment_failed",
 }
 
 
@@ -153,6 +154,8 @@ def record_invoice(db: Session, sub: Subscription, invoice, *, succeeded: bool):
     sub.last_transaction_id = transaction.id
     if succeeded:
         invoices.issue_for_payment(db, sub, transaction, invoice)
+        from app.api.core import sms_packs
+        sms_packs.gift_for_first_payment(db, sub, transaction)
 
 
 def handle_event(db: Session, event):
@@ -161,6 +164,13 @@ def handle_event(db: Session, event):
     if kind not in EVENTS:
         return
     obj = event.get("data", {}).get("object", {})
+    if kind.startswith("checkout.session.") and obj.get("mode") == "payment":
+        # XT-1230: a one-time payment here is an SMS pack; it has no subscription to look up
+        from app.api.core import sms_packs
+        sms_packs.credit_purchase(db, obj)
+        return
+    if kind == "checkout.session.async_payment_succeeded":
+        return  # a plan paid this way comes with its invoice events
     if kind == "checkout.session.completed":
         if obj.get("payment_status") != "paid":
             return

@@ -325,6 +325,44 @@ dialogs:
   confirm: true
   expect: {created: [{client: "new:Sarah", service: manicure, day: 1, time: "13:00"}]}
 
+# --- not in the list = a new card by default, and nothing said is asked again (XT-1226) ---
+- id: ru-unknown-client
+  locale: ru
+  tags: [new-client, unknown-client]
+  turns: ["сделай запись на завтра на мужсккую стрижку", "дима, васильев, на 13"]
+  confirm: true
+  expect: {created: [{client: "new:васильев", service: mens_haircut, day: 1, time: "13:00"}]}
+- id: ru-unknown-client-no-phone
+  locale: ru
+  tags: [new-client, unknown-client]
+  turns: ["сделай запись на завтра на мужскую стрижку", "новый клиент, Дима Васильев, телефона нет", "в 13"]
+  confirm: true
+  expect: {created: [{client: "new:васильев", service: mens_haircut, day: 1, time: "13:00"}]}
+- id: cz-unknown-client
+  locale: cz
+  tags: [new-client, unknown-client]
+  turns: ["Objednej Zdeňku Pokornou na manikúru zítra ve 13"]
+  confirm: true
+  expect: {created: [{client: "new:Zdeňk", service: manicure, day: 1, time: "13:00"}]}
+- id: en-unknown-client
+  locale: en
+  tags: [new-client, unknown-client]
+  turns: ["Book Harriet Osborne for a manicure tomorrow at 13:00"]
+  confirm: true
+  expect: {created: [{client: "new:Osborne", service: manicure, day: 1, time: "13:00"}]}
+- id: cz-unknown-client-no-phone
+  locale: cz
+  tags: [new-client, unknown-client]
+  turns: ["Objednej na zítra pánský střih", "nový klient, Dalibor Vaněk, telefon nemá", "ve 13"]
+  confirm: true
+  expect: {created: [{client: "new:Vaněk", service: mens_haircut, day: 1, time: "13:00"}]}
+- id: en-unknown-client-no-phone
+  locale: en
+  tags: [new-client, unknown-client]
+  turns: ["Book a men's haircut for tomorrow", "a new client, Harry Osborne, no phone", "at 13"]
+  confirm: true
+  expect: {created: [{client: "new:Osborne", service: mens_haircut, day: 1, time: "13:00"}]}
+
 # --- written the way people really type ---
 - id: ru-sloppy
   locale: ru

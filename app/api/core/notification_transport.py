@@ -18,7 +18,7 @@ import requests
 
 from app.api.core.config import settings
 from app.api.core.logger import mask_email, mask_phone
-from app.api.core.sms_text import is_gsm7, plain_latin
+from app.api.core.sms_text import is_gsm7, plain_latin, sms_parts
 
 logger = logging.getLogger(__name__)
 
@@ -304,16 +304,27 @@ def sms_body(text: str) -> str:
     return plain_latin(text) if settings.sms_plain_latin else text
 
 
+def sms_unicode(body: str) -> bool:
+    """Whether BulkGate gets this body as Unicode; 7-bit is cheaper, anything left outside it (Cyrillic) needs it."""
+    return not (is_gsm7(body) if settings.sms_plain_latin else body.isascii())
+
+
+def billed_parts(text: str) -> int:
+    """How many parts this text costs the way we send it."""
+    body = sms_body(text)
+    return sms_parts(body, unicode=sms_unicode(body))[1]
+
+
 @dataclass(frozen=True)
 class BulkGateConfig:
     application_id: str
     application_token: str
-    # the salon's registered name (gText) or its own verified number (gOwn)
+    # a registered name (gText), an own verified number (gOwn), or empty - BulkGate's system number (gSystem)
     sender: str
 
 
 class BulkGateTransport:
-    """Transactional SMS through a salon's own BulkGate application (decision 22.11)."""
+    """Transactional SMS through a BulkGate application: a salon's own (decision 22.11) or the platform's."""
 
     name = "bulkgate"
 
@@ -329,17 +340,20 @@ class BulkGateTransport:
         if blocked:
             return blocked
         sender = self._config.sender
-        own_number = sender.startswith("+")
+        if not sender:
+            sent_as = {"sender_id": "gSystem"}
+        elif sender.startswith("+"):
+            sent_as = {"sender_id": "gOwn", "sender_id_value": sender.lstrip("+")}
+        else:
+            sent_as = {"sender_id": "gText", "sender_id_value": sender}
         text = sms_body(message.text)
         body = {
             "application_id": self._config.application_id,
             "application_token": self._config.application_token,
             "number": message.recipient.lstrip("+"),
             "text": text,
-            # 7-bit is cheaper; anything left outside it (Cyrillic) needs Unicode
-            "unicode": not (is_gsm7(text) if settings.sms_plain_latin else text.isascii()),
-            "sender_id": "gOwn" if own_number else "gText",
-            "sender_id_value": sender.lstrip("+") if own_number else sender,
+            "unicode": sms_unicode(text),
+            **sent_as,
         }
         try:
             resp = requests.post(BULKGATE_URL, json=body, timeout=10)
@@ -524,7 +538,7 @@ class LiveNotificationTransport:
         self._telegram = TelegramBotTransport()
 
     def send(self, message: OutboundMessage) -> DeliveryResult:
-        if settings.pilot_mode_enabled and message.channel != "email":
+        if not settings.channel_open(message.channel):
             return DeliveryResult("skipped", self.name, error="pilot_delivery_disabled")
         # in front of every provider, Gmail included
         blocked = blocked_test_contact(message, self.name)
@@ -624,7 +638,7 @@ class DisabledNotificationTransport:
 
 
 def get_notification_transport() -> NotificationTransport:
-    if settings.pilot_mode_enabled and not settings.pilot_email_delivery_enabled:
+    if not settings.channel_open("email") and not settings.channel_open("sms"):
         return DisabledNotificationTransport()
     global _transport
     if _transport is None:

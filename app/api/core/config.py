@@ -76,6 +76,10 @@ class Settings(BaseSettings):
     retention_questionnaire_days: int = Field(0, ge=0, description="Questionnaire answers and their files")
     # C4: visit messages falling back to the salon's WhatsApp / SMS write to real people at the salon's cost
     channel_chain_delivery_enabled: bool = Field(False, description="Let salons' channel chains send (C4)")
+    # XT-1229: the platform's own BulkGate application for salons without an SMS account; both empty = none
+    bulkgate_application_id: str = Field("")
+    bulkgate_application_token: SecretStr = SecretStr("")
+    bulkgate_sender: str = Field("", description="Empty - BulkGate's system number, +420... - our own, else a text sender")
     # internal task board at /board: its two logins; both empty = the board answers 404
     board_damir_password: str = Field("")
     board_alex_password: str = Field("")
@@ -135,6 +139,8 @@ class Settings(BaseSettings):
     # staging: real mail only to these, whatever the provider ("a@x.cz,@team.cz"; empty = everyone)
     email_allowed_recipients: str = ""
     pilot_email_delivery_enabled: bool = False
+    # XT-1231: the same for SMS only; visit messages also need CHANNEL_CHAIN_DELIVERY_ENABLED
+    pilot_sms_delivery_enabled: bool = False
     # D10: scheduled salon exports really leave only with this on; the salon's own switch alone sends nothing
     auto_export_delivery_enabled: bool = False
     # live = encrypted durable jobs delivered through the notification transport (any environment)
@@ -180,11 +186,17 @@ class Settings(BaseSettings):
         address = address.strip().casefold()
         return address in allowed or "@" + address.rpartition("@")[2] in allowed
 
+    def channel_open(self, channel: str) -> bool:
+        """The one rule of the pilot: every channel is closed, e-mail and SMS open by their own switch."""
+        if not self.pilot_mode_enabled:
+            return True
+        return {"email": self.pilot_email_delivery_enabled, "sms": self.pilot_sms_delivery_enabled}.get(channel, False)
+
     @property
     def email_delivery_available(self) -> bool:
         return (self.email_provider_configured
                 and (self.email_provider != "gmail" or self.gmail_delivery_enabled)
-                and (not self.pilot_mode_enabled or self.pilot_email_delivery_enabled))
+                and self.channel_open("email"))
 
     notification_transport: str = Field(
         "",
