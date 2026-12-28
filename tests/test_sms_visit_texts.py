@@ -77,6 +77,12 @@ def test_the_link_is_short_and_works_and_only_its_hash_is_kept(client, db, visit
     assert booking_manage_access.resolve_token(db, token)[1].id == visit.id
 
 
+def test_a_short_token_never_ends_with_a_sign_phones_cut_off():
+    from app.api.core import booking_manage_access
+    tokens = {booking_manage_access.sms_token() for _ in range(2000)}
+    assert len(tokens) == 2000 and all(len(token) == 16 and token[-1].isalnum() for token in tokens)
+
+
 def test_other_channels_keep_the_long_link(db, visit):
     text = _text(db, _row(visit, channel="whatsapp"))
     token = text.split("/manage#token=")[1].split()[0]

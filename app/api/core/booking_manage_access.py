@@ -33,6 +33,13 @@ def _hash(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
+def sms_token() -> str:
+    """A short token for a link in an SMS: phones cut a trailing "-" or "_" off a link, so it ends with neither."""
+    while not (raw := secrets.token_urlsafe(SMS_TOKEN_BYTES))[-1].isalnum():
+        pass
+    return raw
+
+
 def _actions_column(actions: Optional[Iterable[str]]) -> str:
     selected = set(ALL_ACTIONS if actions is None else actions)
     ordered = [action for action in ALL_ACTIONS if action in selected]
@@ -56,11 +63,11 @@ def issue_token(
     visit: Visit,
     ttl: Optional[timedelta] = None,
     actions: Optional[Iterable[str]] = None,
-    token_bytes: int = TOKEN_BYTES,
+    short: bool = False,
 ) -> tuple[str, BookingManageToken]:
     if not visit.business_id:
         raise ValueError("a management token needs a business-scoped visit")
-    raw = secrets.token_urlsafe(token_bytes)
+    raw = sms_token() if short else secrets.token_urlsafe(TOKEN_BYTES)
     token = BookingManageToken(
         business_id=visit.business_id,
         visit_id=visit.id,

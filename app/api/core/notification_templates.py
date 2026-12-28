@@ -264,7 +264,7 @@ def _render_visit_sms(db: Session, row: NotificationOutbox, visit: Visit, langua
     payload = row.payload or {}
     link = ""
     if row.kind in sms_templates.KINDS_WITH_LINK:
-        raw, _token = booking_manage_access.issue_token(db, visit, token_bytes=booking_manage_access.SMS_TOKEN_BYTES)
+        raw, _token = booking_manage_access.issue_token(db, visit, short=True)
         link = f"{settings.frontend_url.rstrip('/')}/m#{raw}"
     start = datetime.fromisoformat(payload["start"]) if payload.get("start") else None
     text = sms_templates.visit_text(
