@@ -18,6 +18,8 @@ from app.api.core.config import settings
 from app.db.models.notification_outbox import NotificationOutbox
 from app.db.models.sms_balance import SmsBalance, SmsLedger
 from app.db.models.subscription import Subscription
+from tests.test_invoice_bank_transfer import ask, bank  # noqa: F401 - fixture
+from tests.test_invoices import salon, seller  # noqa: F401 - fixtures
 from tests.test_stripe_billing import billing, invoice  # noqa: F401 - fixture
 from tests.test_stripe_checkout import checkout, sdk  # noqa: F401 - fixture
 
@@ -241,6 +243,15 @@ def test_the_first_paid_invoice_brings_fifty_sms_once(client, db, billing):  # n
     assert _gifts(db) == [(business_id, 50)]
     billing["send"]("invoice.paid", invoice(id="in_next"))
     assert _gifts(db) == [(business_id, 50)] and sms_balance.parts_left(db, business_id) == 50
+
+
+def test_a_first_bank_transfer_brings_the_gift_too(client, db, billing, salon, bank, make_user, headers_for):  # noqa: F811
+    invoice_id = ask(client, billing).json()["id"]
+    assert _gifts(db) == []
+    r = client.post(f"/platform/invoices/{invoice_id}/paid", headers=headers_for(make_user("admin")))
+    assert r.status_code == 200, r.text
+    [(_business_id, parts)] = _gifts(db)
+    assert parts == 50
 
 
 def test_a_free_invoice_or_the_assistant_brings_nothing(client, db, billing):  # noqa: F811
