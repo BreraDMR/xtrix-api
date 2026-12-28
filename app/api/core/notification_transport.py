@@ -319,12 +319,12 @@ def billed_parts(text: str) -> int:
 class BulkGateConfig:
     application_id: str
     application_token: str
-    # the salon's registered name (gText) or its own verified number (gOwn)
+    # a registered name (gText), an own verified number (gOwn), or empty - BulkGate's system number (gSystem)
     sender: str
 
 
 class BulkGateTransport:
-    """Transactional SMS through a salon's own BulkGate application (decision 22.11)."""
+    """Transactional SMS through a BulkGate application: a salon's own (decision 22.11) or the platform's."""
 
     name = "bulkgate"
 
@@ -340,7 +340,12 @@ class BulkGateTransport:
         if blocked:
             return blocked
         sender = self._config.sender
-        own_number = sender.startswith("+")
+        if not sender:
+            sent_as = {"sender_id": "gSystem"}
+        elif sender.startswith("+"):
+            sent_as = {"sender_id": "gOwn", "sender_id_value": sender.lstrip("+")}
+        else:
+            sent_as = {"sender_id": "gText", "sender_id_value": sender}
         text = sms_body(message.text)
         body = {
             "application_id": self._config.application_id,
@@ -348,8 +353,7 @@ class BulkGateTransport:
             "number": message.recipient.lstrip("+"),
             "text": text,
             "unicode": sms_unicode(text),
-            "sender_id": "gOwn" if own_number else "gText",
-            "sender_id_value": sender.lstrip("+") if own_number else sender,
+            **sent_as,
         }
         try:
             resp = requests.post(BULKGATE_URL, json=body, timeout=10)

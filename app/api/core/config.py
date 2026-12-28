@@ -76,6 +76,10 @@ class Settings(BaseSettings):
     retention_questionnaire_days: int = Field(0, ge=0, description="Questionnaire answers and their files")
     # C4: visit messages falling back to the salon's WhatsApp / SMS write to real people at the salon's cost
     channel_chain_delivery_enabled: bool = Field(False, description="Let salons' channel chains send (C4)")
+    # XT-1229: the platform's own BulkGate application for salons without an SMS account; both empty = none
+    bulkgate_application_id: str = Field("")
+    bulkgate_application_token: SecretStr = SecretStr("")
+    bulkgate_sender: str = Field("", description="Empty - BulkGate's system number, +420... - our own, else a text sender")
     # internal task board at /board: its two logins; both empty = the board answers 404
     board_damir_password: str = Field("")
     board_alex_password: str = Field("")

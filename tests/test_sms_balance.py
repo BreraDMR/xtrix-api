@@ -77,7 +77,7 @@ def _sms(db, visit):
     return db.query(NotificationOutbox).filter_by(visit_id=visit.id, kind="booking_created", channel="sms").one()
 
 
-def test_a_salon_without_its_own_account_sends_through_the_platform(client, db, live, salon, platform):  # noqa: F811
+def test_a_salon_without_its_own_account_sends_through_the_platform(client, db, live, platform, salon):  # noqa: F811
     _give(db, salon)
     visit = _visit(client, db, salon, email="jana@seznam.cz")
     assert channel_chain.available(db, salon["business_id"]) == ["sms"]
@@ -92,7 +92,7 @@ def test_a_salon_without_its_own_account_sends_through_the_platform(client, db, 
 
 @pytest.mark.parametrize("sender,sent", [("", ("gSystem", None)), ("+420777000111", ("gOwn", "420777000111")),
                                          ("Xtrix", ("gText", "Xtrix"))])
-def test_the_platform_sender_follows_its_setting(client, db, live, salon, platform, monkeypatch, sender, sent):  # noqa: F811
+def test_the_platform_sender_follows_its_setting(client, db, live, platform, salon, monkeypatch, sender, sent):  # noqa: F811
     monkeypatch.setattr(settings, "bulkgate_sender", sender)
     _give(db, salon)
     _visit(client, db, salon)
@@ -100,7 +100,7 @@ def test_the_platform_sender_follows_its_setting(client, db, live, salon, platfo
     assert (live[-1][1]["sender_id"], live[-1][1].get("sender_id_value")) == sent
 
 
-def test_the_parts_are_taken_and_committed_before_the_network(client, db, salon, platform):  # noqa: F811
+def test_the_parts_are_taken_and_committed_before_the_network(client, db, platform, salon):  # noqa: F811
     _give(db, salon)
     _visit(client, db, salon)
     seen = {}
@@ -120,7 +120,7 @@ def test_the_parts_are_taken_and_committed_before_the_network(client, db, salon,
 
 @pytest.mark.parametrize("answer", [Answer(500, {"x": 1}), Answer(400, {"type": "invalid_phone_number"}),
                                     requests.ConnectionError("down")])
-def test_what_did_not_leave_is_given_back(client, db, salon, platform, answer):  # noqa: F811
+def test_what_did_not_leave_is_given_back(client, db, platform, salon, answer):  # noqa: F811
     _give(db, salon)
     _visit(client, db, salon)
     platform["answer"] = answer
@@ -128,7 +128,7 @@ def test_what_did_not_leave_is_given_back(client, db, salon, platform, answer): 
     assert _left(db, salon) == 10 and _ledger(db) == [("spend", -1), ("refund", 1)]
 
 
-def test_every_new_try_is_charged_on_its_own(client, db, salon, platform):  # noqa: F811
+def test_every_new_try_is_charged_on_its_own(client, db, platform, salon):  # noqa: F811
     _give(db, salon)
     visit = _visit(client, db, salon)
     platform["answer"] = Answer(500, {"x": 1})
@@ -139,7 +139,7 @@ def test_every_new_try_is_charged_on_its_own(client, db, salon, platform):  # no
     assert _left(db, salon) == 9 and _ledger(db) == [("spend", -1), ("refund", 1), ("spend", -1)]
 
 
-def test_a_worker_that_died_after_charging_is_not_charged_again(client, db, salon, platform):  # noqa: F811
+def test_a_worker_that_died_after_charging_is_not_charged_again(client, db, platform, salon):  # noqa: F811
     _give(db, salon)
     visit = _visit(client, db, salon)
     assert sms_balance.reserve(db, salon["business_id"], _sms(db, visit).id, 1) == 1
@@ -148,7 +148,7 @@ def test_a_worker_that_died_after_charging_is_not_charged_again(client, db, salo
     assert _left(db, salon) == 9 and _ledger(db) == [("spend", -1)]
 
 
-def test_parts_of_a_message_that_was_dropped_come_back(client, db, salon, platform):  # noqa: F811
+def test_parts_of_a_message_that_was_dropped_come_back(client, db, platform, salon):  # noqa: F811
     _give(db, salon)
     row = _sms(db, _visit(client, db, salon))
     sms_balance.reserve(db, salon["business_id"], row.id, 1)
@@ -160,7 +160,7 @@ def test_parts_of_a_message_that_was_dropped_come_back(client, db, salon, platfo
     assert _left(db, salon) == 10
 
 
-def test_an_empty_balance_hands_the_message_to_the_email(client, db, live, salon, platform):  # noqa: F811
+def test_an_empty_balance_hands_the_message_to_the_email(client, db, live, platform, salon):  # noqa: F811
     _give(db, salon, 1)
     first = _visit(client, db, salon, email="jana@seznam.cz")
     second = _visit(client, db, salon, email="eva@seznam.cz")
@@ -178,14 +178,14 @@ def test_an_empty_balance_hands_the_message_to_the_email(client, db, live, salon
     assert {r.channel for r in db.query(NotificationOutbox).filter_by(visit_id=third.id)} == {"email"}
 
 
-def test_a_long_message_needs_all_its_parts_at_once(client, db, salon, platform):  # noqa: F811
+def test_a_long_message_needs_all_its_parts_at_once(client, db, platform, salon):  # noqa: F811
     _give(db, salon, 2)
     row = _sms(db, _visit(client, db, salon))
     assert sms_balance.reserve(db, salon["business_id"], row.id, 3) is None
     assert _left(db, salon) == 2 and _ledger(db) == []
 
 
-def test_racing_messages_never_spend_more_than_there_is(client, db, salon, platform):  # noqa: F811
+def test_racing_messages_never_spend_more_than_there_is(client, db, platform, salon):  # noqa: F811
     _give(db, salon, 5)
 
     def spend(outbox_id):
@@ -198,7 +198,7 @@ def test_racing_messages_never_spend_more_than_there_is(client, db, salon, platf
     assert _left(db, salon) == 0
 
 
-def test_the_salons_own_account_leaves_the_parts_alone(client, db, live, salon, platform):  # noqa: F811
+def test_the_salons_own_account_leaves_the_parts_alone(client, db, live, platform, salon):  # noqa: F811
     _give(db, salon)
     _account(client, db, salon, SMS)
     visit = _visit(client, db, salon)
@@ -207,7 +207,7 @@ def test_the_salons_own_account_leaves_the_parts_alone(client, db, live, salon, 
     assert _left(db, salon) == 10 and _ledger(db) == []
 
 
-def test_an_own_account_that_cannot_be_opened_does_not_fall_to_the_platform(client, db, live, salon, platform, monkeypatch):  # noqa: F811
+def test_an_own_account_that_cannot_be_opened_does_not_fall_to_the_platform(client, db, live, platform, salon, monkeypatch):  # noqa: F811
     _give(db, salon)
     _account(client, db, salon, SMS)
     visit = _visit(client, db, salon, email="jana@seznam.cz")
@@ -217,13 +217,13 @@ def test_an_own_account_that_cannot_be_opened_does_not_fall_to_the_platform(clie
     assert _sms(db, visit).status == "skipped" and len(live) == sent and _left(db, salon) == 10
 
 
-def test_without_the_platform_account_parts_are_no_use(db, salon, platform, monkeypatch):  # noqa: F811
+def test_without_the_platform_account_parts_are_no_use(db, platform, salon, monkeypatch):  # noqa: F811
     _give(db, salon)
     monkeypatch.setattr(settings, "bulkgate_application_token", SecretStr(""))
     assert channel_chain.available(db, salon["business_id"]) == []
 
 
-def test_capture_mode_costs_nothing(client, db, live, salon, platform, monkeypatch):  # noqa: F811
+def test_capture_mode_costs_nothing(client, db, live, platform, salon, monkeypatch):  # noqa: F811
     from app.api.core import notification_transport
     _give(db, salon)
     visit = _visit(client, db, salon)
@@ -243,7 +243,7 @@ def _hook(monkeypatch):
     return url.removeprefix("https://api.xtrix.example")
 
 
-def test_an_undelivered_report_gives_the_parts_back_once(client, db, salon, platform, monkeypatch):  # noqa: F811
+def test_an_undelivered_report_gives_the_parts_back_once(client, db, platform, salon, monkeypatch):  # noqa: F811
     path = _hook(monkeypatch)
     _give(db, salon)
     visit = _visit(client, db, salon)
@@ -254,7 +254,7 @@ def test_an_undelivered_report_gives_the_parts_back_once(client, db, salon, plat
     assert _left(db, salon) == 10 and _ledger(db) == [("spend", -1), ("refund", 1)]
 
 
-def test_a_delivered_report_keeps_the_charge(client, db, salon, platform, monkeypatch):  # noqa: F811
+def test_a_delivered_report_keeps_the_charge(client, db, platform, salon, monkeypatch):  # noqa: F811
     path = _hook(monkeypatch)
     _give(db, salon)
     visit = _visit(client, db, salon)
@@ -263,7 +263,7 @@ def test_a_delivered_report_keeps_the_charge(client, db, salon, platform, monkey
     assert _sms(db, visit).delivery_status == "delivered" and _left(db, salon) == 9
 
 
-def test_the_platform_address_is_secret_and_reaches_platform_rows_only(client, db, salon, platform, monkeypatch):  # noqa: F811
+def test_the_platform_address_is_secret_and_reaches_platform_rows_only(client, db, platform, salon, monkeypatch):  # noqa: F811
     path = _hook(monkeypatch)
     _give(db, salon)
     visit = _visit(client, db, salon)
@@ -276,7 +276,7 @@ def test_the_platform_address_is_secret_and_reaches_platform_rows_only(client, d
     assert _sms(db, visit).delivery_status is None and _left(db, salon) == 9
 
 
-def test_a_refused_platform_key_is_not_blamed_on_the_salon(client, db, salon, platform):  # noqa: F811
+def test_a_refused_platform_key_is_not_blamed_on_the_salon(client, db, platform, salon):  # noqa: F811
     _give(db, salon)
     _visit(client, db, salon)
     platform["answer"] = Answer(401, {"type": "unknown_identity"})
@@ -287,7 +287,7 @@ def test_a_refused_platform_key_is_not_blamed_on_the_salon(client, db, salon, pl
 # the journal and the scripts
 
 
-def test_the_journal_only_grows(db, salon):  # noqa: F811
+def test_the_journal_only_grows(db, live, salon):  # noqa: F811
     _give(db, salon)
     for statement in ("UPDATE sms_ledger SET parts = 1000", "DELETE FROM sms_ledger"):
         with pytest.raises(Exception, match="append-only"):
@@ -296,7 +296,7 @@ def test_the_journal_only_grows(db, salon):  # noqa: F811
     assert _left(db, salon) == 10
 
 
-def test_a_top_up_starts_a_new_level(db, salon):  # noqa: F811
+def test_a_top_up_starts_a_new_level(db, live, salon):  # noqa: F811
     _give(db, salon, 10)
     balance = db.get(SmsBalance, salon["business_id"])
     balance.low_warned_at = balance.empty_warned_at = utcnow()
@@ -307,7 +307,7 @@ def test_a_top_up_starts_a_new_level(db, salon):  # noqa: F811
     assert balance.low_warned_at is None and balance.empty_warned_at is None
 
 
-def test_grant_script_is_a_dry_run_until_told(db, salon, capsys):  # noqa: F811
+def test_grant_script_is_a_dry_run_until_told(db, live, salon, capsys):  # noqa: F811
     from scripts import grant_sms
     args = [str(salon["business_id"]), "25", "goodwill after an outage"]
     assert grant_sms.main(args) == 0

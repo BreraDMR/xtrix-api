@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.api.core import booking_manage_access
 from app.api.core import campaign_service, channel_accounts, notification_push, telegram_bot, telegram_join
-from app.api.core import login_devices, questionnaire_reminder, sms_templates, spd_payment, subscription_cancel_mail
+from app.api.core import login_devices, questionnaire_reminder, sms_balance, sms_templates, spd_payment, subscription_cancel_mail
 from app.api.core import subscription_prices, visit_reviews
 from app.api.core.availability import salon_zone
 from app.api.core.config import settings
@@ -463,7 +463,12 @@ def _transport_for(db: Session, row: NotificationOutbox):
         return salon
     from app.api.core import channel_chain
     if channel_chain.is_chain_row(row):
-        # C4: the chain goes through the salon's own accounts only, never a platform sender
+        if not settings.channel_open(row.channel):
+            return _Skip(transport.name, "pilot_delivery_disabled")
+        if (row.channel == "sms" and sms_balance.platform_ready()
+                and not sms_balance.own_account(db, row.business_id)):
+            return sms_balance.PlatformSms(db, row)
+        # C4: WhatsApp, and SMS of a salon with an account of its own, never fall back to a platform sender
         return _Skip(transport.name, "salon_account_unavailable")
     if salon_chat:
         # a Telegram user id is the same for every bot: the Xtrix bot would reach the same person

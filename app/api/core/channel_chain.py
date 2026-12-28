@@ -1,7 +1,8 @@
 """The channel chain for visit messages (C4, decision 23.12) and how a message route moves between channels (XT-1228).
 
-Which channels a message may use is the route of its kind (message_routes); SMS and WhatsApp leave through the
-salon's own verified accounts. A client with neither an e-mail nor a chat with the salon's bot gets the message on
+Which channels a message may use is the route of its kind (message_routes). SMS and WhatsApp leave through the
+salon's own verified accounts; without one, SMS go through the platform's while the salon has prepaid parts
+(sms_balance). A client with neither an e-mail nor a chat with the salon's bot gets the message on
 the paid channel right away, and so does everyone when the route puts it first. Otherwise every round looks at the
 visit messages that ran into trouble in the last two days, grouped by the message (the e-mail, its Telegram copy
 and the chain rows share one key): when none of them reached the client and none is still on its way, the next
@@ -22,7 +23,7 @@ from typing import Optional
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.api.core import message_routes
+from app.api.core import message_routes, sms_balance
 from app.api.core.config import settings
 from app.api.core.notification_outbox import enqueue_notification
 from app.db.models.business_channel_account import BusinessChannelAccount
@@ -66,10 +67,12 @@ def save(db: Session, business_id: int, enabled: bool, channels: list[str]) -> N
 
 
 def available(db: Session, business_id: int) -> list[str]:
-    """Chain channels the salon has a verified account for."""
+    """Paid channels the salon can use: its own verified account, or for SMS the platform's while parts are left."""
     have = set(db.execute(select(BusinessChannelAccount.channel).where(
         BusinessChannelAccount.business_id == business_id, BusinessChannelAccount.status == "verified",
         BusinessChannelAccount.channel.in_(CHANNELS))).scalars())
+    if "sms" not in have and sms_balance.platform_ready() and sms_balance.parts_left(db, business_id) > 0:
+        have.add("sms")
     return [c for c in CHANNELS if c in have]
 
 

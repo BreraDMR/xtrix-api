@@ -2,7 +2,8 @@
 
 BulkGate calls a GET webhook without any signature, so the address itself carries a secret:
 an HMAC of the account id with the server's key. It can be shown to the owner at any time and
-is never stored. Reports only touch the outbox rows of the account's own salon.
+is never stored. Reports only touch the outbox rows of the account's own salon; the platform's own application
+has an address of its own, for the rows that left through it.
 """
 import hashlib
 import hmac
@@ -11,6 +12,7 @@ from typing import Optional
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app.api.core import sms_balance
 from app.api.core.clock import utcnow
 from app.api.core.config import settings
 from app.db.models.business_channel_account import BusinessChannelAccount
@@ -34,6 +36,42 @@ def report_url(row: BusinessChannelAccount) -> Optional[str]:
 
 def token_matches(account_id: int, given: str) -> bool:
     return hmac.compare_digest(report_token(account_id), given)
+
+
+def platform_token() -> str:
+    key = settings.jwt_secret.encode()
+    return hmac.new(key, b"bulkgate-reports:platform", hashlib.sha256).hexdigest()[:40]
+
+
+def platform_url() -> Optional[str]:
+    """The address for the platform's own application (XT-1229); scripts/bulkgate_report_url.py prints it."""
+    if not settings.public_api_url.strip():
+        return None
+    return f"{settings.public_api_url.strip().rstrip('/')}/public/bulkgate/platform/{platform_token()}"
+
+
+def platform_token_matches(given: str) -> bool:
+    return hmac.compare_digest(platform_token().encode(), given.encode())
+
+
+def handle_platform(db: Session, params: dict) -> None:
+    """One report for a message sent through the platform's account. The caller commits.
+
+    Answers to that number belong to no salon, so incoming SMS are ignored.
+    """
+    status, sms_id = str(params.get("status") or ""), str(params.get("smsID") or "")
+    if status not in _FINAL or not sms_id:
+        return
+    # the row lock puts two copies of one report in a line
+    rows = db.execute(select(NotificationOutbox).where(
+        NotificationOutbox.channel == "sms", NotificationOutbox.provider == sms_balance.PROVIDER,
+        NotificationOutbox.provider_message_id == sms_id).with_for_update()).scalars().all()
+    for row in rows:
+        row.delivery_status = _FINAL[status]
+        row.delivered_at = utcnow() if status == "1" else None
+        row.updated_at = utcnow()
+        if status == "3":
+            sms_balance.give_back(db, row.id)
 
 
 def _client_by_phone(db: Session, business_id: int, phone: str) -> Optional[int]:
