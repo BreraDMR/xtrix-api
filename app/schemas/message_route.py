@@ -6,6 +6,7 @@ from app.schemas.messaging_catalog import MessageChannel, MessagePurpose
 
 MessageRoute = Literal["free", "sms_backup", "sms", "whatsapp_backup", "whatsapp", "off"]
 WaitlistRoute = Literal["free", "sms", "off"]
+FREE = "free"
 RouteReason = Literal["sms_no_credit", "sms_delivery_off", "whatsapp_not_connected"]
 
 
@@ -30,15 +31,20 @@ class MessageRoutesOut(BaseModel):
     items: list[MessageRouteOut]
 
 
+def _maybe():
+    # a kind left out stays as it is, so the contract must not promise a default
+    return Field(FREE, json_schema_extra=lambda schema: schema.pop("default", None))
+
+
 class MessageRoutesChange(BaseModel):
     """Only the kinds given change; the rest stay."""
     model_config = ConfigDict(extra="forbid")
 
-    booking_created: MessageRoute = "free"
-    booking_reminder: MessageRoute = "free"
-    booking_changed: MessageRoute = "free"
-    booking_cancelled: MessageRoute = "free"
-    waitlist_offer: WaitlistRoute = "free"
+    booking_created: MessageRoute = _maybe()
+    booking_reminder: MessageRoute = _maybe()
+    booking_changed: MessageRoute = _maybe()
+    booking_cancelled: MessageRoute = _maybe()
+    waitlist_offer: WaitlistRoute = _maybe()
 
 
 class MessageRoutesIn(BaseModel):
