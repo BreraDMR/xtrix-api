@@ -129,3 +129,51 @@ def test_client_ip_skips_every_trusted_proxy_hop(monkeypatch):
     assert client_ip(req("6.6.6.6, 203.0.113.7, 172.64.0.1")) == "203.0.113.7"
     # fewer hops than configured: the left-most is the best we have
     assert client_ip(req("203.0.113.7")) == "203.0.113.7"
+
+
+LOGIN_IPV6 = """
+from fastapi.testclient import TestClient
+from app.main import app
+c = TestClient(app)
+body = {"email": "nobody@example.com", "password": "Wr0ng!pass-word"}
+rs = [c.post("/users/login", json=body, headers={"X-Forwarded-For": f"2001:db8:5:6::{n + 1:x}"}) for n in range(11)]
+print(",".join(str(r.status_code) for r in rs))
+"""
+
+WEBHOOKS = """
+import json
+from fastapi.testclient import TestClient
+from app.main import app
+c = TestClient(app)
+paths = [("post", "/telegram/webhook"), ("post", "/public/telegram/salons/1/webhook"),
+         ("post", "/public/twilio/1/x"), ("post", "/public/instagram/1/x"), ("get", "/public/bulkgate/1/x")]
+codes = {p: [getattr(c, m)(p).status_code for _ in range(5)] for m, p in paths}
+plans = [c.get("/subscriptions/plans").status_code for _ in range(4)]
+print(json.dumps({"codes": codes, "plans": plans}))
+"""
+
+
+def test_login_limit_counts_an_ipv6_client_by_its_64_network():
+    # with a new address from the same /64 on every try the counter used to start from zero
+    codes = _run(LOGIN_IPV6, TRUST_PROXY="true", TRUSTED_PROXY_HOPS="1").split(",")
+    assert codes == ["401"] * 10 + ["429"]
+
+
+def test_channel_webhooks_are_outside_the_default_limit():
+    # providers send from a few addresses; each webhook checks its own token or signature first
+    import json
+
+    res = json.loads(_run(WEBHOOKS, RATE_LIMIT_DEFAULT="3/minute"))
+    for path, codes in res["codes"].items():
+        assert 429 not in codes, path
+    assert res["plans"] == [200, 200, 200, 429]
+
+
+def test_rate_key_groups_ipv6_by_64_and_keeps_ipv4():
+    from app.api.middleware.rate_limit import rate_key
+
+    assert rate_key("2001:db8:1:2::1") == rate_key("2001:db8:1:2:abcd::9") == "2001:db8:1:2::/64"
+    assert rate_key("2001:db8:1:3::1") != rate_key("2001:db8:1:2::1")
+    assert rate_key("203.0.113.7") == "203.0.113.7"
+    assert rate_key("::ffff:203.0.113.7") == "203.0.113.7"
+    assert rate_key("unknown") == "unknown"

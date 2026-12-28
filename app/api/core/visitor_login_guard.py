@@ -13,7 +13,7 @@ from limits.strategies import MovingWindowRateLimiter
 
 from app.api.core.config import settings
 from app.db.models.visitor_account import canonical_visitor_email
-from app.api.middleware.rate_limit import _STORAGE_URI
+from app.api.middleware.rate_limit import _STORAGE_URI, rate_key
 
 _strategy = MovingWindowRateLimiter(storage_from_string(_STORAGE_URI))
 _NS = "visitor-login-fail"
@@ -44,6 +44,7 @@ def _identity(email: str) -> str:
 
 def check(email: str, ip: str) -> None:
     """Refuse this email/IP pair; a clean IP still follows the existing policy."""
+    ip = rate_key(ip)  # IPv6 by its /64
     pair, account = _pair_limit(), _account_limit()
     uid = _identity(email)
     if not _strategy.test(pair, _NS, uid, ip):
@@ -55,10 +56,12 @@ def check(email: str, ip: str) -> None:
 
 
 def failed(email: str, ip: str) -> None:
+    ip = rate_key(ip)
     uid = _identity(email)
     _strategy.hit(_pair_limit(), _NS, uid, ip)
     _strategy.hit(_account_limit(), _NS, uid)
 
 
 def succeeded(email: str, ip: str) -> None:
+    ip = rate_key(ip)
     _strategy.clear(_pair_limit(), _NS, _identity(email), ip)

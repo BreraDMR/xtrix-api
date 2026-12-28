@@ -1,3 +1,4 @@
+import ipaddress
 import time
 from fastapi import Request
 from fastapi.responses import JSONResponse
@@ -30,6 +31,24 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def rate_key(ip: str) -> str:
+    """The counter key for an address: IPv6 by its /64, since one client usually holds the whole
+    network and a fresh address from it would otherwise start the count from zero. IPv4 as is."""
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if addr.version == 6 and addr.ipv4_mapped:
+        return str(addr.ipv4_mapped)
+    if addr.version == 6:
+        return str(ipaddress.ip_network(f"{addr}/64", strict=False))
+    return ip
+
+
+def client_key(request: Request) -> str:
+    return rate_key(client_ip(request))
+
+
 def user_or_ip(request: Request) -> str:
     """Per signed-in user for the assistant routes: a salon's staff share one address, but each has
     their own allowance. Only a valid access token counts; anything else falls back to the IP."""
@@ -42,7 +61,7 @@ def user_or_ip(request: Request) -> str:
                 return f"user:{payload['sub']}"
         except Exception:
             pass
-    return client_ip(request)
+    return client_key(request)
 
 
 def _storage_uri() -> str:
@@ -66,7 +85,7 @@ _STORAGE_URI = _storage_uri()
 # The one limiter for per-route limits (@limiter.limit on login, signup, QR, exports...).
 # (There used to be a second Limiter in main.py with the default limit, and it never ran.)
 limiter = Limiter(
-    key_func=client_ip,
+    key_func=client_key,
     storage_uri=_STORAGE_URI,
     enabled=settings.rate_limit_enabled,
 )
@@ -123,12 +142,17 @@ def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded) -> JSO
     return too_many_requests(_retry_after(exc))
 
 
-# health probes come every few seconds from the host, webhooks are checked by their own
-# tokens/signatures and payment providers send them in bursts
+# health probes come every few seconds from the host; webhooks are checked by their own
+# tokens/signatures first, and providers send them in bursts from a few addresses
 DEFAULT_LIMIT_EXEMPT_PREFIXES = (
     "/metrics/health",
     "/subscriptions/webhooks/",
     "/public/booking/payments/webhooks/",
+    "/telegram/webhook",
+    "/public/telegram/",
+    "/public/twilio/",
+    "/public/instagram/",
+    "/public/bulkgate/",
 )
 
 
@@ -148,7 +172,7 @@ class DefaultRateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
         if settings.rate_limit_enabled and not path.startswith(DEFAULT_LIMIT_EXEMPT_PREFIXES):
-            ip = client_ip(request)
+            ip = client_key(request)
             for item in self.items:
                 if not self.strategy.hit(item, "default", ip):
                     reset = self.strategy.get_window_stats(item, "default", ip).reset_time
