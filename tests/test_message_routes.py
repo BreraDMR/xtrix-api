@@ -67,8 +67,8 @@ def _deliver(db, now=None):
 def test_the_defaults_and_what_can_be_chosen(client, db, live, salon):
     items = _get(client, salon)
     assert {kind: items[kind]["route"] for kind in KINDS} == {
-        "booking_created": "free", "booking_reminder": "sms_backup", "booking_changed": "sms_backup",
-        "booking_cancelled": "sms_backup", "waitlist_offer": "free"}
+        "booking_created": "free", "booking_reminder": "free", "booking_changed": "free",
+        "booking_cancelled": "free", "waitlist_offer": "free"}
     assert all(items[kind]["editable"] for kind in KINDS)
     assert [o["route"] for o in items["booking_reminder"]["options"]] == [
         "free", "sms_backup", "sms", "whatsapp_backup", "whatsapp", "off"]
