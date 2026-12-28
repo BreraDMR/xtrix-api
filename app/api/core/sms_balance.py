@@ -121,6 +121,9 @@ class PlatformSms:
         blocked = blocked_test_contact(message, self.name)
         if blocked:
             return blocked
+        if not message.recipient.startswith("+"):
+            # old cards keep local numbers; read as an international one it is a stranger's phone abroad
+            return DeliveryResult("skipped", self.name, error="sms_number_not_international")
         if reserve(self._db, self._business_id, self._outbox_id, billed_parts(message.text)) is None:
             return DeliveryResult("skipped", self.name, error="sms_balance_empty")
         config = BulkGateConfig(settings.bulkgate_application_id, settings.bulkgate_application_token.get_secret_value(),
