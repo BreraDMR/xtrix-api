@@ -16,8 +16,9 @@ from app.db.models.user import User
 
 
 EVENTS = {
-    "checkout.session.completed", "checkout.session.async_payment_succeeded",
-    "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted", "invoice.payment_succeeded", "invoice.paid", "invoice.payment_failed",
+    "checkout.session.completed", "checkout.session.async_payment_succeeded", "customer.subscription.created",
+    "customer.subscription.updated", "customer.subscription.deleted", "invoice.payment_succeeded", "invoice.paid",
+    "invoice.payment_failed",
 }
 
 
