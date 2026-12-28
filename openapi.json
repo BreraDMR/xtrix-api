@@ -15802,7 +15802,8 @@
           "billing": {
             "enum": [
               "included",
-              "provider_account"
+              "provider_account",
+              "prepaid_packs"
             ],
             "title": "Billing",
             "type": "string"
@@ -16014,6 +16015,224 @@
         "title": "MessagePage",
         "type": "object"
       },
+      "MessageRouteOptionOut": {
+        "properties": {
+          "available": {
+            "description": "false: it can be saved, but messages go the free way until it works",
+            "title": "Available",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sms_no_credit",
+                  "sms_delivery_off",
+                  "whatsapp_not_connected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "route": {
+            "enum": [
+              "free",
+              "sms_backup",
+              "sms",
+              "whatsapp_backup",
+              "whatsapp",
+              "off"
+            ],
+            "title": "Route",
+            "type": "string"
+          }
+        },
+        "required": [
+          "route",
+          "available"
+        ],
+        "title": "MessageRouteOptionOut",
+        "type": "object"
+      },
+      "MessageRouteOut": {
+        "properties": {
+          "channels": {
+            "description": "Every channel this kind can use, as in GET /offers/messaging",
+            "items": {
+              "enum": [
+                "email",
+                "telegram",
+                "whatsapp",
+                "sms"
+              ],
+              "type": "string"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "editable": {
+            "title": "Editable",
+            "type": "boolean"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "messages_30d": {
+            "default": 0,
+            "description": "Messages of this kind the last 30 days would have sent",
+            "title": "Messages 30D",
+            "type": "integer"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/MessageRouteOptionOut"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "purpose": {
+            "enum": [
+              "service",
+              "marketing"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "enum": [
+                  "free",
+                  "sms_backup",
+                  "sms",
+                  "whatsapp_backup",
+                  "whatsapp",
+                  "off"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null for kinds whose way is fixed",
+            "title": "Route"
+          },
+          "unreachable_30d": {
+            "default": 0,
+            "description": "Of those, to clients with neither an e-mail nor a chat with the bot",
+            "title": "Unreachable 30D",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "purpose",
+          "editable",
+          "channels"
+        ],
+        "title": "MessageRouteOut",
+        "type": "object"
+      },
+      "MessageRoutesChange": {
+        "additionalProperties": false,
+        "description": "Only the kinds given change; the rest stay.",
+        "properties": {
+          "booking_cancelled": {
+            "enum": [
+              "free",
+              "sms_backup",
+              "sms",
+              "whatsapp_backup",
+              "whatsapp",
+              "off"
+            ],
+            "title": "Booking Cancelled",
+            "type": "string"
+          },
+          "booking_changed": {
+            "enum": [
+              "free",
+              "sms_backup",
+              "sms",
+              "whatsapp_backup",
+              "whatsapp",
+              "off"
+            ],
+            "title": "Booking Changed",
+            "type": "string"
+          },
+          "booking_created": {
+            "enum": [
+              "free",
+              "sms_backup",
+              "sms",
+              "whatsapp_backup",
+              "whatsapp",
+              "off"
+            ],
+            "title": "Booking Created",
+            "type": "string"
+          },
+          "booking_reminder": {
+            "enum": [
+              "free",
+              "sms_backup",
+              "sms",
+              "whatsapp_backup",
+              "whatsapp",
+              "off"
+            ],
+            "title": "Booking Reminder",
+            "type": "string"
+          },
+          "waitlist_offer": {
+            "enum": [
+              "free",
+              "sms",
+              "off"
+            ],
+            "title": "Waitlist Offer",
+            "type": "string"
+          }
+        },
+        "title": "MessageRoutesChange",
+        "type": "object"
+      },
+      "MessageRoutesIn": {
+        "additionalProperties": false,
+        "properties": {
+          "routes": {
+            "$ref": "#/components/schemas/MessageRoutesChange"
+          }
+        },
+        "required": [
+          "routes"
+        ],
+        "title": "MessageRoutesIn",
+        "type": "object"
+      },
+      "MessageRoutesOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MessageRouteOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "MessageRoutesOut",
+        "type": "object"
+      },
       "MessageTemplateOut": {
         "properties": {
           "body": {
@@ -16209,12 +16428,12 @@
             "type": "string"
           },
           "price_from": {
-            "description": "Provider's price per message, lower end",
+            "description": "Price per message, lower end",
             "title": "Price From",
             "type": "string"
           },
           "price_to": {
-            "description": "Provider's price per message, upper end",
+            "description": "Price per message, upper end",
             "title": "Price To",
             "type": "string"
           },
@@ -17912,6 +18131,42 @@
           "pages"
         ],
         "title": "PaginatedResponse[ServiceOut]",
+        "type": "object"
+      },
+      "PaginatedResponse_SmsLedgerOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SmsLedgerOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "pages": {
+            "title": "Pages",
+            "type": "integer"
+          },
+          "per_page": {
+            "title": "Per Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page",
+          "pages"
+        ],
+        "title": "PaginatedResponse[SmsLedgerOut]",
         "type": "object"
       },
       "PaginatedResponse_StaffTaskOut_": {
@@ -27344,6 +27599,196 @@
           "insights"
         ],
         "title": "SmartInsightsResponse",
+        "type": "object"
+      },
+      "SmsCheckoutIn": {
+        "additionalProperties": false,
+        "properties": {
+          "client_request_id": {
+            "description": "A retry key made by the page; the same key gives the same session",
+            "maxLength": 64,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Client Request Id",
+            "type": "string"
+          },
+          "pack": {
+            "enum": [
+              "sms_300",
+              "sms_1000",
+              "sms_3000",
+              "sms_5000"
+            ],
+            "title": "Pack",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pack",
+          "client_request_id"
+        ],
+        "title": "SmsCheckoutIn",
+        "type": "object"
+      },
+      "SmsCheckoutOut": {
+        "properties": {
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "url"
+        ],
+        "title": "SmsCheckoutOut",
+        "type": "object"
+      },
+      "SmsLedgerOut": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "purchase",
+              "gift",
+              "grant",
+              "spend",
+              "refund"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "parts": {
+            "description": "Signed: a spend is negative",
+            "title": "Parts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "parts",
+          "created_at"
+        ],
+        "title": "SmsLedgerOut",
+        "type": "object"
+      },
+      "SmsPackOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "parts": {
+            "title": "Parts",
+            "type": "integer"
+          },
+          "price": {
+            "description": "Final price, nothing is added to it",
+            "title": "Price",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "parts",
+          "price",
+          "currency"
+        ],
+        "title": "SmsPackOut",
+        "type": "object"
+      },
+      "SmsStateOut": {
+        "properties": {
+          "checkout_available": {
+            "title": "Checkout Available",
+            "type": "boolean"
+          },
+          "delivery_enabled": {
+            "description": "false: this installation sends no SMS yet",
+            "title": "Delivery Enabled",
+            "type": "boolean"
+          },
+          "full_level": {
+            "description": "What the balance was right after the last top-up",
+            "title": "Full Level",
+            "type": "integer"
+          },
+          "low": {
+            "description": "A fifth of full_level or less is left",
+            "title": "Low",
+            "type": "boolean"
+          },
+          "own_account": {
+            "description": "SMS leave through the salon's own account and spend no parts",
+            "title": "Own Account",
+            "type": "boolean"
+          },
+          "packs": {
+            "items": {
+              "$ref": "#/components/schemas/SmsPackOut"
+            },
+            "title": "Packs",
+            "type": "array"
+          },
+          "parts_left": {
+            "title": "Parts Left",
+            "type": "integer"
+          },
+          "spent_30d": {
+            "title": "Spent 30D",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "parts_left",
+          "full_level",
+          "low",
+          "own_account",
+          "delivery_enabled",
+          "checkout_available",
+          "spent_30d",
+          "packs"
+        ],
+        "title": "SmsStateOut",
         "type": "object"
       },
       "SourceReportResponse": {
@@ -44384,6 +44829,126 @@
         ]
       }
     },
+    "/businesses/me/message-routes": {
+      "get": {
+        "operationId": "get_message_routes_businesses_me_message_routes_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageRoutesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "How each client message is sent (XT-1228)",
+        "tags": [
+          "channels"
+        ]
+      },
+      "put": {
+        "description": "A route with SMS can be saved before any SMS are bought: until then its messages go the free way.",
+        "operationId": "put_message_routes_businesses_me_message_routes_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageRoutesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageRoutesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "WhatsApp chosen without a verified account (`channel_chain_account_missing`)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Change how client messages are sent (XT-1228)",
+        "tags": [
+          "channels"
+        ]
+      }
+    },
     "/businesses/me/message-templates": {
       "delete": {
         "description": "Back to the built-in text; nothing to reset is fine too.",
@@ -46719,6 +47284,209 @@
         "summary": "Bring a shared client into this salon",
         "tags": [
           "businesses"
+        ]
+      }
+    },
+    "/businesses/me/sms": {
+      "get": {
+        "operationId": "get_sms_businesses_me_sms_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmsStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Prepaid SMS of the salon (XT-1230)",
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/businesses/me/sms/checkout": {
+      "post": {
+        "description": "The parts are added when Stripe confirms the payment, not when the browser comes back.",
+        "operationId": "create_sms_checkout_businesses_me_sms_checkout_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmsCheckoutIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmsCheckoutOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "The key was used for another pack (`sms_checkout_request_conflict`)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Pilot (`pilot_checkout_unavailable`), SMS not set up (`sms_unavailable`) or Stripe is not reachable."
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Pay for an SMS pack by card (XT-1230)",
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/businesses/me/sms/ledger": {
+      "get": {
+        "operationId": "get_sms_ledger_businesses_me_sms_ledger_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "per_page",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Per Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_SmsLedgerOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "How the SMS came and went (XT-1230)",
+        "tags": [
+          "channels"
         ]
       }
     },
