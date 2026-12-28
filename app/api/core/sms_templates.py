@@ -55,6 +55,19 @@ _TEXTS = {
         "de": ("{team}: Ihr Termin {when}, {service}, wurde storniert.", "{team}: Ihr Termin {when} wurde storniert."),
     },
 }
+# a freed time from the waiting list: an offer to confirm, not a booking
+_OFFER = {
+    "en": ("{team}: a time is free {when}, {service}. Confirm by {until}: {link}",
+           "{team}: a time is free {when}. Confirm by {until}: {link}"),
+    "ru": ("{team}: свободно {when}, {service}. Подтвердите до {until}: {link}",
+           "{team}: свободно {when}. Подтвердите до {until}: {link}"),
+    "cs": ("{team}: uvolnil se termín {when}, {service}. Potvrďte do {until}: {link}",
+           "{team}: uvolnil se termín {when}. Potvrďte do {until}: {link}"),
+    "pl": ("{team}: zwolnił się termin {when}, {service}. Potwierdź do {until}: {link}",
+           "{team}: zwolnił się termin {when}. Potwierdź do {until}: {link}"),
+    "de": ("{team}: Termin frei {when}, {service}. Bestätigen bis {until}: {link}",
+           "{team}: Termin frei {when}. Bestätigen bis {until}: {link}"),
+}
 KINDS_WITH_LINK = frozenset(kind for kind, texts in _TEXTS.items() if "{link}" in texts["en"][0])
 # a shorter name than this no longer tells who writes
 _MIN_TEAM = 5
@@ -90,7 +103,14 @@ def fit(team: str, service: str, write: Callable[[str, str], str]) -> str:
     return min(variants, key=billed_parts)
 
 
+def _write(texts: tuple[str, str], team: str, service: str, **values: str) -> str:
+    full, plain = texts
+    return fit(team, service, lambda name, what: (full if what else plain).format(team=name, service=what, **values))
+
+
 def visit_text(kind: str, language: str, *, team: str, service: str, when: str, link: str = "") -> str:
-    full, plain = _TEXTS[kind][language]
-    return fit(team, service, lambda name, what: (full if what else plain).format(
-        team=name, service=what, when=when, link=link))
+    return _write(_TEXTS[kind][language], team, service, when=when, link=link)
+
+
+def offer_text(language: str, *, team: str, service: str, when: str, until: str, link: str) -> str:
+    return _write(_OFFER[language], team, service, when=when, until=until, link=link)

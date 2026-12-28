@@ -53,7 +53,7 @@ _KINDS = (
     MessageKindOut(kind="booking_reminder", purpose="service", channels=["email", "telegram", "whatsapp", "sms"]),
     MessageKindOut(kind="booking_changed", purpose="service", channels=["email", "telegram", "whatsapp", "sms"]),
     MessageKindOut(kind="booking_cancelled", purpose="service", channels=["email", "telegram", "whatsapp", "sms"]),
-    MessageKindOut(kind="waitlist_offer", purpose="service", channels=["email", "telegram"]),
+    MessageKindOut(kind="waitlist_offer", purpose="service", channels=["email", "telegram", "sms"]),
     MessageKindOut(kind="client_portal_login", purpose="service", channels=["email"]),
     MessageKindOut(kind="chat_reply", purpose="service", channels=["telegram", "whatsapp", "sms"]),
     MessageKindOut(kind="campaign", purpose="marketing", channels=["email", "telegram"]),

@@ -273,12 +273,13 @@ def advance(db: Session, now: datetime) -> int:
 
 
 def run_scheduled() -> int:
+    from app.api.core import waitlist_service
     from app.api.core.clock import utcnow
     from app.db.session import SessionLocal
 
     db = SessionLocal()
     try:
-        queued = advance(db, utcnow())
+        queued = advance(db, utcnow()) + waitlist_service.email_unreached_offers(db, utcnow())
         db.commit()
         return queued
     finally:

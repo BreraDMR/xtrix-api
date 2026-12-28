@@ -8,7 +8,7 @@ so exactly one of two racing confirmations can create a visit.
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -161,19 +161,49 @@ def join_waitlist(
 def _queue_offer_notification(
     db: Session, business: Business, entry: WaitlistEntry, offer: WaitlistOffer
 ) -> None:
+    from app.api.core import channel_chain
     channel = notification_preferences.enabled_channel(db, business.id)
     if channel is None:
         return
+    # XT-1228: SMS first when the salon chose it and the person left a phone
+    by_sms = bool(entry.phone) and "sms" in channel_chain.active(db, business.id, "waitlist_offer")
     enqueue_notification(
         db,
-        event_key=f"waitlist_offer:{offer.id}",
+        event_key=f"waitlist_offer:{offer.id}" + (channel_chain.MARK + "sms" if by_sms else ""),
         kind="waitlist_offer",
-        recipient=entry.email,
+        recipient=entry.phone if by_sms else entry.email,
         business_id=business.id,
-        channel=channel,
+        channel="sms" if by_sms else channel,
         language=entry.language,
         payload={"offer_id": offer.id, "waitlist_entry_id": entry.id},
     )
+
+
+def email_unreached_offers(db: Session, now: datetime) -> int:
+    """Offers whose SMS surely did not get there go by e-mail while they are still open. The caller commits.
+
+    Only a refusal counts, not a missing report: the e-mail carries a new link and the one in the SMS stops working.
+    """
+    from app.api.core import message_routes
+    from app.db.models.notification_outbox import NotificationOutbox
+
+    rows = db.query(NotificationOutbox, WaitlistOffer, WaitlistEntry).join(
+        WaitlistOffer, NotificationOutbox.event_key == func.concat("waitlist_offer:", WaitlistOffer.id, ":chain:sms"),
+    ).join(WaitlistEntry, WaitlistEntry.id == WaitlistOffer.entry_id).filter(
+        WaitlistOffer.status == "pending", WaitlistOffer.expires_at > now, WaitlistEntry.status == "active",
+        or_(NotificationOutbox.status.in_(("failed", "skipped")), NotificationOutbox.delivery_status == "undelivered"),
+    ).all()
+    queued = 0
+    for row, offer, entry in rows:
+        key = f"waitlist_offer:{offer.id}"
+        if (message_routes.is_off(db, offer.business_id, "waitlist_offer")
+                or notification_preferences.enabled_channel(db, offer.business_id) != "email"
+                or db.query(NotificationOutbox.id).filter(NotificationOutbox.event_key == key).first()):
+            continue
+        enqueue_notification(db, event_key=key, kind="waitlist_offer", recipient=entry.email,
+                             business_id=offer.business_id, language=row.language, payload=dict(row.payload or {}))
+        queued += 1
+    return queued
 
 
 def _next_offer_key(db: Session, entry_id: int, base_key: str) -> Optional[str]:
@@ -303,7 +333,9 @@ def match_released_slot(
     master_ids = crud_public_booking.public_service_master_ids(db, business.id, service)
     if specialist_id not in master_ids:
         return []
-    if notification_preferences.enabled_channel(db, business.id) is None:
+    from app.api.core import message_routes
+    if (notification_preferences.enabled_channel(db, business.id) is None
+            or message_routes.is_off(db, business.id, "waitlist_offer")):
         # an offer nobody can receive would only block the entry from a future offer
         return []
     if not booking_service._slot_is_free(db, business, service, specialist_id, start):
