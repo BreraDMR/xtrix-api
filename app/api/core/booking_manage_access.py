@@ -19,6 +19,8 @@ from app.db.models.visit import Visit
 POST_VISIT_GRACE = timedelta(days=7)
 MIN_TOKEN_TTL = timedelta(days=7)
 TOKEN_BYTES = 32
+# 16 characters: an SMS pays for every one of them, and 96 random bits still can't be guessed (XT-1227)
+SMS_TOKEN_BYTES = 12
 TOKEN_MAX_LENGTH = 128
 ALL_ACTIONS = ("confirm", "reschedule", "cancel")
 
@@ -54,10 +56,11 @@ def issue_token(
     visit: Visit,
     ttl: Optional[timedelta] = None,
     actions: Optional[Iterable[str]] = None,
+    token_bytes: int = TOKEN_BYTES,
 ) -> tuple[str, BookingManageToken]:
     if not visit.business_id:
         raise ValueError("a management token needs a business-scoped visit")
-    raw = secrets.token_urlsafe(TOKEN_BYTES)
+    raw = secrets.token_urlsafe(token_bytes)
     token = BookingManageToken(
         business_id=visit.business_id,
         visit_id=visit.id,

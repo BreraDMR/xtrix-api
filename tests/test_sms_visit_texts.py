@@ -108,7 +108,8 @@ def test_without_plain_latin_the_parts_are_counted_as_unicode(db, visit, monkeyp
     monkeypatch.setattr(settings, "sms_plain_latin", False)
     text = _text(db, _row(visit))
     assert notification_transport.sms_body(text) == text
-    assert notification_transport.billed_parts(text) == 1 and "Manikúra" not in text
+    # 70 characters are not enough for this one either way, so the service costs nothing extra
+    assert notification_transport.billed_parts(text) == 2 and "Manikúra" in text
 
 
 def test_the_salons_own_template_and_the_extras_stay_out(db, visit):

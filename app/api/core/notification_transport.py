@@ -18,7 +18,7 @@ import requests
 
 from app.api.core.config import settings
 from app.api.core.logger import mask_email, mask_phone
-from app.api.core.sms_text import is_gsm7, plain_latin
+from app.api.core.sms_text import is_gsm7, plain_latin, sms_parts
 
 logger = logging.getLogger(__name__)
 
@@ -304,6 +304,17 @@ def sms_body(text: str) -> str:
     return plain_latin(text) if settings.sms_plain_latin else text
 
 
+def sms_unicode(body: str) -> bool:
+    """Whether BulkGate gets this body as Unicode; 7-bit is cheaper, anything left outside it (Cyrillic) needs it."""
+    return not (is_gsm7(body) if settings.sms_plain_latin else body.isascii())
+
+
+def billed_parts(text: str) -> int:
+    """How many parts this text costs the way we send it."""
+    body = sms_body(text)
+    return sms_parts(body, unicode=sms_unicode(body))[1]
+
+
 @dataclass(frozen=True)
 class BulkGateConfig:
     application_id: str
@@ -336,8 +347,7 @@ class BulkGateTransport:
             "application_token": self._config.application_token,
             "number": message.recipient.lstrip("+"),
             "text": text,
-            # 7-bit is cheaper; anything left outside it (Cyrillic) needs Unicode
-            "unicode": not (is_gsm7(text) if settings.sms_plain_latin else text.isascii()),
+            "unicode": sms_unicode(text),
             "sender_id": "gOwn" if own_number else "gText",
             "sender_id_value": sender.lstrip("+") if own_number else sender,
         }

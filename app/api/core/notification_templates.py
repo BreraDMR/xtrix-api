@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.api.core import booking_manage_access
 from app.api.core import campaign_service, channel_accounts, notification_push, telegram_bot, telegram_join
-from app.api.core import login_devices, questionnaire_reminder, spd_payment, subscription_cancel_mail
+from app.api.core import login_devices, questionnaire_reminder, sms_templates, spd_payment, subscription_cancel_mail
 from app.api.core import subscription_prices, visit_reviews
 from app.api.core.availability import salon_zone
 from app.api.core.config import settings
@@ -260,6 +260,19 @@ def _manage_link(db: Session, visit: Visit) -> str:
     return f"{settings.frontend_url.rstrip('/')}/manage#token={quote(raw, safe='')}"
 
 
+def _render_visit_sms(db: Session, row: NotificationOutbox, visit: Visit, language: str) -> OutboundMessage:
+    payload = row.payload or {}
+    link = ""
+    if row.kind in sms_templates.KINDS_WITH_LINK:
+        raw, _token = booking_manage_access.issue_token(db, visit, token_bytes=booking_manage_access.SMS_TOKEN_BYTES)
+        link = f"{settings.frontend_url.rstrip('/')}/m#{raw}"
+    start = datetime.fromisoformat(payload["start"]) if payload.get("start") else None
+    text = sms_templates.visit_text(
+        row.kind, language, team=payload.get("business_name") or "", service=payload.get("service_name") or "",
+        when=sms_templates.short_when(start, payload.get("business_timezone")), link=link)
+    return OutboundMessage(channel=row.channel, recipient=row.recipient, text=text)
+
+
 def _html(body: str, link: str, *more_links: str) -> str:
     links = [one for one in (link, *more_links) if one]
     paragraphs = []
@@ -357,6 +370,8 @@ def render_outbox_notification(db: Session, row: NotificationOutbox) -> Outbound
     if visit is None:
         raise NotificationTemplateError("notification has no live visit")
     language = row.language if row.language in _SIGN else FALLBACK
+    if row.channel == "sms":
+        return _render_visit_sms(db, row, visit, language)
     payload = row.payload or {}
     team = payload.get("business_name") or "Xtrix"
     link = _manage_link(db, visit)
