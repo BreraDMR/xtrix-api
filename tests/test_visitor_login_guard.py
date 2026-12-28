@@ -153,3 +153,17 @@ def test_account_retry_after_and_ttl_are_independent_of_pair_expiry(guards, monk
     assert exc.value.retry_after == 1799
     now[0] += 1800
     g.check('owner@example.com', '203.0.113.1')
+
+
+@pytest.mark.parametrize('which', ['visitor', 'crm'])
+def test_ipv6_failures_count_for_the_whole_64_network(guards, which):
+    # one client usually holds a whole /64; a fresh address from it must not reset the count
+    g = guards[0] if which == 'visitor' else guards[1]
+    who = 'owner@example.com' if which == 'visitor' else 7
+    for n in range(1, 6):
+        fail(g, who, f'2001:db8:1:2::{n:x}', 1)
+    with pytest.raises(g.LoginThrottled):
+        g.check(who, '2001:db8:1:2:ffff:ffff:ffff:ffff')
+    # the neighbouring network and IPv4 are not affected
+    g.check(who, '2001:db8:1:3::1')
+    g.check(who, '203.0.113.1')
