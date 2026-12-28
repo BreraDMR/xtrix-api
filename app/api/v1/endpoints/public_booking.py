@@ -9,7 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from sqlalchemy.orm import Session
 
 from app.api import deps
-from app.api.core import booking_funnel, booking_manage_access, notification_worker
+from app.api.core import booking_funnel, booking_manage_access, channel_chain, notification_worker
 from app.api.core import public_booking_service as booking_service
 from app.api.core import service_payment_service as payments
 from app.api.core.availability import (
@@ -501,7 +501,9 @@ def create_public_booking(
     try:
         visit = booking_service.submit_booking(db, business, payload, locale)
         # the guest is waiting for the confirmation; the worker retries whatever fails here
-        background_tasks.add_task(notification_worker.deliver_detached, [f"visit:{visit.id}:created"])
+        created = f"visit:{visit.id}:created"
+        background_tasks.add_task(notification_worker.deliver_detached,
+                                  [created, *(created + channel_chain.MARK + c for c in channel_chain.CHANNELS)])
     except booking_service.ServiceUnavailable:
         raise HTTPException(status_code=404, detail=_("public_service_unavailable", locale))
     except booking_service.StaffUnavailable:
