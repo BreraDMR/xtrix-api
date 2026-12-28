@@ -28,8 +28,8 @@ PAID_FIRST = frozenset({"sms", "whatsapp"})
 
 _VISIT_ROUTES = (FREE, "sms_backup", "sms", "whatsapp_backup", "whatsapp", OFF)
 ROUTES: dict[str, tuple[str, ...]] = {**{kind: _VISIT_ROUTES for kind in VISIT_KINDS}, WAITLIST_KIND: (FREE, "sms", OFF)}
-DEFAULTS = {"booking_created": FREE, "booking_reminder": "sms_backup", "booking_changed": "sms_backup",
-            "booking_cancelled": "sms_backup", WAITLIST_KIND: FREE}
+# SMS cost the salon money, so nothing goes by SMS until the owner picks it
+DEFAULTS = dict.fromkeys(ROUTES, FREE)
 
 
 @dataclass(frozen=True)
