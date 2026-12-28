@@ -3,6 +3,7 @@
 The pilot closes every channel; e-mail and SMS each have a switch of their own. WhatsApp, Telegram and phone pushes
 stay closed whatever the switches say, and the salon's own accounts obey the same rule as the platform's.
 """
+# ruff: noqa: F811 - fixtures of the neighbours are imported by name
 import pytest
 
 from app.api.core import channel_accounts, channel_chain
@@ -15,7 +16,7 @@ PHONE = "+420777555444"
 
 
 @pytest.fixture
-def pilot(live, salon, client, db, monkeypatch):  # noqa: F811
+def pilot(live, salon, client, db, monkeypatch):
     _account(client, db, salon, SMS)
     _account(client, db, salon, WHATSAPP)
     _chain(client, salon, ["whatsapp", "sms"])
@@ -45,7 +46,7 @@ def test_without_the_switch_the_pilot_keeps_sms_too(db, pilot, monkeypatch):
     assert result.error == "pilot_delivery_disabled"
 
 
-def test_the_sms_switch_alone_does_not_open_email(db, pilot, live, monkeypatch):  # noqa: F811
+def test_the_sms_switch_alone_does_not_open_email(db, pilot, live, monkeypatch):
     monkeypatch.setattr(settings, "pilot_email_delivery_enabled", False)
     result = get_notification_transport().send(
         OutboundMessage(channel="email", recipient="jana@seznam.cz", subject="Hi", text="Hi"))
@@ -63,7 +64,7 @@ def test_the_chain_offers_sms_only(db, pilot, monkeypatch):
     assert channel_chain.active(db, pilot, "booking_reminder") == []
 
 
-def test_the_owner_can_test_the_sms_account_in_the_pilot(client, db, pilot, salon, live):  # noqa: F811
+def test_the_owner_can_test_the_sms_account_in_the_pilot(client, db, pilot, salon, live):
     ids = {row.channel: row.id for row in db.query(BusinessChannelAccount)}
     sms = client.post(f"/channels/accounts/{ids['sms']}/test", headers=salon["headers"]).json()
     assert sms["result"] == "sent"

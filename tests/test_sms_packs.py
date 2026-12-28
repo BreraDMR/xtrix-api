@@ -3,9 +3,9 @@
 The catalogue lives on the server. A pack is paid once through Stripe Checkout and credited only by the signed
 webhook, once per session. Stripe is a fake; PostgreSQL is real.
 """
+# ruff: noqa: F811 - fixtures of the neighbours are imported by name
 import copy
 import json
-from datetime import timedelta
 from decimal import Decimal
 
 import pytest
@@ -13,7 +13,6 @@ import stripe
 from pydantic import SecretStr
 
 from app.api.core import sms_alerts, sms_balance, stripe_billing, telegram_bot
-from app.api.core.clock import utcnow
 from app.api.core.config import settings
 from app.db.models.notification_outbox import NotificationOutbox
 from app.db.models.sms_balance import SmsBalance, SmsLedger
@@ -174,7 +173,7 @@ def test_the_pilot_and_missing_accounts_close_the_checkout(client, shop, monkeyp
     assert _state(client, shop)["checkout_available"] is False and shop["made"] == {}
 
 
-def test_an_unpaid_sms_checkout_does_not_disturb_the_plan_checkout(checkout):  # noqa: F811
+def test_an_unpaid_sms_checkout_does_not_disturb_the_plan_checkout(checkout):
     first = checkout["post"]()
     remote = checkout["remote"]
     remote["sessions"]["cs_sms"] = {
@@ -227,12 +226,12 @@ def _gifts(db):
     return [(row.business_id, row.parts) for row in db.query(SmsLedger).filter_by(kind="gift")]
 
 
-def _salon(client, billing):  # noqa: F811
+def _salon(client, billing):
     return client.post("/businesses/", json={"name": "Linie", "business_type": "salon"},
                        headers=billing["headers"]).json()["id"]
 
 
-def test_the_first_paid_invoice_brings_fifty_sms_once(client, db, billing):  # noqa: F811
+def test_the_first_paid_invoice_brings_fifty_sms_once(client, db, billing):
     business_id = _salon(client, billing)
     billing["send"]("customer.subscription.created")
     assert _gifts(db) == []
@@ -245,7 +244,7 @@ def test_the_first_paid_invoice_brings_fifty_sms_once(client, db, billing):  # n
     assert _gifts(db) == [(business_id, 50)] and sms_balance.parts_left(db, business_id) == 50
 
 
-def test_a_first_bank_transfer_brings_the_gift_too(client, db, billing, salon, bank, make_user, headers_for):  # noqa: F811
+def test_a_first_bank_transfer_brings_the_gift_too(client, db, billing, salon, bank, make_user, headers_for):
     invoice_id = ask(client, billing).json()["id"]
     assert _gifts(db) == []
     r = client.post(f"/platform/invoices/{invoice_id}/paid", headers=headers_for(make_user("admin")))
@@ -254,7 +253,7 @@ def test_a_first_bank_transfer_brings_the_gift_too(client, db, billing, salon, b
     assert parts == 50
 
 
-def test_a_free_invoice_or_the_assistant_brings_nothing(client, db, billing):  # noqa: F811
+def test_a_free_invoice_or_the_assistant_brings_nothing(client, db, billing):
     _salon(client, billing)
     billing["send"]("invoice.paid", invoice(amount_paid=0))
     assert _gifts(db) == []
@@ -264,7 +263,7 @@ def test_a_free_invoice_or_the_assistant_brings_nothing(client, db, billing):  #
     assert _gifts(db) == []
 
 
-def test_a_salon_that_paid_before_gets_no_late_gift(client, db, billing):  # noqa: F811
+def test_a_salon_that_paid_before_gets_no_late_gift(client, db, billing):
     billing["send"]("invoice.paid", invoice())
     _salon(client, billing)
     billing["send"]("invoice.paid", invoice(id="in_next"))

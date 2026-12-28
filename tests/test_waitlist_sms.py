@@ -3,6 +3,7 @@
 Offers live for two hours, so the salon may send them by SMS first - to people who left a phone when they joined.
 The link in the SMS is short and really confirms; when the SMS surely did not arrive, the e-mail follows.
 """
+# ruff: noqa: F811 - fixtures of the neighbours are imported by name
 import base64
 from datetime import timedelta
 
@@ -22,7 +23,7 @@ PHONE = "+420777555444"
 
 
 @pytest.fixture
-def by_sms(client, db, salon, monkeypatch):  # noqa: F811
+def by_sms(client, db, salon, monkeypatch):
     monkeypatch.setattr(settings, "channel_account_keys",
                         SecretStr("k1:" + base64.urlsafe_b64encode(b"W" * 32).decode().rstrip("=")))
     monkeypatch.setattr(settings, "channel_chain_delivery_enabled", True)
@@ -35,12 +36,12 @@ def by_sms(client, db, salon, monkeypatch):  # noqa: F811
     return salon
 
 
-def _route(client, salon, route):  # noqa: F811
+def _route(client, salon, route):
     _ok(client.put("/businesses/me/message-routes", json={"routes": {"waitlist_offer": route}},
                    headers=salon["headers"]), "route")
 
 
-def _offer(client, db, salon, **person):  # noqa: F811
+def _offer(client, db, salon, **person):
     _ok(_join(client, salon, **person), "join")
     waitlist_service.release_slot(db, db.get(Business, salon["business"]["id"]), salon["service"]["id"],
                                   salon["owner"].id, salon["start"])

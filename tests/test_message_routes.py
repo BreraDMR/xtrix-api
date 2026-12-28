@@ -4,6 +4,7 @@ The owner picks a route per message: free (e-mail and the salon's bot), SMS or W
 client, SMS or WhatsApp first, or nothing. A route whose paid channel can't send now behaves like free, so a client
 is never left without the message. A salon with the older channel chain and no routes keeps its chain.
 """
+# ruff: noqa: F811 - fixtures of the neighbours are imported by name
 from datetime import timedelta
 
 import pytest
