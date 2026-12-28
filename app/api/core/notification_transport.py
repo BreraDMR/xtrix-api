@@ -534,7 +534,7 @@ class LiveNotificationTransport:
         self._telegram = TelegramBotTransport()
 
     def send(self, message: OutboundMessage) -> DeliveryResult:
-        if settings.pilot_mode_enabled and message.channel != "email":
+        if not settings.channel_open(message.channel):
             return DeliveryResult("skipped", self.name, error="pilot_delivery_disabled")
         # in front of every provider, Gmail included
         blocked = blocked_test_contact(message, self.name)
@@ -634,7 +634,7 @@ class DisabledNotificationTransport:
 
 
 def get_notification_transport() -> NotificationTransport:
-    if settings.pilot_mode_enabled and not settings.pilot_email_delivery_enabled:
+    if not settings.channel_open("email") and not settings.channel_open("sms"):
         return DisabledNotificationTransport()
     global _transport
     if _transport is None:

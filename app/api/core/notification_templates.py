@@ -467,7 +467,7 @@ def _transport_for(db: Session, row: NotificationOutbox):
         return _Skip(transport.name, "salon_account_unavailable")
     if salon_chat:
         # a Telegram user id is the same for every bot: the Xtrix bot would reach the same person
-        return _Skip(transport.name, "pilot_delivery_disabled" if settings.pilot_mode_enabled else "salon_bot_unavailable")
+        return _Skip(transport.name, "salon_bot_unavailable" if settings.channel_open("telegram") else "pilot_delivery_disabled")
     return transport
 
 

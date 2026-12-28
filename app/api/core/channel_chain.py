@@ -71,13 +71,13 @@ def available(db: Session, business_id: int) -> list[str]:
 
 def active(db: Session, business_id: Optional[int]) -> list[str]:
     """The chain that may send now; empty while anything says no."""
-    if business_id is None or not settings.channel_chain_delivery_enabled or settings.pilot_mode_enabled:
+    if business_id is None or not settings.channel_chain_delivery_enabled:
         return []
     enabled, channels = setting(db, business_id)
     if not enabled:
         return []
     have = set(available(db, business_id))
-    return [c for c in channels if c in have]
+    return [c for c in channels if c in have and settings.channel_open(c)]
 
 
 def is_chain_row(row: NotificationOutbox) -> bool:
@@ -162,7 +162,7 @@ def _reached(row: NotificationOutbox, now: datetime) -> bool:
 
 def advance(db: Session, now: datetime) -> int:
     """Hand each unreached visit message to the next channel of its chain; how many were queued. Caller commits."""
-    if not settings.channel_chain_delivery_enabled or settings.pilot_mode_enabled:
+    if not settings.channel_chain_delivery_enabled or not any(settings.channel_open(c) for c in CHANNELS):
         return 0
     business_ids = list(db.execute(select(BusinessFeature.business_id).where(
         BusinessFeature.key == FEATURE, BusinessFeature.enabled.is_(True))).scalars())

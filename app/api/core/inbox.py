@@ -82,7 +82,7 @@ def _send(db: Session, conversation: Conversation, text: str) -> DeliveryResult:
     salon = channel_accounts.salon_transport(db, conversation.business_id, conversation.channel)
     if salon is None:
         # never the platform's own sender: the client wrote to the salon, not to Xtrix
-        error = "pilot_delivery_disabled" if settings.pilot_mode_enabled else "salon_bot_unavailable"
+        error = "pilot_delivery_disabled" if not settings.channel_open(conversation.channel) else "salon_bot_unavailable"
         return DeliveryResult("skipped", platform.name, error=error)
     return salon.send(message)
 

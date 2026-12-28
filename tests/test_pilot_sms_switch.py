@@ -55,12 +55,12 @@ def test_the_sms_switch_alone_does_not_open_email(db, pilot, live, monkeypatch):
 
 
 def test_the_chain_offers_sms_only(db, pilot, monkeypatch):
-    assert channel_chain.active(db, pilot, "booking_reminder") == ["sms"]
+    assert channel_chain.active(db, pilot) == ["sms"]
     monkeypatch.setattr(settings, "channel_chain_delivery_enabled", False)
-    assert channel_chain.active(db, pilot, "booking_reminder") == []
+    assert channel_chain.active(db, pilot) == []
     monkeypatch.setattr(settings, "channel_chain_delivery_enabled", True)
     monkeypatch.setattr(settings, "pilot_sms_delivery_enabled", False)
-    assert channel_chain.active(db, pilot, "booking_reminder") == []
+    assert channel_chain.active(db, pilot) == []
 
 
 def test_the_owner_can_test_the_sms_account_in_the_pilot(client, db, pilot, salon, live):  # noqa: F811
