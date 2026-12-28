@@ -61,7 +61,7 @@ def _tell(db: Session, business: Business, owner: User, reason: str, left: int, 
         return None
     contact = contact_for(db, owner)
     subject, body = render(contact.language, business.name, reason, left,
-                           f"{settings.frontend_url.rstrip('/')}/app/subscription")
+                           f"{settings.frontend_url.rstrip('/')}/app/subscription?tab=messaging")
     link = telegram_bot.link_of(db, owner.id)
     if link is not None:
         telegram_bot.queue_message(db, link.chat_id, f"{subject}\n\n{body}", key=f"{KIND}:{key}", user_id=owner.id,
