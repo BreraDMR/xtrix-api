@@ -5,15 +5,16 @@ from pydantic import BaseModel, Field
 
 MessageChannel = Literal["email", "telegram", "whatsapp", "sms"]
 MessagePurpose = Literal["service", "marketing"]
-# included - part of the subscription; provider_account - the salon's own provider account bills the salon directly
-MessageBilling = Literal["included", "provider_account"]
+# included - part of the subscription; provider_account - the salon's own provider account bills the salon directly;
+# prepaid_packs - bought from Xtrix in packs (GET /businesses/me/sms)
+MessageBilling = Literal["included", "provider_account", "prepaid_packs"]
 
 
 class MessageUnitCostOut(BaseModel):
     country: str = Field(..., min_length=2, max_length=2, description="ISO country of the recipient's number")
     currency: str = Field(..., min_length=3, max_length=3)
-    price_from: Decimal = Field(..., ge=0, description="Provider's price per message, lower end")
-    price_to: Decimal = Field(..., ge=0, description="Provider's price per message, upper end")
+    price_from: Decimal = Field(..., ge=0, description="Price per message, lower end")
+    price_to: Decimal = Field(..., ge=0, description="Price per message, upper end")
     purpose: Optional[MessagePurpose] = Field(default=None, description="Set when the price depends on the purpose")
 
 

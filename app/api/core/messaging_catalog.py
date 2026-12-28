@@ -1,12 +1,13 @@
 """K1: what the "Messaging" tab shows - every kind of message Xtrix sends, through which channels, and what it costs.
 
-Messages are paid at cost, separately from the subscription (decisions 21.11 and 06.12). Today the salon connects
-its own provider account (Twilio for WhatsApp, BulkGate for SMS) and the provider bills it directly; Xtrix adds
-nothing. Costs are the providers' published prices per message (plan/PLAN.md, "Message cost"), as ranges where the
-provider's price depends on the network or volume.
+Messages are paid separately from the subscription. For WhatsApp the salon connects its own provider account and the
+provider bills it directly, Xtrix adds nothing (decisions 21.11 and 06.12); its costs are the provider's published
+prices per message. SMS are sold by Xtrix in packs (XT-1230): the range is our price for one SMS in the largest and
+the smallest pack. A salon may still connect an SMS account of its own instead.
 """
 from decimal import Decimal
 
+from app.api.core.sms_packs import PACKS
 from app.schemas.messaging_catalog import (
     MessageChannelOut,
     MessageKindOut,
@@ -15,7 +16,7 @@ from app.schemas.messaging_catalog import (
     ProviderFeeOut,
 )
 
-MESSAGING_CATALOG_VERSION = "2026-12-k1"
+MESSAGING_CATALOG_VERSION = "2026-12-sms-packs"
 
 
 def _cost(country: str, currency: str, price_from: str, price_to: str | None = None,
@@ -23,6 +24,8 @@ def _cost(country: str, currency: str, price_from: str, price_to: str | None = N
     return MessageUnitCostOut(country=country, currency=currency, purpose=purpose,
                               price_from=Decimal(price_from), price_to=Decimal(price_to or price_from))
 
+
+_SMS_PRICES = [(pack.price / pack.parts).quantize(Decimal("0.01")) for pack in PACKS]
 
 _CHANNELS = (
     MessageChannelOut(channel="email", billing="included", provider=None),
@@ -39,12 +42,8 @@ _CHANNELS = (
         provider_fee=ProviderFeeOut(price=Decimal("0.005"), currency="USD"),
     ),
     MessageChannelOut(
-        channel="sms", billing="provider_account", provider="bulkgate",
-        unit_costs=[
-            _cost("CZ", "CZK", "0.90", "1.10"),
-            _cost("PL", "PLN", "0.11", "0.17"),
-            _cost("DE", "EUR", "0.073", "0.10"),
-        ],
+        channel="sms", billing="prepaid_packs", provider=None,
+        unit_costs=[_cost("CZ", "CZK", str(min(_SMS_PRICES)), str(max(_SMS_PRICES)))],
     ),
 )
 
