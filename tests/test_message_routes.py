@@ -96,11 +96,21 @@ def test_options_say_why_they_do_not_work_yet(client, db, live, salon, monkeypat
     assert options["sms"] == (False, "sms_delivery_off") and options["whatsapp"][0] is False
 
 
+def test_bought_sms_stay_put_until_the_owner_picks_them(client, db, live, salon):
+    _account(client, db, salon, SMS)
+    visit = _visit(client, db, salon, email="jana@seznam.cz")
+    for kind in ("booking_created", "booking_reminder"):
+        _fail(db, _rows(db, visit, kind)["email"])
+    assert _advance(db) == 0 and _advance(db, _reminder_time(db, visit)) == 0
+    phone_only = _visit(client, db, salon)
+    assert _rows(db, phone_only) == {} == _rows(db, phone_only, "booking_reminder")
+
+
 def test_a_partial_update_keeps_the_other_routes(client, db, live, salon):
     assert _put(client, salon, booking_created="off")["booking_created"]["route"] == "off"
     items = _put(client, salon, booking_reminder="sms")
     assert items["booking_created"]["route"] == "off" and items["booking_reminder"]["route"] == "sms"
-    assert _get(client, salon)["booking_changed"]["route"] == "sms_backup"
+    assert _get(client, salon)["booking_changed"]["route"] == "free"
 
 
 @pytest.mark.parametrize("routes", [
@@ -136,8 +146,9 @@ def test_only_the_owner_sees_and_changes_routes(client, db, live, salon, make_us
 # free, backup, first
 
 
-def test_the_default_reminder_falls_back_to_sms_and_the_confirmation_does_not(client, db, live, salon):
+def test_a_reminder_falls_back_to_sms_where_picked_and_the_untouched_confirmation_does_not(client, db, live, salon):
     _account(client, db, salon, SMS)
+    _put(client, salon, booking_reminder="sms_backup")
     visit = _visit(client, db, salon, email="jana@seznam.cz")
     assert set(_rows(db, visit)) == {"email"} == set(_rows(db, visit, "booking_reminder"))
     _fail(db, _rows(db, visit)["email"])
@@ -243,6 +254,7 @@ def test_an_sms_reminder_really_leaves(client, db, live, salon):
 
 def test_a_reminder_queued_long_ago_still_falls_back(client, db, live, salon):
     _account(client, db, salon, SMS)
+    _put(client, salon, booking_reminder="sms_backup")
     visit = _visit(client, db, salon, email="jana@seznam.cz")
     row = _rows(db, visit, "booking_reminder")["email"]
     row.created_at = utcnow() - timedelta(days=20)
@@ -254,6 +266,7 @@ def test_a_reminder_queued_long_ago_still_falls_back(client, db, live, salon):
 def test_the_sweep_leaves_a_reminder_on_its_way_alone(client, db, live, salon):
     """The sweep runs every few minutes: it must not take back a retry or the SMS that follows a failed e-mail."""
     _account(client, db, salon, SMS)
+    _put(client, salon, booking_reminder="sms_backup")
     visit = _visit(client, db, salon, email="jana@seznam.cz")
     due = _reminder_time(db, visit)
     email = _rows(db, visit, "booking_reminder")["email"]
