@@ -7,6 +7,7 @@ does not exist.
 from datetime import datetime, time, timedelta, timezone
 from typing import Optional
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.api.core import notification_preferences
@@ -244,7 +245,7 @@ def _reachable(db: Session, business_id: int, client: Optional[Client]) -> bool:
 
 
 def ensure_reminder(
-    db: Session, business: Business, visit: Visit, client: Optional[Client] = None
+    db: Session, business: Business, visit: Visit, client: Optional[Client] = None, now: Optional[datetime] = None
 ) -> bool:
     """Create or revive the email and phone reminders for the visit's current start.
 
@@ -253,32 +254,42 @@ def ensure_reminder(
     """
     from app.api.core import notification_push
 
-    email = _ensure_email_reminder(db, business, visit, client or visit.client)
+    email = _ensure_email_reminder(db, business, visit, client or visit.client, now or utcnow())
     return notification_push.ensure_reminders(db, business, visit) > 0 or email
 
 
-def _ensure_email_reminder(db: Session, business: Business, visit: Visit, client: Optional[Client]) -> bool:
+def on_its_way(now: datetime):
+    """A pending row that is due, being retried or handed on from another channel - not one waiting for its day."""
+    return or_(NotificationOutbox.attempts > 0, NotificationOutbox.scheduled_at <= now)
+
+
+def _ensure_email_reminder(db: Session, business: Business, visit: Visit, client: Optional[Client],
+                           now: datetime) -> bool:
     if notification_preferences.enabled_channel(db, business.id) is None:
         cancel_pending_reminders(db, visit.id, channel="email")
         return False
-    now = utcnow()
-    slots = [(key, when) for key, when in reminder_slots(db, business, visit) if when is not None and when > now]
+    every = [(key, when) for key, when in reminder_slots(db, business, visit) if when is not None]
+    slots = [(key, when) for key, when in every if when > now]
     from app.api.core import channel_chain, message_routes
     route = message_routes.route_of(db, business.id, KIND_REMINDER)
-    if (route == message_routes.OFF or visit.status != "planned" or not _reachable(db, business.id, client)
-            or not slots):
+    if route == message_routes.OFF or visit.status != "planned" or not _reachable(db, business.id, client):
         for channel in ("email", "telegram", "whatsapp", "sms"):
             cancel_pending_reminders(db, visit.id, channel=channel)
         return False
     CHAIN_CHANNELS = channel_chain.CHANNELS
-    wanted = ({key for key, _when in slots} | {key + TELEGRAM_KEY_SUFFIX for key, _when in slots}
-              | {key + CHAIN_KEY_MARK + channel for key, _when in slots for channel in CHAIN_CHANNELS})
+
+    def keys_of(some) -> set[str]:
+        return ({key for key, _when in some} | {key + TELEGRAM_KEY_SUFFIX for key, _when in some}
+                | {key + CHAIN_KEY_MARK + channel for key, _when in some for channel in CHAIN_CHANNELS})
+
     # R18: reminders of another setting (offsets changed or switched off) do not go out
     db.query(NotificationOutbox).filter(
         NotificationOutbox.visit_id == visit.id, NotificationOutbox.kind == KIND_REMINDER,
         NotificationOutbox.status == "pending",
         NotificationOutbox.channel.in_(("email", "telegram") + CHAIN_CHANNELS),
-        NotificationOutbox.event_key.notin_(wanted),
+        NotificationOutbox.event_key.notin_(keys_of(slots)),
+        # a reminder whose time has come may still be retried or sent by SMS after a failed e-mail
+        ~(NotificationOutbox.event_key.in_(keys_of(every)) & on_its_way(now)),
     ).update({NotificationOutbox.status: "cancelled", NotificationOutbox.updated_at: now},
              synchronize_session=False)
     changed = False

@@ -42,7 +42,7 @@ def sync_reminders(
             continue
         key = notification_events.reminder_event_key(visit)
         cancelled += notification_events.cancel_pending_reminders(db, visit.id, keep_key=key)
-        if notification_events.ensure_reminder(db, visit.business, visit, visit.client):
+        if notification_events.ensure_reminder(db, visit.business, visit, visit.client, now=now):
             scheduled += 1
         seen.add(visit.id)
 
@@ -106,13 +106,15 @@ def sync_business_reminders(
         )
         .all()
     )
-    # cancel first so a new reminder_time replaces the pending row instead of keeping it
+    # cancel first so a new reminder_time replaces the pending row instead of keeping it; one that is already on
+    # its way goes on
     cancelled = (
         db.query(NotificationOutbox)
         .filter(
             NotificationOutbox.business_id == business_id,
             NotificationOutbox.kind == notification_events.KIND_REMINDER,
             NotificationOutbox.status == "pending",
+            ~notification_events.on_its_way(now),
         )
         .update(
             {NotificationOutbox.status: "cancelled", NotificationOutbox.updated_at: now},
@@ -123,7 +125,7 @@ def sync_business_reminders(
     for visit in visits:
         if not visit.business:
             continue
-        if notification_events.ensure_reminder(db, visit.business, visit, visit.client):
+        if notification_events.ensure_reminder(db, visit.business, visit, visit.client, now=now):
             scheduled += 1
     db.commit()
     return {"scheduled": scheduled, "cancelled": cancelled}
