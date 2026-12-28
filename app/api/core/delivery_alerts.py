@@ -20,7 +20,7 @@ from typing import Optional
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from app.api.core import notify, telegram_bot
+from app.api.core import notify, sms_balance, telegram_bot
 from app.api.core.availability import salon_zone
 from app.api.core.clock import utcnow
 from app.api.core.logger import logger
@@ -91,6 +91,8 @@ def problems(db: Session, business_id: int, now: datetime) -> list[tuple[str, st
         base = db.query(NotificationOutbox).filter(NotificationOutbox.business_id == business_id,
                                                    NotificationOutbox.channel == channel)
         refused = base.filter(NotificationOutbox.updated_at >= now - KEY_WINDOW,
+                              # a refused key of the platform's own SMS account is ours to fix, not the salon's
+                              NotificationOutbox.provider.is_distinct_from(sms_balance.PROVIDER),
                               NotificationOutbox.last_error.isnot(None)).with_entities(NotificationOutbox.last_error)
         if any(_dead_key(error) for (error,) in refused.distinct().all()):
             found.append((channel, "key"))

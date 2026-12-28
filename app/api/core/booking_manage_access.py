@@ -19,6 +19,8 @@ from app.db.models.visit import Visit
 POST_VISIT_GRACE = timedelta(days=7)
 MIN_TOKEN_TTL = timedelta(days=7)
 TOKEN_BYTES = 32
+# 16 characters: an SMS pays for every one of them, and 96 random bits still can't be guessed (XT-1227)
+SMS_TOKEN_BYTES = 12
 TOKEN_MAX_LENGTH = 128
 ALL_ACTIONS = ("confirm", "reschedule", "cancel")
 
@@ -29,6 +31,13 @@ class BookingManageTokenInvalid(Exception):
 
 def _hash(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def sms_token() -> str:
+    """A short token for a link in an SMS: phones cut a trailing "-" or "_" off a link, so it ends with neither."""
+    while not (raw := secrets.token_urlsafe(SMS_TOKEN_BYTES))[-1].isalnum():
+        pass
+    return raw
 
 
 def _actions_column(actions: Optional[Iterable[str]]) -> str:
@@ -54,10 +63,11 @@ def issue_token(
     visit: Visit,
     ttl: Optional[timedelta] = None,
     actions: Optional[Iterable[str]] = None,
+    short: bool = False,
 ) -> tuple[str, BookingManageToken]:
     if not visit.business_id:
         raise ValueError("a management token needs a business-scoped visit")
-    raw = secrets.token_urlsafe(TOKEN_BYTES)
+    raw = sms_token() if short else secrets.token_urlsafe(TOKEN_BYTES)
     token = BookingManageToken(
         business_id=visit.business_id,
         visit_id=visit.id,

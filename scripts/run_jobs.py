@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.api.core import delivery_alerts, expo_receipts, finance_tasks, import_service, notification_jobs, notification_tasks, subscription_tasks  # noqa: E402
 from app.api.core import auto_export, morning_digest, offsite_backup, released_slot_queue, retention, salon_exit, visitor_proof_mail  # noqa: E402
-from app.api.core import channel_chain, google_calendar, salon_webhooks, subscription_prices  # noqa: E402
+from app.api.core import channel_chain, google_calendar, salon_webhooks, sms_alerts, subscription_prices  # noqa: E402
 from app.api.core.clock import utcnow  # noqa: E402
 from app.api.core.logger import logger  # noqa: E402
 
@@ -58,6 +58,8 @@ FREQUENT = {
     "expo_receipts": expo_receipts.run_scheduled,
     # C4: visit messages that reached nobody go on to the salon's next channel; the next round delivers them
     "channel_chain": channel_chain.run_scheduled,
+    # XT-1230: the owner hears that the prepaid SMS run out; parts a dead worker left behind come back
+    "sms_balance": sms_alerts.run_scheduled,
     # R22: visit webhooks of the salons that set them up
     "salon_webhooks": salon_webhooks.run_scheduled,
     # H3: masters' visits into their own Google Calendar; nothing to do without the OAuth client

@@ -160,6 +160,8 @@ def mark_paid(db: Session, invoice: Invoice) -> None:
     transaction.status = "succeeded"
     sub.status = "active"
     sub.current_period_end = datetime.combine(invoice.issued_on, time()) + timedelta(days=sub.plan.period_days)
+    from app.api.core import sms_packs
+    sms_packs.gift_for_first_payment(db, sub, transaction)
 
 
 def unpaid_after_due(db: Session, sub: Subscription) -> bool:

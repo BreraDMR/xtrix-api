@@ -1,7 +1,8 @@
 """K1: the "Messaging" tab next to CRM and AI - every kind of message Xtrix sends, the channels and what a message costs.
 
-Messages are paid at cost, separately from the subscription (decisions 21.11 and 06.12): the salon connects its own
-provider account and the provider bills it directly; email and Telegram are included.
+Messages are paid separately from the subscription; email and Telegram are included. WhatsApp goes through the salon's
+own provider account, which bills it directly (decisions 21.11 and 06.12). SMS are sold by Xtrix in packs (XT-1230),
+so the catalogue shows our price for one SMS and no longer the provider's price per country.
 """
 from decimal import Decimal
 
@@ -20,24 +21,23 @@ def test_messaging_catalog_is_public_and_lists_every_channel(client):
 
     assert channels["email"]["billing"] == "included"
     assert channels["telegram"]["billing"] == "included"
-    for paid in ("whatsapp", "sms"):
-        assert channels[paid]["billing"] == "provider_account", paid
-        assert channels[paid]["provider"], paid
-        assert channels[paid]["unit_costs"], paid
-    assert channels["whatsapp"]["provider"] == "twilio"
-    assert channels["sms"]["provider"] == "bulkgate"
+    assert channels["whatsapp"]["billing"] == "provider_account" and channels["whatsapp"]["provider"] == "twilio"
+    assert channels["whatsapp"]["unit_costs"]
+    assert channels["sms"]["billing"] == "prepaid_packs" and channels["sms"]["provider"] is None
+    assert channels["sms"]["provider_fee"] is None
     assert channels["email"]["unit_costs"] == [] and channels["telegram"]["unit_costs"] == []
 
 
-def test_message_costs_are_the_providers_prices_by_country(client):
+def test_an_sms_costs_what_the_packs_make_it(client):
     channels = {item["channel"]: item for item in _catalog(client)["channels"]}
-    sms = {cost["country"]: cost for cost in channels["sms"]["unit_costs"]}
-    assert set(sms) == {"CZ", "PL", "DE"}
-    assert (sms["CZ"]["currency"], sms["PL"]["currency"], sms["DE"]["currency"]) == ("CZK", "PLN", "EUR")
-    for cost in sms.values():
-        assert Decimal(cost["price_from"]) <= Decimal(cost["price_to"])
-    assert Decimal(sms["CZ"]["price_to"]) <= Decimal("1.10")
+    [cost] = channels["sms"]["unit_costs"]
+    assert (cost["country"], cost["currency"]) == ("CZ", "CZK")
+    # 6490 for 5000 and 490 for 300
+    assert (Decimal(cost["price_from"]), Decimal(cost["price_to"])) == (Decimal("1.30"), Decimal("1.63"))
 
+
+def test_whatsapp_costs_are_the_providers_prices_by_country(client):
+    channels = {item["channel"]: item for item in _catalog(client)["channels"]}
     whatsapp = {cost["country"]: cost for cost in channels["whatsapp"]["unit_costs"]}
     assert set(whatsapp) == {"CZ", "PL", "DE"}
     assert all(cost["currency"] == "EUR" and cost["purpose"] == "service" for cost in whatsapp.values())

@@ -50,8 +50,9 @@ def issue_entry_token(entry: WaitlistEntry) -> str:
     return raw
 
 
-def issue_offer_token(offer: WaitlistOffer) -> str:
-    raw = new_token()
+def issue_offer_token(offer: WaitlistOffer, short: bool = False) -> str:
+    from app.api.core.booking_manage_access import sms_token
+    raw = sms_token() if short else new_token()
     offer.token_hash = hash_token(raw)
     return raw
 
@@ -97,7 +98,7 @@ def offer_by_token(
 def cancel_offer_notifications(db: Session, offer_ids: list[int], now: datetime) -> None:
     if not offer_ids:
         return
-    keys = [f"waitlist_offer:{offer_id}" for offer_id in offer_ids]
+    keys = [f"waitlist_offer:{offer_id}{way}" for offer_id in offer_ids for way in ("", ":chain:sms")]
     db.query(NotificationOutbox).filter(
         NotificationOutbox.event_key.in_(keys),
         NotificationOutbox.status == "pending",
