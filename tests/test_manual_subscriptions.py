@@ -54,7 +54,7 @@ def test_a_closed_salon_gets_the_offer_limits_at_once(client, db, make_user, hea
     assert sub.provider == "manual" and not sub.is_trial
     plan = db.get(SubscriptionPlan, sub.plan_id)
     # price and currency come from the catalogue, not an old admin plan; nobody can buy this plan row
-    assert (Decimal(str(plan.price)), plan.currency.upper(), plan.is_active) == (Decimal("400"), "CZK", False)
+    assert (Decimal(str(plan.price)), plan.currency.upper(), plan.is_active) == (Decimal(400), "CZK", False)
     # the employee rides on the owner's plan
     staff = client.get("/subscriptions/usage", headers=headers_for(db.get(type(owner), salon["employee_user_id"])))
     assert staff.json()["crm"]["limit"] == 300
@@ -101,7 +101,7 @@ def test_a_live_card_subscription_is_not_overwritten(client, db, make_user, head
     db.commit()
     r = client.post(URL, json={"owner_email": owner.email, "offer_code": "crm_standard_czk", "period_end": _until()},
                     headers=headers_for(make_user("admin")))
-    assert r.status_code == 409 and r.json()["detail"]["code"] == "paid_subscription_exists"
+    assert r.status_code == 409 and r.json()["error"]["detail"]["code"] == "paid_subscription_exists"
 
 
 def test_wrong_owner_offer_or_day_is_refused(client, db, make_user, headers_for):
