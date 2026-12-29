@@ -98,7 +98,10 @@ def update_plan(
         db.commit()
         db.refresh(plan)
     return result.model_dump() if hasattr(result, 'model_dump') else result
-@router.post("/", response_model=SubscriptionOut)
+# XT-1232: a plan_id row carries no catalogue offer, so no limits; connect salons by hand through
+# POST /platform/manual-subscriptions. Kept for the tests built on it.
+@router.post("/", response_model=SubscriptionOut, deprecated=True,
+             description="Old admin route by plan_id: no catalogue offer, so no limits. Use POST /platform/manual-subscriptions.")
 def create_subscription(
     payload: SubscriptionCreate,
     db: Session = Depends(deps.get_db),
