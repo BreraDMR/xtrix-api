@@ -1,5 +1,6 @@
-"""Platform statistics for platform admins: every salon and its load (N4), growth (XT-1154)."""
-from datetime import timedelta
+"""Platform statistics for platform admins: every salon and its load (N4), growth (XT-1154);
+manual connection of a salon to an offer (XT-1232)."""
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 from typing import Literal
 
@@ -8,23 +9,34 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api import deps
+from app.api.core import invoices
 from app.api.core.clock import utcnow
 from app.api.core.i18n import _
-from app.api.core import invoices
+from app.api.core.offer_catalog import OFFER_PLAN_CODES, get_offer_by_code
+from app.api.crud import crud_subscription
 from app.db.models.ai_usage import AIUsage
-from app.db.models.invoice import Invoice
 from app.db.models.business import Business
 from app.db.models.client_business_relation import ClientBusinessRelation
 from app.db.models.employee import Employee
+from app.db.models.invoice import Invoice
 from app.db.models.notification_outbox import NotificationOutbox
 from app.db.models.questionnaire_attachment import QuestionnaireAttachment
 from app.db.models.subscription import Subscription
+from app.db.models.subscription_plan import SubscriptionPlan
 from app.db.models.transaction import Transaction
 from app.db.models.user import User
 from app.db.models.visit import Visit
-from app.schemas.platform import (PlatformGrowthOut, PlatformRevenue, PlatformSalonStats, PlatformSignupDay,
-                                  PlatformStatsOut, PlatformTotals)
 from app.schemas.invoice import InvoiceOut, UnpaidInvoiceOut
+from app.schemas.platform import (
+    ManualSubscriptionIn,
+    ManualSubscriptionOut,
+    PlatformGrowthOut,
+    PlatformRevenue,
+    PlatformSalonStats,
+    PlatformSignupDay,
+    PlatformStatsOut,
+    PlatformTotals,
+)
 
 router = APIRouter()
 
@@ -209,3 +221,87 @@ def platform_growth(
         conversion_rate=rate(trials_converted, trials_ended), new_paying=new_paying, active_paying=active_paying,
         churned=churned, churn_rate=rate(churned, active_paying + churned), revenue=revenue,
     )
+
+
+# --- manual connection (XT-1232): while online payment is off, an admin connects a salon to an offer ----
+
+def _offer_plan(db: Session, offer) -> SubscriptionPlan:
+    """The plan row a catalogue offer's subscription points to. Without a mapped plan, one inactive row per
+    offer carries the catalogue's name, price and currency: it is never listed or sold."""
+    code = OFFER_PLAN_CODES.get(offer.code) or f"offer_{offer.code}"
+    plan = crud_subscription.get_plan_by_code(db, code)
+    if plan is None:
+        plan = SubscriptionPlan(code=code, name=offer.name, period_days=30, price=offer.price,
+                                currency=offer.currency.lower(), is_active=False, is_trial=False)
+        db.add(plan)
+        db.flush()
+    return plan
+
+
+def _manual_out(sub: Subscription, owner: User, business_name: str | None) -> ManualSubscriptionOut:
+    offer = get_offer_by_code(sub.offer_code, include_draft=True)
+    return ManualSubscriptionOut(id=sub.id, user_id=owner.id, owner_email=owner.email, business_name=business_name,
+                                 offer_code=sub.offer_code, product=offer.product if offer else "crm",
+                                 period_end=sub.current_period_end, created_at=sub.created_at)
+
+
+def _business_name(db: Session, owner: User) -> str | None:
+    if not owner.business_id:
+        return None
+    return db.scalar(select(Business.name).where(Business.id == owner.business_id))
+
+
+@router.post("/manual-subscriptions", response_model=ManualSubscriptionOut, status_code=201)
+def connect_manually(
+    body: ManualSubscriptionIn,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    """Connect the salon of this owner to an approved offer until period_end: its limits and price, provider
+    manual. The product's trial ends; an earlier manual plan of the product is replaced; a live card plan wins."""
+    _admin(current_user, locale)
+    owner = db.query(User).filter(func.lower(User.email) == body.owner_email.strip().lower(),
+                                  User.deleted_at.is_(None)).first()
+    if owner is None:
+        raise HTTPException(status_code=404, detail={"code": "owner_not_found"})
+    if owner.role not in ("business_owner", "specialist") or \
+            crud_subscription.subscription_payer_id(db, owner) != owner.id:
+        # staff ride on their owner's plan, a co-owner on the super owner's
+        raise HTTPException(status_code=400, detail={"code": "not_a_payer"})
+    offer = get_offer_by_code(body.offer_code, include_draft=False)
+    if offer is None:
+        raise HTTPException(status_code=400, detail={"code": "offer_not_available"})
+
+    from app.api.core.subscription_access import product_subscriptions
+    live = product_subscriptions(db, owner.id, offer.product)
+    if any(not sub.is_trial and sub.provider != "manual" for sub in live):
+        raise HTTPException(status_code=409, detail={"code": "paid_subscription_exists"})
+    now = utcnow()
+    for sub in live:
+        sub.status, sub.current_period_end = "expired", now
+        if not sub.is_trial:
+            sub.cancelled_at = now
+
+    ends = datetime.combine(body.period_end + timedelta(days=1), time.min)
+    sub = Subscription(user_id=owner.id, plan_id=_offer_plan(db, offer).id, offer_code=offer.code, status="active",
+                       provider="manual", current_period_end=ends, is_trial=False)
+    db.add(sub)
+    db.commit()
+    db.refresh(sub)
+    return _manual_out(sub, owner, _business_name(db, owner))
+
+
+@router.get("/manual-subscriptions", response_model=list[ManualSubscriptionOut])
+def manual_subscriptions(
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_user),
+    locale: str = Depends(deps.get_locale),
+):
+    """Salons connected by hand that still have access, the soonest end first."""
+    _admin(current_user, locale)
+    rows = (db.query(Subscription, User).join(User, User.id == Subscription.user_id)
+            .filter(Subscription.provider == "manual", Subscription.status.in_(ACTIVE),
+                    Subscription.current_period_end > utcnow())
+            .order_by(Subscription.current_period_end, Subscription.id).all())
+    return [_manual_out(sub, owner, _business_name(db, owner)) for sub, owner in rows]
