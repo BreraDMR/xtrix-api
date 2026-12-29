@@ -15538,6 +15538,101 @@
         "title": "LoyaltyTransactionOut",
         "type": "object"
       },
+      "ManualSubscriptionIn": {
+        "additionalProperties": false,
+        "description": "A platform admin connects a salon by hand while online payment is off (XT-1232).",
+        "properties": {
+          "offer_code": {
+            "description": "An approved offer from GET /offers",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Offer Code",
+            "type": "string"
+          },
+          "owner_email": {
+            "description": "The salon owner's (payer's) login e-mail",
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Owner Email",
+            "type": "string"
+          },
+          "period_end": {
+            "description": "Last day of access, inclusive (UTC); tomorrow at the earliest, at most 400 days ahead",
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner_email",
+          "offer_code",
+          "period_end"
+        ],
+        "title": "ManualSubscriptionIn",
+        "type": "object"
+      },
+      "ManualSubscriptionOut": {
+        "properties": {
+          "business_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Name"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "offer_code": {
+            "title": "Offer Code",
+            "type": "string"
+          },
+          "owner_email": {
+            "title": "Owner Email",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date-time",
+            "title": "Period End",
+            "type": "string"
+          },
+          "product": {
+            "title": "Product",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "owner_email",
+          "offer_code",
+          "product",
+          "period_end"
+        ],
+        "title": "ManualSubscriptionOut",
+        "type": "object"
+      },
       "MarketingConsentEventOut": {
         "description": "One opt-in or opt-out (D6).",
         "properties": {
@@ -59250,6 +59345,128 @@
         ]
       }
     },
+    "/platform/manual-subscriptions": {
+      "get": {
+        "description": "Salons connected by hand that still have access, the soonest end first.",
+        "operationId": "manual_subscriptions_platform_manual_subscriptions_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ManualSubscriptionOut"
+                  },
+                  "title": "Response Manual Subscriptions Platform Manual Subscriptions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Manual Subscriptions",
+        "tags": [
+          "platform"
+        ]
+      },
+      "post": {
+        "description": "Connect the salon of this owner to an approved offer until period_end: its limits and price, provider\nmanual. The product's trial ends; an earlier manual plan of the product is replaced; a live card plan wins.",
+        "operationId": "connect_manually_platform_manual_subscriptions_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualSubscriptionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualSubscriptionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Connect Manually",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
     "/platform/stats": {
       "get": {
         "operationId": "platform_stats_platform_stats_get",
@@ -66394,6 +66611,8 @@
     },
     "/subscriptions/": {
       "post": {
+        "deprecated": true,
+        "description": "Old admin route by plan_id: no catalogue offer, so no limits. Use POST /platform/manual-subscriptions.",
         "operationId": "create_subscription_subscriptions__post",
         "parameters": [
           {
